@@ -30,6 +30,7 @@ struct SalesPanel: View {
     }
 
     private var facts: String {
+        if model.boardStyle == .house, model.state.floorsBuilt.allSatisfy({ $0 == 0 }) { return Strings.Sales.notBuilt }
         if model.filter != UnitFilter() { return Strings.Sales.found(model.units.filter(model.filter.matches).count) }
         guard model.role == .developer else {
             let free = model.units.filter { $0.status == .free }

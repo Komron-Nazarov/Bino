@@ -4,7 +4,7 @@ import Foundation
 // Keeps the project between launches as plain values, one key each.
 @MainActor
 struct ProjectStore {
-    private enum Key: String { case type, house, month, role, mode, financing, risks, unit, tab }
+    private enum Key: String { case type, house, month, role, mode, financing, risks, unit, tab, light }
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -45,6 +45,20 @@ struct ProjectStore {
     var risks: Set<Risk> {
         get { Set((text(.risks) ?? "").split(separator: ",").compactMap { Risk(rawValue: String($0)) }) }
         nonmutating set { save(newValue.map(\.rawValue).sorted().joined(separator: ","), .risks) }
+    }
+
+    var light: LightOptions {
+        get {
+            guard let words = text(.light)?.split(separator: ",").map(String.init) else { return LightOptions() }
+            return LightOptions(
+                isEvening: words.contains("evening"), windows: words.lazy.compactMap(WindowLights.init).first ?? .random,
+                facade: words.contains("facade"), yard: words.contains("yard")
+            )
+        }
+        nonmutating set {
+            let words = [newValue.isEvening ? "evening" : nil, newValue.windows.rawValue, newValue.facade ? "facade" : nil, newValue.yard ? "yard" : nil]
+            save(words.compactMap(\.self).joined(separator: ","), .light)
+        }
     }
 
     var unit: Int? {

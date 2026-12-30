@@ -24,6 +24,7 @@ final class MainViewModel {
     var sheet: MainSheet?
     var boardStyle = BoardStyle.house
     var filter = UnitFilter()
+    var light: LightOptions { didSet { store.light = light } }
     var selectedNumber: Int? { didSet { store.unit = selectedNumber } }
 
     var config: ProjectConfig {
@@ -65,6 +66,7 @@ final class MainViewModel {
         financing = store.financing
         risks = store.risks
         role = store.role
+        light = store.light
         mode = store.mode
         position = Double(plan.timeline.clamped(store.month ?? plan.schedule.handoverMonth))
         selectedNumber = store.unit.flatMap { number in plan.house.units.contains { $0.number == number } ? number : nil }
@@ -174,14 +176,31 @@ final class MainViewModel {
 
     // MARK: Scene
 
-    var sceneInput: SceneInput {
-        let progress = BuildProgress(month: position, schedule: plan.schedule)
-        let floors = plan.house.maxFloors
+    func sceneInput(isEconomy: Bool) -> SceneInput {
         let date = Timeline.calendar.dateComponents([.year, .month], from: timeline.date(at: month))
+        let units = units
         return SceneInput(
-            config: config, frameLevel: progress.frameLevel(maxFloors: floors),
-            facadeLevel: progress[.facade] * Double(floors), roof: progress[.roof],
-            sun: SunPosition(year: date.year ?? startYear, month: date.month ?? 3, day: 15, minutes: 11 * 60 + 30)
+            config: config, progress: BuildProgress(month: position, schedule: plan.schedule), treeAge: state.treeAge,
+            sun: SunPosition(year: date.year ?? startYear, month: date.month ?? 3, day: 15, minutes: 11 * 60 + 30),
+            light: light, board: mode == .sales ? paint(units) : nil, selected: mode == .sales ? selectedNumber : nil,
+            sold: Set(units.lazy.filter { $0.status == .sold }.map(\.unit.number)), focus: focus, isEconomy: isEconomy
         )
+    }
+
+    private func paint(_ units: [BoardUnit]) -> BoardPaint {
+        BoardPaint(
+            sold: Set(units.lazy.filter { $0.status == .sold }.map(\.unit.number)),
+            reserved: Set(units.lazy.filter { $0.status == .reserved }.map(\.unit.number)),
+            shown: Set(units.lazy.filter(filter.matches).map(\.unit.number))
+        )
+    }
+
+    private var focus: SceneFocus {
+        switch mode {
+        case .project: .house
+        case .construction: .construction
+        case .sales: selectedNumber.map(SceneFocus.unit) ?? .sales
+        case .apartment: selectedNumber.map(SceneFocus.unit) ?? .house
+        }
     }
 }

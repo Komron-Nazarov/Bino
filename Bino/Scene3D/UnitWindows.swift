@@ -1,0 +1,87 @@
+import BinoCore
+import simd
+
+// Which windows of the facade belong to which flat.
+struct UnitWindows {
+    struct Pane { let face: Face, u: ClosedRange<Float>, v: ClosedRange<Float> }
+
+    private let house: House
+    private let parts: [Int: HousePart]
+
+    init(house: House) {
+        self.house = house
+        parts = Dictionary(uniqueKeysWithValues: house.parts.map { ($0.id, $0) })
+    }
+
+    // Panes in world coordinates.
+    func panes(of unit: BinoCore.Unit) -> [Pane] {
+        guard let part = parts[unit.part] else { return [] }
+        let outline = HouseAssembly.outline(part), faces = FacadeModule.faces(of: outline)
+        let key = StoreyKey(shape: outline, finish: .typical, windows: house.look.windows, balconies: house.look.balconies)
+        let module = FacadeModule(key: key)
+        let floors = part.isWholeHouse ? Array(0..<part.floors) : [unit.floor - 1]
+        return floors.flatMap { floor in
+            Self.bays(of: unit, in: part, faces: faces).map { face, bay in
+                let range = module.glassRange(on: faces[face], bay: bay)
+                return Pane(face: Self.world(faces[face], part: part, floor: floor), u: range.u, v: range.v)
+            }
+        }
+    }
+
+    private static func bays(of unit: BinoCore.Unit, in part: HousePart, faces: [Face]) -> [(face: Int, bay: Int)] {
+        guard part.shape == .octagon else {
+            let face = faceIndex(unit.side), count = FacadeModule.bayCount(faces[face])
+            let first = unit.slot * count / unit.slotCount, end = (unit.slot + 1) * count / unit.slotCount
+            return (first..<max(end, first + 1)).map { (face, min($0, count - 1)) }
+        }
+        // Six flats share the eight sides, going around from the middle of the south one.
+        let bays = FacadeModule.bayCount(faces[0]), total = bays * faces.count, share = total / part.sides.count
+        let order: Int = switch (unit.side, unit.slot) {
+        case (.south, 0): 5
+        case (.south, _): 0
+        case (.east, _): 1
+        case (.north, 0): 2
+        case (.north, _): 3
+        case (.west, _): 4
+        }
+        return (0..<share).map { offset in
+            let index = (bays / 2 + order * share + offset) % total
+            return (index / bays, index % bays)
+        }
+    }
+
+    static func faceIndex(_ side: Side) -> Int {
+        switch side {
+        case .south: 0
+        case .east: 1
+        case .north: 2
+        case .west: 3
+        }
+    }
+
+    static func world(_ face: Face, part: HousePart, floor: Int) -> Face {
+        let turn = simd_quatf(angle: Float(part.rotation) * .pi / 180, axis: Vector(0, 1, 0))
+        let shift = HouseAssembly.shift(part, floor: floor) + Vector(0, Float(floor) * FacadeModule.height, 0)
+        return Face(
+            origin: turn.act(face.origin) + shift, right: turn.act(face.right), normal: turn.act(face.normal), width: face.width
+        )
+    }
+
+    // The flat hit by a ray, nearest wall first.
+    func unit(from origin: Vector, along direction: Vector) -> BinoCore.Unit? {
+        var best: (distance: Float, unit: BinoCore.Unit)?
+        for unit in house.units {
+            for pane in panes(of: unit) {
+                let slope = dot(direction, pane.face.normal)
+                guard slope < -1e-4 else { continue }
+                let distance = dot(pane.face.origin - origin, pane.face.normal) / slope
+                let point = origin + direction * distance - pane.face.origin
+                let u = dot(point, pane.face.right)
+                guard distance > 0, pane.u.lowerBound - 0.7...pane.u.upperBound + 0.7 ~= u, 0...FacadeModule.height ~= point.y,
+                      distance < best?.distance ?? .infinity else { continue }
+                best = (distance, unit)
+            }
+        }
+        return best?.unit
+    }
+}

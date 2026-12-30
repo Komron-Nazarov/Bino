@@ -17,6 +17,9 @@ final class AppSettings {
         didSet { defaults.set(!showsScene, forKey: Self.flatKey) }
     }
 
+    private(set) var isHot = false
+    var isEconomy: Bool { quality == .economy || (quality == .auto && isHot) }
+
     @ObservationIgnored private let defaults: UserDefaults
     private static let themeKey = "theme"
     private static let qualityKey = "quality"
@@ -27,5 +30,16 @@ final class AppSettings {
         quality = defaults.string(forKey: Self.qualityKey).flatMap(SceneQuality.init) ?? .auto
         showsScene = !defaults.bool(forKey: Self.flatKey)
         themeID = defaults.string(forKey: Self.themeKey).flatMap(ThemeID.init) ?? .limestone
+    }
+
+    func watchTemperature() async {
+        isHot = Self.isDeviceHot
+        for await _ in NotificationCenter.default.notifications(named: ProcessInfo.thermalStateDidChangeNotification).map({ _ in () }) {
+            isHot = Self.isDeviceHot
+        }
+    }
+
+    private static var isDeviceHot: Bool {
+        [.serious, .critical].contains(ProcessInfo.processInfo.thermalState)
     }
 }

@@ -13,9 +13,9 @@ final class SunLight {
         return Vector(sin(azimuth) * cos(elevation), sin(elevation), -cos(azimuth) * cos(elevation))
     }
 
-    func update(_ sun: SunPosition, reach: Float) {
+    func update(_ sun: SunPosition, reach: Float, isEvening: Bool) {
         let warmth = CGFloat(min(max((40 - sun.elevation) / 40, 0), 1))
-        let isUp = sun.elevation > 0
+        let isUp = sun.elevation > 0 && !isEvening
         root.isEnabled = isUp
         guard isUp else { return }
         root.components.set(DirectionalLightComponent(

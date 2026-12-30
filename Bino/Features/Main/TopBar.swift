@@ -10,7 +10,10 @@ struct TopBar: View {
             HStack(spacing: Metrics.Space.s) {
                 roleSwitch
                 Spacer(minLength: 0)
-                settingsButton
+                iconButton(model.light.isEvening ? "sun.max" : "moon", label: model.light.isEvening ? Strings.Light.day : Strings.Light.evening) {
+                    model.light.isEvening.toggle()
+                }
+                iconButton("gearshape", label: Strings.Settings.title) { model.sheet = .settings }
             }
             Text(Strings.demoData)
                 .font(Typography.caption)
@@ -46,17 +49,15 @@ struct TopBar: View {
         .glassPanel()
     }
 
-    private var settingsButton: some View {
-        Button {
-            model.sheet = .settings
-        } label: {
-            Image(systemName: "gearshape")
+    private func iconButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
                 .font(Typography.control)
                 .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .glassPanel(in: Circle())
-        .accessibilityLabel(Strings.Settings.title)
+        .accessibilityLabel(label)
     }
 }

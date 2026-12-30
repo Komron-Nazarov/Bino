@@ -54,6 +54,12 @@ final class SceneMaterials {
         return material
     }
 
+    func water() -> PhysicallyBasedMaterial {
+        var material = glass(tint: SceneColors.water)
+        material.metallic = 0.2
+        return material
+    }
+
     func plain(_ color: UIColor, roughness: Float = 0.8, metallic: Float = 0) -> PhysicallyBasedMaterial {
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: color)

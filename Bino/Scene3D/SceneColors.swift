@@ -17,6 +17,11 @@ enum SceneColors {
     static let eveningTop = color("EveningSkyTop")
     static let eveningHorizon = color("EveningHorizon")
     static let sun = color("Sun")
+    static let water = color("Water")
+    static let lamp = color("Lamp")
+    static let soil = color("Soil")
+    static let safety = color("Safety")
+    static let night = color("Night")
 
     private static func color(_ name: String) -> UIColor { UIColor(named: "Scene/\(name)") ?? .gray }
 }

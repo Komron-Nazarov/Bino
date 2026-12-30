@@ -10,7 +10,9 @@ struct MainView: View {
         ZStack {
             SceneBackdrop()
             if settings.showsScene {
-                SceneView(controller: scene, input: model.sceneInput)
+                SceneView(controller: scene, input: model.sceneInput(isEconomy: settings.isEconomy)) { number in
+                    if model.mode == .sales { model.selectedNumber = number }
+                }
                     .ignoresSafeArea()
                     .opacity(scene.environment == nil ? 0 : 1)
             }
@@ -34,6 +36,7 @@ struct MainView: View {
             .padding(.vertical, Metrics.Space.s)
         }
         .task(id: model.apartmentKey) { apartment.open(model.selectedUnit?.unit, typeID: model.config.typeID) }
+        .task { await settings.watchTemperature() }
         .sheet(item: $model.sheet) { sheet in
             Group {
                 switch sheet {

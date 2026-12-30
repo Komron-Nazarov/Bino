@@ -28,6 +28,25 @@ enum Strings {
         }
     }
 
+    enum Light {
+        static let title = "Свет"
+        static let evening = "Вечер"
+        static let day = "День"
+        static let windows = "Свет в окнах"
+        static let facade = "Подсветка фасада"
+        static let yard = "Фонари во дворе"
+        static let footnote = "Окна и подсветка включаются после сдачи дома. «Случайно» зажигает часть проданных квартир."
+
+        static func windows(_ lights: WindowLights) -> String {
+            switch lights {
+            case .off: "Выключен"
+            case .random: "Случайно"
+            case .all: "Все"
+            case .selected: "Выбранная"
+            }
+        }
+    }
+
     enum TimelineBar {
         static let label = "Шкала времени"
         static let previous = "На месяц назад"
@@ -238,6 +257,7 @@ enum Strings {
     }
 
     enum Sales {
+        static let notBuilt = "Этажей пока нет, все квартиры в сетке"
         static let onHouse = "3D"
         static let grid = "Сетка"
         static let filters = "Фильтры"

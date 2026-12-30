@@ -1,3 +1,4 @@
+import CoreGraphics
 import RealityKit
 import simd
 
@@ -19,36 +20,45 @@ struct CameraPose: Equatable {
 @MainActor
 final class CameraRig {
     static let openingYaw: Float = 0.9
+    private static let fieldOfView: Float = 38
 
     let camera = PerspectiveCamera()
     private(set) var pose = CameraPose(target: .zero, yaw: 0.75, pitch: 0.42, distance: 150)
     private var flight: (from: CameraPose, to: CameraPose, elapsed: Double, duration: Double)?
-    private var limits: ClosedRange<Float> = 30...400
+    var limits: ClosedRange<Float> = 30...400
 
     init() {
-        camera.camera = PerspectiveCameraComponent(near: 0.5, far: 5_000, fieldOfViewInDegrees: 38)
+        camera.camera = PerspectiveCameraComponent(near: 0.5, far: 5_000, fieldOfViewInDegrees: Self.fieldOfView)
         apply()
     }
 
-    func set(_ pose: CameraPose, limits: ClosedRange<Float>? = nil) {
-        if let limits { self.limits = limits }
+    func set(_ pose: CameraPose) {
         flight = nil
         self.pose = pose
         apply()
     }
 
     // The panel covers the lower part of a portrait screen, so the aim point sits below the middle of the house.
-    func frame(width: Float, height: Float) {
+    static func framing(width: Float, height: Float) -> CameraPose {
         let distance = max(width * 2.3, height * 2.75) + 55
-        set(
-            CameraPose(target: Vector(0, height * 0.5 - distance * 0.12, 0), yaw: Self.openingYaw, pitch: height < 26 ? 0.34 : 0.2, distance: distance),
-            limits: (max(width, height) * 0.5 + 15)...(distance * 1.7)
+        return CameraPose(
+            target: Vector(0, height * 0.5 - distance * 0.12, 0), yaw: openingYaw, pitch: height < 26 ? 0.34 : 0.2, distance: distance
         )
+    }
+
+    func ray(through point: CGPoint, in size: CGSize) -> (origin: Vector, direction: Vector) {
+        let slope = tan(Self.fieldOfView / 2 * .pi / 180)
+        let x = Float(2 * point.x / size.width - 1) * slope * Float(size.width / size.height)
+        let y = Float(1 - 2 * point.y / size.height) * slope
+        return (camera.position, normalize(camera.orientation.act(Vector(x, y, -1))))
     }
 
     func fly(to pose: CameraPose, duration: Double) {
         guard duration > 0 else { return set(pose) }
-        flight = (self.pose, pose, 0, duration)
+        // Turn the short way round.
+        var goal = pose
+        goal.yaw = self.pose.yaw + remainder(pose.yaw - self.pose.yaw, 2 * .pi)
+        flight = (self.pose, goal, 0, duration)
     }
 
     func orbit(yaw: Float, pitch: Float) {

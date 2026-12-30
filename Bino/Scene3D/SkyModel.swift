@@ -13,6 +13,22 @@ enum SkyModel {
         return try await EnvironmentResource(equirectangular: image)
     }
 
+    // Light bounced around a room: pale from everywhere, a little warmer from the floor.
+    static func roomLight() async throws -> EnvironmentResource? {
+        let size = CGSize(width: 64, height: 32), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            for row in 0..<32 {
+                let share = CGFloat(row) / 31
+                SceneColors.porcelain.mixed(with: SceneColors.fabric, share * 0.75).setFill()
+                context.fill(CGRect(x: 0, y: CGFloat(row), width: size.width, height: 1))
+            }
+        }
+        guard let map = image.cgImage else { return nil }
+        return try await EnvironmentResource(equirectangular: map)
+    }
+
     private static func panorama(top: UIColor, horizon: UIColor, ground: UIColor, sun: SunPosition?) -> CGImage? {
         let size = CGSize(width: 1024, height: 512)
         let format = UIGraphicsImageRendererFormat()

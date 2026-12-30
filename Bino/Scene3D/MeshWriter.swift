@@ -151,6 +151,74 @@ struct MeshWriter {
         }
     }
 
+    // Box with bevelled edges that catch the light.
+    mutating func soft(centre: Vector, size: Vector, bevel: Float = 0.02) {
+        let h = size / 2, b = min(bevel, h.min() * 0.9)
+        func corner(_ sign: Vector, _ axis: Int) -> (Vector, Vector) {
+            var point = (h - b) * sign, normal = Vector.zero
+            point[axis] = h[axis] * sign[axis]
+            normal[axis] = sign[axis]
+            return (centre + point, normal)
+        }
+        for axis in 0..<3 {
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3)
+            for side in [Float(-1), 1] {
+                func sign(_ a: Float, _ b: Float) -> Vector {
+                    var result = Vector.zero
+                    (result[axis], result[u], result[v]) = (side, a, b)
+                    return result
+                }
+                smooth([corner(sign(-1, -1), axis), corner(sign(1, -1), axis), corner(sign(1, 1), axis), corner(sign(-1, 1), axis)])
+                func edge(_ a: Float, _ b: Float) -> Vector {
+                    var result = Vector.zero
+                    (result[axis], result[u], result[v]) = (b, side, a)
+                    return result
+                }
+                for other in [Float(-1), 1] {
+                    let (first, second) = (edge(other, -1), edge(other, 1))
+                    smooth([corner(first, u), corner(second, u), corner(second, v), corner(first, v)])
+                }
+            }
+        }
+        for x in [Float(-1), 1] { for y in [Float(-1), 1] { for z in [Float(-1), 1] {
+            smooth((0..<3).map { corner(Vector(x, y, z), $0) })
+        } } }
+    }
+
+    // Convex polygon with its own normals; the winding follows them.
+    private mutating func smooth(_ points: [(position: Vector, normal: Vector)]) {
+        let facing = points.reduce(Vector.zero) { $0 + $1.normal }
+        let flat = cross(points[1].position - points[0].position, points[2].position - points[0].position)
+        let ordered = dot(flat, facing) >= 0 ? points : points.reversed()
+        let base = UInt32(positions.count), size = abs(facing)
+        positions += ordered.map(\.position)
+        normals += ordered.map(\.normal)
+        uvs += ordered.map { item in
+            let p = item.position
+            return size.y >= max(size.x, size.z) ? SIMD2(p.x, -p.z) : (size.x > size.z ? SIMD2(p.z, p.y) : SIMD2(p.x, p.y))
+        }
+        for index in 1..<UInt32(ordered.count - 1) { indices += [base, base + index, base + index + 1] }
+    }
+
+    // Any simple outline, cut into triangles ear by ear.
+    mutating func polygon(_ outline: [Vector], facingUp: Bool = true) {
+        var rest = outline
+        func turn(_ a: Vector, _ b: Vector, _ c: Vector) -> Float { (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) }
+        while rest.count > 3 {
+            let ear = rest.indices.first { index in
+                let a = rest[(index + rest.count - 1) % rest.count], b = rest[index], c = rest[(index + 1) % rest.count]
+                guard turn(a, b, c) > 1e-6 else { return false }
+                return !rest.contains { p in
+                    p != a && p != b && p != c && turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0
+                }
+            }
+            guard let ear else { break }
+            cap([rest[(ear + rest.count - 1) % rest.count], rest[ear], rest[(ear + 1) % rest.count]], facingUp: facingUp)
+            rest.remove(at: ear)
+        }
+        if rest.count == 3 { cap(rest, facingUp: facingUp) }
+    }
+
     @MainActor
     func mesh() throws -> MeshResource {
         var descriptor = MeshDescriptor()

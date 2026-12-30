@@ -13,7 +13,7 @@ final class SunLight {
         return Vector(sin(azimuth) * cos(elevation), sin(elevation), -cos(azimuth) * cos(elevation))
     }
 
-    func update(_ sun: SunPosition, reach: Float, isEvening: Bool) {
+    func update(_ sun: SunPosition, reach: Float, isEvening: Bool, target: Vector = .zero) {
         let warmth = CGFloat(min(max((40 - sun.elevation) / 40, 0), 1))
         let isUp = sun.elevation > 0 && !isEvening
         root.isEnabled = isUp
@@ -24,6 +24,6 @@ final class SunLight {
         root.components.set(DirectionalLightComponent.Shadow(
             shadowProjection: .fixed(zNear: 1, zFar: Self.distance * 2, orthographicScale: reach), depthBias: 1
         ))
-        root.look(at: .zero, from: Self.direction(sun) * Self.distance, relativeTo: nil)
+        root.look(at: target, from: target + Self.direction(sun) * Self.distance, relativeTo: nil)
     }
 }

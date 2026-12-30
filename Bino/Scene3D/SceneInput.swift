@@ -31,4 +31,5 @@ struct SceneInput: Equatable {
     var sold: Set<Int>
     var focus: SceneFocus
     var isEconomy: Bool
+    var interior: InteriorInput?
 }

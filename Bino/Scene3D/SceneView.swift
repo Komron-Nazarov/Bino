@@ -1,3 +1,4 @@
+import BinoCore
 import RealityKit
 import SwiftUI
 
@@ -5,10 +6,15 @@ struct SceneView: View {
     let controller: SceneController
     let input: SceneInput
     let onTap: (Int) -> Void
+    // Furniture dragged over the floor of the open flat.
+    let onGrab: (Point) -> Bool
+    let onCarry: (Point) -> Void
+    let onDrop: () -> Void
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lastDrag = CGSize.zero
     @State private var zoomStart: Float?
+    @State private var isCarrying = false
 
     @State private var shown = Shown()
 
@@ -21,9 +27,9 @@ struct SceneView: View {
 
     var body: some View {
         GeometryReader { frame in
-            scene.gesture(SpatialTapGesture().onEnded { tap in
-                if let number = controller.unit(at: tap.location, in: frame.size) { onTap(number) }
-            })
+            scene
+                .gesture(taps(in: frame.size))
+                .gesture(drag(in: frame.size).simultaneously(with: zoom))
         }
         .accessibilityHidden(true)
     }
@@ -32,8 +38,7 @@ struct SceneView: View {
         RealityView { content in
             content.camera = .virtual
             content.add(controller.root)
-            let camera = controller.camera
-            _ = content.subscribe(to: SceneEvents.Update.self) { event in camera.advance(event.deltaTime) }
+            _ = content.subscribe(to: SceneEvents.Update.self) { [controller] event in controller.advance(event.deltaTime) }
         } update: { content in
             let effects = Effects(isEconomy: input.isEconomy, glows: controller.glows)
             if effects != shown.effects {
@@ -43,7 +48,6 @@ struct SceneView: View {
             }
             if let environment = controller.environment { content.environment = .skybox(environment) }
         }
-        .gesture(drag.simultaneously(with: zoom))
         .task { await controller.prepare() }
         .task(id: input) {
             controller.reduceMotion = reduceMotion
@@ -52,16 +56,43 @@ struct SceneView: View {
         }
     }
 
-    private var drag: some Gesture {
+    // Inside a flat a double tap walks to that spot; a single tap picks a flat on the facade or a room mark.
+    private func taps(in size: CGSize) -> some Gesture {
+        SpatialTapGesture(count: 2)
+            .onEnded { tap in
+                guard controller.isInside, let point = controller.floorPoint(at: tap.location, in: size) else { return }
+                controller.walk(to: point)
+            }
+            .exclusively(before: SpatialTapGesture().onEnded { tap in
+                if controller.isInside {
+                    guard let point = controller.floorPoint(at: tap.location, in: size), let room = controller.walk?.room(at: point) else { return }
+                    controller.walk(to: room.label)
+                } else if input.interior == nil, let number = controller.unit(at: tap.location, in: size) {
+                    onTap(number)
+                }
+            })
+    }
+
+    private func drag(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { value in
-                controller.camera.orbit(
-                    yaw: -Float(value.translation.width - lastDrag.width) * Self.turnPerPoint,
-                    pitch: Float(value.translation.height - lastDrag.height) * Self.turnPerPoint
-                )
+                if lastDrag == .zero, input.interior?.view == .plan, let point = controller.floorPoint(at: value.startLocation, in: size) {
+                    isCarrying = onGrab(point)
+                }
+                if isCarrying {
+                    if let point = controller.floorPoint(at: value.location, in: size) { onCarry(point) }
+                } else {
+                    controller.drag(
+                        x: Float(value.translation.width - lastDrag.width) * Self.turnPerPoint,
+                        y: Float(value.translation.height - lastDrag.height) * Self.turnPerPoint
+                    )
+                }
                 lastDrag = value.translation
             }
-            .onEnded { _ in lastDrag = .zero }
+            .onEnded { _ in
+                if isCarrying { onDrop() }
+                (lastDrag, isCarrying) = (.zero, false)
+            }
     }
 
     private var zoom: some Gesture {

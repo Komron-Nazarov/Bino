@@ -12,6 +12,7 @@ final class SceneMaterials {
     }
 
     private var textures: [SurfaceKind: Textures] = [:]
+    private var occlusions: [CGFloat: TextureResource] = [:]
 
     func load() async {
         await withTaskGroup(of: (SurfaceKind, SurfaceImages?).self) { group in
@@ -57,6 +58,33 @@ final class SceneMaterials {
     func water() -> PhysicallyBasedMaterial {
         var material = glass(tint: SceneColors.water)
         material.metallic = 0.2
+        return material
+    }
+
+    // The sky lights everything evenly, so rooms get their dimness from a constant occlusion map.
+    func indoor(_ material: PhysicallyBasedMaterial, light: CGFloat = 0.85) -> PhysicallyBasedMaterial {
+        var result = material
+        if let map = occlusion(light) { result.ambientOcclusion = .init(texture: .init(map)) }
+        return result
+    }
+
+    private func occlusion(_ light: CGFloat) -> TextureResource? {
+        if let known = occlusions[light] { return known }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4), format: format).image { context in
+            UIColor(white: light, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        occlusions[light] = image.cgImage.flatMap { try? TextureResource(image: $0, options: .init(semantic: .scalar)) }
+        return occlusions[light]
+    }
+
+    func windowPane() -> PhysicallyBasedMaterial {
+        var material = glass(tint: SceneColors.linen)
+        material.metallic = 0.0
+        material.specular = 0.3
+        material.blending = .transparent(opacity: 0.03)
         return material
     }
 

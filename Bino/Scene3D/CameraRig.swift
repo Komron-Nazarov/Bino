@@ -47,7 +47,7 @@ final class CameraRig {
     }
 
     func ray(through point: CGPoint, in size: CGSize) -> (origin: Vector, direction: Vector) {
-        let slope = tan(Self.fieldOfView / 2 * .pi / 180)
+        let slope = tan(camera.camera.fieldOfViewInDegrees / 2 * .pi / 180)
         let x = Float(2 * point.x / size.width - 1) * slope * Float(size.width / size.height)
         let y = Float(1 - 2 * point.y / size.height) * slope
         return (camera.position, normalize(camera.orientation.act(Vector(x, y, -1))))
@@ -82,6 +82,28 @@ final class CameraRig {
         pose = .mix(current.from, current.to, eased)
         flight = t < 1 ? current : nil
         apply()
+    }
+
+    private(set) var isFirstPerson = false
+
+    // Eye level view for the walk and the window. The orbit pose waits untouched.
+    func look(from eye: Vector, along direction: Vector, fieldOfView: Float = 86) {
+        isFirstPerson = true
+        flight = nil
+        setLens(fieldOfView, near: 0.05)
+        camera.look(at: eye + direction, from: eye, relativeTo: nil)
+    }
+
+    func leaveFirstPerson() {
+        guard isFirstPerson else { return }
+        isFirstPerson = false
+        setLens(Self.fieldOfView, near: 0.5)
+        apply()
+    }
+
+    private func setLens(_ angle: Float, near: Float) {
+        guard camera.camera.fieldOfViewInDegrees != angle else { return }
+        camera.camera = PerspectiveCameraComponent(near: near, far: 5_000, fieldOfViewInDegrees: angle)
     }
 
     private func apply() {

@@ -8,6 +8,8 @@ import UIKit
 final class SceneController {
     private(set) var environment: EnvironmentResource?
     private(set) var glows = false
+    private(set) var walkPose = WalkPose()
+    private(set) var isTouring = false
 
     @ObservationIgnored let root = Entity()
     @ObservationIgnored let camera = CameraRig()
@@ -17,11 +19,16 @@ final class SceneController {
     @ObservationIgnored private let materials = SceneMaterials()
     @ObservationIgnored private let sunLight = SunLight()
     @ObservationIgnored private var isReady = false
+    @ObservationIgnored private var roomLight: EnvironmentResource?
     @ObservationIgnored private var house: HouseAssembly?
     @ObservationIgnored private var site: SiteEnvironment?
     @ObservationIgnored private var stages: ConstructionStages?
     @ObservationIgnored private var paint: FacadePaint?
     @ObservationIgnored private var lights: EveningLights?
+    @ObservationIgnored private(set) var interior: InteriorAssembly?
+    @ObservationIgnored private(set) var walk: WalkController?
+    @ObservationIgnored private var windowLook = SIMD2<Float>.zero
+    @ObservationIgnored private var windowHeight: (now: Float, goal: Float)?
     @ObservationIgnored private var skies: [String: EnvironmentResource] = [:]
     @ObservationIgnored private var skyKey = ""
     @ObservationIgnored private var applied: SceneInput?
@@ -35,6 +42,7 @@ final class SceneController {
     func prepare() async {
         guard !isReady else { return }
         await materials.load()
+        roomLight = try? await SkyModel.roomLight()
         isReady = true
         if let pending { apply(pending) }
     }
@@ -53,9 +61,14 @@ final class SceneController {
             try paint.update(board: input.board, selected: input.selected, lit: litUnits(input), built: input.progress.frameLevel(maxFloors: house.house.maxFloors), theme: statusColors)
             lights?.update(input.light, isFinished: progress[.handover] == 1)
             site?.update(isEvening: evening, isEconomy: input.isEconomy)
-            moveCamera(input, previous: previous)
-            if previous?.sun != input.sun || previous?.config != input.config || previous?.light.isEvening != evening {
-                sunLight.update(input.sun, reach: shadowReach(house.house), isEvening: evening)
+            try applyInterior(input, previous: previous)
+            if input.interior == nil { moveCamera(input, previous: previous) }
+            let isMoved = previous?.interior?.unit != input.interior?.unit || previous?.interior?.level != input.interior?.level
+            if isMoved || previous?.sun != input.sun || previous?.config != input.config || previous?.light.isEvening != evening {
+                sunLight.update(
+                    input.sun, reach: interior == nil ? shadowReach(house.house) : Self.indoorReach, isEvening: evening,
+                    target: interior?.centre ?? .zero
+                )
                 showSky(input)
             }
             glows = evening && !input.isEconomy && environment != nil
@@ -63,6 +76,120 @@ final class SceneController {
             assertionFailure("Scene update failed: \(error)")
         }
     }
+
+    private static let indoorReach: Float = 26
+
+    // MARK: Inside a flat
+
+    private func applyInterior(_ input: SceneInput, previous: SceneInput?) throws {
+        guard let house else { return }
+        for outside in [house.root, paint?.root, lights?.root] { outside?.isEnabled = input.interior == nil }
+        guard let room = input.interior, let unit = house.house.units.first(where: { $0.number == room.unit }),
+              let place = UnitPlace(unit, in: house.house) else {
+            interior?.root.removeFromParent()
+            (interior, walk, isTouring) = (nil, nil, false)
+            return camera.leaveFirstPerson()
+        }
+        if interior?.place != place || previous?.interior?.unit != room.unit || previous?.config != input.config {
+            interior?.root.removeFromParent()
+            let assembly = InteriorAssembly(place: place, materials: materials, sky: roomLight)
+            root.addChild(assembly.root)
+            (interior, walk) = (assembly, nil)
+        }
+        guard let interior else { return }
+        let old = interior.graph
+        try interior.update(room, isEvening: input.light.isEvening)
+        if walk == nil || previous?.interior?.level != room.level {
+            walk = WalkController(interior.graph)
+        } else if old != interior.graph {
+            walk?.replace(interior.graph)
+        }
+        switch room.view {
+        case .walk: showWalk()
+        case .plan:
+            let isNew = previous?.interior?.view != .plan || previous?.interior?.unit != room.unit
+            camera.leaveFirstPerson()
+            guard isNew else { break }
+            let width = Float(interior.bounds.max.x - interior.bounds.min.x), depth = Float(interior.bounds.max.z - interior.bounds.min.z)
+            let distance = max(width * 3.9, (depth + 2) * 6.6)
+            camera.limits = (distance * 0.35)...(distance * 2)
+            // The plan card covers the upper half, so the flat sits just below the middle.
+            let target = interior.centre + interior.worldDirection(Vector(0, 0, -distance * 0.062))
+            camera.set(CameraPose(target: target, yaw: Float(place.rotation) * .pi / 180, pitch: 0.98, distance: distance))
+        case .window(let floor):
+            interior.root.isEnabled = false
+            let goal = Float(Insolation.windowHeight(floor: floor))
+            if case .window = previous?.interior?.view, !reduceMotion { windowHeight?.goal = goal } else { windowHeight = (goal, goal) }
+            if previous?.interior?.view != room.view, previous?.interior.map({ if case .window = $0.view { true } else { false } }) != true {
+                windowLook = .zero
+            }
+            showWindow()
+        }
+        if case .window = room.view {} else { interior.root.isEnabled = true }
+    }
+
+    private var isAtWindow: Bool { if case .window = applied?.interior?.view { true } else { false } }
+    var isInside: Bool { applied?.interior?.view == .walk }
+
+    private func showWalk() {
+        guard let interior, let walk else { return }
+        let pose = walk.pose
+        let direction = Vector(sin(pose.yaw) * cos(pose.pitch), sin(pose.pitch), cos(pose.yaw) * cos(pose.pitch))
+        camera.look(from: interior.world(pose.position, height: Float(WalkMap.eyeHeight)), along: interior.worldDirection(direction))
+        if pose != walkPose { walkPose = pose }
+        if walk.isTouring != isTouring { isTouring = walk.isTouring }
+    }
+
+    private func showWindow() {
+        guard let interior, let windowHeight else { return }
+        let direction = Vector(sin(windowLook.x) * cos(windowLook.y), sin(windowLook.y), cos(windowLook.x) * cos(windowLook.y))
+        let facade = interior.place.facade, outward = interior.worldDirection(Vector(0, 0, 0.2))
+        camera.look(from: Vector(Float(facade.x), windowHeight.now, Float(facade.z)) + outward, along: interior.worldDirection(direction))
+    }
+
+    func advance(_ seconds: Double) {
+        camera.advance(seconds)
+        if isInside, let walk, let interior {
+            let step = min(seconds, 0.1)
+            walk.advance(step)
+            interior.moveDoors(near: walk.pose.position, seconds: Float(step), isInstant: reduceMotion)
+            if walk.pose != walkPose || walk.isTouring != isTouring { showWalk() }
+        } else if isAtWindow, var height = windowHeight, height.now != height.goal {
+            let left = height.goal - height.now
+            height.now = abs(left) < 0.01 ? height.goal : height.now + left * Float(min(1, seconds * 5))
+            windowHeight = height
+            showWindow()
+        }
+    }
+
+    // Radians. Inside, the finger drags the picture; outside, it turns the house.
+    func drag(x: Float, y: Float) {
+        if isInside {
+            walk?.look(yaw: x * 0.7, pitch: y * 0.7)
+            showWalk()
+        } else if isAtWindow {
+            windowLook = SIMD2(min(max(windowLook.x + x * 0.7, -1.35), 1.35), min(max(windowLook.y + y * 0.7, -1.2), 0.8))
+            showWindow()
+        } else {
+            camera.orbit(yaw: -x, pitch: y)
+        }
+    }
+
+    func setStick(_ value: SIMD2<Float>) { walk?.stick = value }
+
+    func toggleTour() {
+        guard let walk else { return }
+        if walk.isTouring { walk.stopTour() } else { walk.startTour() }
+        showWalk()
+    }
+
+    // Plan point of the floor under a finger.
+    func floorPoint(at point: CGPoint, in size: CGSize) -> Point? {
+        let ray = camera.ray(through: point, in: size)
+        return interior?.floorPoint(from: ray.origin, along: ray.direction)
+    }
+
+    func walk(to point: Point) { walk?.go(to: point, isInstant: reduceMotion) }
 
     // The flat under a finger; both sizes are in points.
     func unit(at point: CGPoint, in size: CGSize) -> Int? {

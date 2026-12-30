@@ -2,6 +2,22 @@ public enum ConstructionStage: String, CaseIterable, Sendable {
     case site, excavation, foundation, frame, roof, facade, finishing, handover
 }
 
+extension ConstructionStage {
+    // Percent of the budget; engineering runs in parallel and takes the rest.
+    public var budgetPercent: Int64 {
+        switch self {
+        case .site, .finishing: 10
+        case .excavation, .roof: 4
+        case .foundation: 8
+        case .frame: 30
+        case .facade: 14
+        case .handover: 6
+        }
+    }
+
+    public static let engineeringPercent: Int64 = 14
+}
+
 public struct StageSpan: Equatable, Sendable {
     public let stage: ConstructionStage
     public let firstMonth: Int
@@ -25,6 +41,9 @@ public struct ConstructionSchedule: Equatable, Sendable {
     }
 
     public var handoverMonth: Int { spans.reduce(0) { $0 + $1.duration } }
+
+    public var salesStart: Int { span(of: .excavation).firstMonth }
+    public var engineering: ClosedRange<Int> { span(of: .facade).firstMonth...span(of: .finishing).lastMonth }
 
     public func span(of stage: ConstructionStage) -> StageSpan {
         spans.first { $0.stage == stage }!

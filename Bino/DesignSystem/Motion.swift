@@ -1,0 +1,19 @@
+import SwiftUI
+
+enum Motion {
+    static let splashHold = Duration.seconds(0.8)
+    static let interfaceDuration = 0.3
+    static let sceneDuration = 0.8
+
+    static func interface(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : curve(interfaceDuration)
+    }
+
+    static func scene(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : curve(sceneDuration)
+    }
+
+    private static func curve(_ duration: Double) -> Animation {
+        .timingCurve(0.65, 0, 0.35, 1, duration: duration)
+    }
+}

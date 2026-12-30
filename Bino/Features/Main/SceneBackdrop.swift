@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Stands in for the RealityKit scene until stage 3.
+// Sky and ground behind the scene while it loads.
 struct SceneBackdrop: View {
     var scene = SceneTheme.day
 

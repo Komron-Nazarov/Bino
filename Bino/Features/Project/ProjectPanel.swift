@@ -13,7 +13,7 @@ struct ProjectPanel: View {
                 )
                 MoreButton(model: model)
             }
-            HStack(spacing: Metrics.Space.s) {
+            ButtonRow {
                 Button(Strings.Project.house) { model.sheet = .catalog }
                     .buttonStyle(.mainPill)
                     .layoutPriority(1)
@@ -22,7 +22,6 @@ struct ProjectPanel: View {
                 }
                 Button(Strings.Project.facade) { model.sheet = .facade }
                     .buttonStyle(.pill)
-                Spacer(minLength: 0)
             }
         }
     }

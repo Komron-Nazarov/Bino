@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TimelineBar: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.theme) private var theme
     @Bindable var model: MainViewModel
 
@@ -9,8 +10,7 @@ struct TimelineBar: View {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Space.s) {
                 Text(model.monthText)
                     .font(Typography.control.monospacedDigit())
-                Text(model.phaseText)
-                    .foregroundStyle(theme.textSecondary)
+                if typeSize <= .large { phase }
                 Spacer(minLength: 0)
                 Text(model.dateText)
                     .foregroundStyle(theme.textSecondary)
@@ -18,6 +18,7 @@ struct TimelineBar: View {
             .font(Typography.detail)
             .lineLimit(1)
             .minimumScaleFactor(Typography.minimumScale)
+            if typeSize > .large { phase.font(Typography.detail) }
             HStack(spacing: 0) {
                 stepButton("chevron.left", label: Strings.TimelineBar.previous, offset: -1)
                 // No step: iOS 26 would draw a tick for every month.
@@ -27,6 +28,11 @@ struct TimelineBar: View {
                 stepButton("chevron.right", label: Strings.TimelineBar.next, offset: 1)
             }
         }
+    }
+
+    private var phase: some View {
+        Text(model.phaseText)
+            .foregroundStyle(theme.textSecondary)
     }
 
     private func stepButton(_ symbol: String, label: String, offset: Int) -> some View {

@@ -2,11 +2,20 @@ import BinoCore
 import SwiftUI
 
 struct ApartmentTabBar: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Bindable var apartment: ApartmentViewModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            ChoiceBar(options: ApartmentTab.allCases, selection: $apartment.tab, title: Strings.Apartment.tab, isStretched: true)
+        Group {
+            if typeSize > .large {
+                ScrollView(.horizontal) { ChoiceBar(options: ApartmentTab.allCases, selection: $apartment.tab, title: Strings.Apartment.tab) }
+                    .scrollIndicators(.hidden)
+                    .clipShape(Capsule())
+            } else {
+                HStack(spacing: 0) {
+                    ChoiceBar(options: ApartmentTab.allCases, selection: $apartment.tab, title: Strings.Apartment.tab, isStretched: true)
+                }
+            }
         }
         .glassPanel()
         .dynamicTypeSize(...Typography.barLimit)
@@ -120,7 +129,7 @@ struct WalkTools: View {
     let scene: SceneController
 
     var body: some View {
-        HStack(spacing: Metrics.Space.s) {
+        ButtonRow {
             Button { scene.toggleTour() } label: {
                 Label(
                     scene.isTouring ? Strings.Apartment.stopTour : Strings.Apartment.tour, systemImage: scene.isTouring ? "pause.fill" : "play.fill"
@@ -134,7 +143,6 @@ struct WalkTools: View {
             }
             .buttonStyle(.pill)
             if apartment.plan.levels.count > 1 { LevelMenu(apartment: apartment) }
-            Spacer(minLength: 0)
         }
     }
 }
@@ -204,8 +212,7 @@ struct SunTools: View {
                 Text(model.isSunInWindow(apartment) ? Strings.Apartment.sunNow : Strings.Apartment.noSunNow)
                     .font(Typography.detail)
                     .foregroundStyle(theme.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(Typography.minimumScale)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             HStack(spacing: Metrics.Space.m) {

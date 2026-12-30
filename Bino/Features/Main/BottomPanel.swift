@@ -28,6 +28,7 @@ struct BottomPanel: View {
 }
 
 struct PanelTitle: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.theme) private var theme
     let title: String
     let detail: String
@@ -42,7 +43,7 @@ struct PanelTitle: View {
             Text(detail)
                 .font(Typography.detail)
                 .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
+                .lineLimit(typeSize > .large ? 2 : 1)
                 .minimumScaleFactor(Typography.minimumScale)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

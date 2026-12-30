@@ -58,6 +58,24 @@ struct ChoiceBar<Value: Hashable>: View {
     }
 }
 
+// Buttons in a row; with large text the row scrolls instead of cutting the words.
+struct ButtonRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if typeSize > .large {
+            ScrollView(.horizontal) { HStack(spacing: Metrics.Space.s) { content } }
+                .scrollIndicators(.hidden)
+        } else {
+            HStack(spacing: Metrics.Space.s) {
+                content
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
 struct StepPill: View {
     @Environment(\.theme) private var theme
     let title: String

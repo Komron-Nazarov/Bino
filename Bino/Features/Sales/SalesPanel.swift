@@ -47,6 +47,11 @@ struct UnitCard: View {
     let item: BoardUnit
     let model: MainViewModel
 
+    private var status: String {
+        let part = model.plan.house.parts[item.unit.part], built = part.baseFloor + model.state.floorsBuilt[item.unit.part]
+        return Strings.status(item.status) + (item.unit.floor > built ? ", \(Strings.Sales.floorNotBuilt)" : "")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Space.m) {
             HStack(alignment: .top) {
@@ -70,7 +75,7 @@ struct UnitCard: View {
                 VStack(alignment: .leading, spacing: Metrics.Space.xs) {
                     Text(Formats.money(item.price))
                         .font(Typography.number)
-                    Label(Strings.status(item.status), systemImage: item.status.symbol)
+                    Label(status, systemImage: item.status.symbol)
                         .font(Typography.detail)
                         .foregroundStyle(theme.textSecondary)
                 }

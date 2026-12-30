@@ -15,6 +15,7 @@ struct MainView: View {
                 } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() }
                     .ignoresSafeArea()
                     .opacity(scene.environment == nil ? 0 : 1)
+                if scene.environment == nil { ProgressView(Strings.loading).dynamicTypeSize(...Typography.barLimit) }
             }
             VStack(spacing: Metrics.Space.s) {
                 TopBar(model: model)
@@ -60,7 +61,7 @@ struct MainView: View {
                 PlanCard(model: apartment)
                     .frame(height: frame.size.height * (settings.showsScene ? Metrics.planShare : 1))
             }
-        } else if apartment.tab == .view {
+        } else if apartment.tab == .view || scene.environment == nil {
             Spacer(minLength: 0)
         } else {
             WalkOverlay(apartment: apartment, scene: scene)

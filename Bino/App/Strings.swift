@@ -6,6 +6,7 @@ enum Strings {
     static let more = "Ещё"
     static let done = "Готово"
     static let selected = "Выбрано"
+    static let loading = "Готовим 3D-сцену"
 
     enum Settings {
         static let title = "Настройки"
@@ -259,6 +260,7 @@ enum Strings {
     }
 
     enum Sales {
+        static let floorNotBuilt = "этаж не построен"
         static let notBuilt = "Этажей пока нет, все квартиры в сетке"
         static let onHouse = "3D"
         static let grid = "Сетка"

@@ -1,0 +1,87 @@
+import RealityKit
+import SwiftUI
+import UIKit
+
+// Loads each surface once and builds tinted materials from it.
+@MainActor
+final class SceneMaterials {
+    private struct Textures {
+        let color: TextureResource
+        let normal: TextureResource
+        let roughness: TextureResource
+    }
+
+    private var textures: [SurfaceKind: Textures] = [:]
+
+    func load() async {
+        await withTaskGroup(of: (SurfaceKind, SurfaceImages?).self) { group in
+            for kind in SurfaceKind.allCases {
+                group.addTask { (kind, SurfacePainter(size: kind.pixels).paint(kind)) }
+            }
+            for await (kind, images) in group {
+                guard let images else { continue }
+                textures[kind] = try? await Textures(
+                    color: TextureResource(image: images.color, options: .init(semantic: .color)),
+                    normal: TextureResource(image: images.normal, options: .init(semantic: .normal)),
+                    roughness: TextureResource(image: images.roughness, options: .init(semantic: .scalar))
+                )
+            }
+        }
+    }
+
+    func surface(_ kind: SurfaceKind, tint: UIColor, roughness: Float = 1, metallic: Float = 0) -> PhysicallyBasedMaterial {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: tint, texture: textures[kind].map { sampled($0.color) })
+        material.roughness = .init(scale: roughness, texture: textures[kind].map { sampled($0.roughness) })
+        if let normal = textures[kind]?.normal { material.normal = .init(texture: sampled(normal)) }
+        material.metallic = .init(floatLiteral: metallic)
+        material.textureCoordinateTransform = .init(scale: SIMD2(repeating: 1 / kind.tile))
+        return material
+    }
+
+    func material(_ id: String) -> PhysicallyBasedMaterial {
+        guard let entry = Materials.all.first(where: { $0.id == id }) else { return plain(.lightGray) }
+        if id.hasPrefix("Glass") { return glass(tint: UIColor(entry.color)) }
+        return surface(entry.surface, tint: UIColor(entry.color), roughness: min(entry.roughness * 1.1, 1), metallic: entry.metallic)
+    }
+
+    func glass(tint: UIColor) -> PhysicallyBasedMaterial {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: tint)
+        material.roughness = 0.06
+        material.metallic = 0.55
+        material.specular = 1.0
+        return material
+    }
+
+    func plain(_ color: UIColor, roughness: Float = 0.8, metallic: Float = 0) -> PhysicallyBasedMaterial {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: color)
+        material.roughness = .init(floatLiteral: roughness)
+        material.metallic = .init(floatLiteral: metallic)
+        return material
+    }
+
+    private func sampled(_ texture: TextureResource) -> MaterialParameters.Texture {
+        let descriptor = MTLSamplerDescriptor()
+        descriptor.sAddressMode = .repeat
+        descriptor.tAddressMode = .repeat
+        descriptor.minFilter = .linear
+        descriptor.magFilter = .linear
+        descriptor.mipFilter = .linear
+        descriptor.maxAnisotropy = 8
+        return MaterialParameters.Texture(texture, sampler: .init(descriptor))
+    }
+}
+
+extension SurfaceMaterial {
+    var surface: SurfaceKind {
+        switch group {
+        case .plaster: .plaster
+        case .brick: id.hasPrefix("Ceramic") ? .ceramic : .brick
+        case .stone: .stone
+        case .metalAndGlass: .metal
+        case .wood: .wood
+        }
+    }
+}

@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        @Bindable var settings = settings
         NavigationStack {
             List {
                 Section {
@@ -21,6 +22,26 @@ struct SettingsView: View {
                 }
                 .listRowBackground(theme.surface)
                 .listRowSeparatorTint(theme.line)
+
+                Section {
+                    Picker(Strings.Settings.quality, selection: $settings.quality) {
+                        ForEach(SceneQuality.allCases, id: \.self) { Text(Strings.Settings.quality($0)).tag($0) }
+                    }
+                    Toggle(Strings.Settings.showsScene, isOn: $settings.showsScene)
+                } header: {
+                    SectionHeader(text: Strings.Settings.scene)
+                } footer: {
+                    SectionHeader(text: Strings.Settings.qualityFootnote)
+                }
+                .listRowBackground(theme.surface)
+                .listRowSeparatorTint(theme.line)
+
+                Section {
+                    InfoRow(title: Strings.Settings.units, value: Strings.Settings.unitsValue)
+                } footer: {
+                    SectionHeader(text: Strings.Settings.motionFootnote)
+                }
+                .listRowBackground(theme.surface)
 
                 Section {
                     VStack(alignment: .leading, spacing: Metrics.Space.xs) {

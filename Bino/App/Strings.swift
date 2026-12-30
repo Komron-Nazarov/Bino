@@ -5,13 +5,27 @@ enum Strings {
     static let demoData = "Демо-данные"
     static let more = "Ещё"
     static let done = "Готово"
-    static let laterStage = "Настройки этого режима появятся на следующих этапах."
 
     enum Settings {
         static let title = "Настройки"
         static let theme = "Тема"
         static let themeFootnote = "«Известняк» и «Бетон» вечером сменяются тёмной парой вместе с системой."
         static let about = "О приложении"
+        static let scene = "3D-сцена"
+        static let quality = "Качество"
+        static let qualityFootnote = "«Авто» переходит на экономное, когда телефон нагревается. Без 3D остаются схема дома, планы и расчёты."
+        static let showsScene = "Показывать 3D"
+        static let units = "Единицы"
+        static let unitsValue = "метры, сомони"
+        static let motionFootnote = "«Уменьшение движения» берётся из настроек iPhone."
+
+        static func quality(_ quality: SceneQuality) -> String {
+            switch quality {
+            case .auto: "Авто"
+            case .high: "Высокое"
+            case .economy: "Экономное"
+            }
+        }
     }
 
     enum TimelineBar {
@@ -80,6 +94,301 @@ enum Strings {
         case .olive: "Олива"
         case .graphite: "Графит"
         case .night: "Ночь"
+        }
+    }
+
+    static func rooms(_ count: Int) -> String { Formats.counted(count, "комната", "комнаты", "комнат") }
+
+    static func side(_ side: Side) -> String {
+        switch side {
+        case .south: "юг"
+        case .north: "север"
+        case .east: "восток"
+        case .west: "запад"
+        }
+    }
+
+    static func status(_ status: UnitStatus) -> String {
+        switch status {
+        case .free: "свободна"
+        case .reserved: "бронь"
+        case .sold: "продана"
+        }
+    }
+
+    static func risk(_ risk: Risk) -> String {
+        switch risk {
+        case .permitDelay: "Задержка разрешений"
+        case .materials: "Материалы дорожают"
+        case .slowSales: "Продажи проседают"
+        }
+    }
+
+    static func riskEffect(_ risk: Risk) -> String {
+        switch risk {
+        case .permitDelay: "Ещё 2 месяца к первому этапу"
+        case .materials: "Затраты на 12 % выше с начала каркаса"
+        case .slowSales: "С 4-го по 9-й месяц продаж темп на 40 % ниже"
+        }
+    }
+
+    static func financing(_ financing: Financing) -> String {
+        switch financing {
+        case .ownFunds: "Свои и покупатели"
+        case .credit: "С кредитом"
+        }
+    }
+
+    static func windows(_ style: WindowStyle) -> String {
+        switch style {
+        case .narrow: "Узкие"
+        case .wide: "Широкие"
+        case .panoramic: "Панорамные"
+        }
+    }
+
+    static func roof(_ style: RoofStyle) -> String {
+        switch style {
+        case .flat: "Плоская"
+        case .garden: "Сад"
+        case .pitched: "Скатная"
+        }
+    }
+
+    static func balconies(_ style: BalconyStyle) -> String {
+        switch style {
+        case .none: "Без балконов"
+        case .balcony: "Балконы"
+        case .loggia: "Лоджии"
+        case .ring: "По кругу"
+        }
+    }
+
+    static func room(_ kind: RoomKind) -> String {
+        switch kind {
+        case .kitchenLiving: "Кухня-гостиная"
+        case .living: "Гостиная"
+        case .kitchen: "Кухня"
+        case .bedroom: "Спальня"
+        case .bathroom: "Санузел"
+        case .hall: "Прихожая"
+        case .storage: "Кладовая"
+        case .stairs: "Лестница"
+        }
+    }
+
+    enum Project {
+        static let catalog = "Каталог домов"
+        static let house = "Дом"
+        static let floors = "Этажи"
+        static let facade = "Фасад"
+        static let sections = "Секции"
+        static let windows = "Окна"
+        static let roof = "Крыша"
+        static let balconies = "Балконы"
+        static let shops = "Магазины на первом этаже"
+        static let accent = "Детали"
+        static let frame = "Рамы и карнизы"
+        static let ownColor = "Свой цвет штукатурки"
+        static let fixedFloors = "Этажность этого дома не меняется"
+        static let reset = "Вернуть как в каталоге"
+
+        static func facts(_ house: House) -> String {
+            let premises = house.premises.map { " · помещений \($0.count)" } ?? ""
+            return "\(units(house)) · до \(house.maxFloors) эт.\(premises)"
+        }
+
+        static func units(_ house: House) -> String { Formats.counted(house.units.count, "квартира", "квартиры", "квартир") }
+
+        static func term(_ months: Int) -> String { "Срок \(months) мес." }
+    }
+
+    enum Construction {
+        static let disclaimer = "Упрощённая модель, вымышленные цены"
+        static let simulate = "Симуляция"
+        static let stop = "Пауза"
+        static let risks = "Риски"
+        static let calm = "Спокойный режим"
+        static let financing = "Финансирование"
+        static let creditTerms = "Лимит 40 % сметы, 18 % годовых. Берётся, когда не хватает кассы, и гасится, как только деньги появляются."
+        static let estimate = "Смета по этапам"
+        static let engineering = "Инженерные сети"
+        static let report = "Касса и долг"
+        static let totals = "Итоги"
+        static let cash = "Касса"
+        static let debt = "Долг"
+        static let gap = "Кассовый разрыв"
+        static let month = "Месяц"
+        static let millions = "млн с."
+        static let budget = "Смета"
+        static let costs = "Затраты"
+        static let revenue = "Выручка"
+        static let interest = "Проценты"
+        static let profit = "Прибыль"
+        static let lowest = "Минимум кассы"
+        static let peakDebt = "Максимум долга"
+        static let sold = "Продано"
+        static let unsold = "Осталось"
+
+        static func ready(_ share: Double) -> String { "Готово \(Formats.percent(share))" }
+        static func inMonth(_ value: Money, _ month: Int) -> String { "\(Formats.shortMoney(value)), месяц \(month)" }
+        static func months(_ range: ClosedRange<Int>) -> String {
+            range.count == 1 ? "мес. \(range.lowerBound)" : "мес. \(range.lowerBound)–\(range.upperBound)"
+        }
+    }
+
+    enum Sales {
+        static let onHouse = "3D"
+        static let grid = "Сетка"
+        static let filters = "Фильтры"
+        static let resetFilters = "Сбросить фильтры"
+        static let rooms = "Комнаты"
+        static let side = "Сторона"
+        static let floors = "Этажи"
+        static let price = "Цена до"
+        static let anyPrice = "Любая"
+        static let onlyFree = "Только свободные"
+        static let open = "Открыть квартиру"
+        static let close = "Закрыть"
+        static let legend = "Обозначения"
+        static let empty = "Под фильтры ничего не подходит"
+        static let pace = "Темп"
+        static let revenue = "Поступления"
+
+        static func sold(_ sold: Int, of all: Int) -> String { "\(sold) продано из \(all)" }
+        static func found(_ count: Int) -> String { "Подходит: \(count)" }
+        static func title(_ number: Int) -> String { "Квартира \(number)" }
+        static func block(_ index: Int) -> String { "Корпус \(index)" }
+        static func paceValue(_ pace: Int) -> String { "до \(pace) в месяц" }
+
+        static func spoken(_ item: BoardUnit) -> String {
+            let thousands = Int(item.price.somoni / 1_000)
+            let price = thousands < 1_000
+                ? "\(thousands) \(Formats.plural(thousands, "тысяча", "тысячи", "тысяч")) сомони"
+                : "\(Formats.decimal(Double(thousands) / 1_000, digits: 2)) миллиона сомони"
+            return "\(title(item.unit.number)), \(item.unit.floor) этаж, \(Strings.rooms(item.rooms)), "
+                + "\(Formats.decimal(item.area)) квадратного метра, \(Strings.status(item.status)), \(price)"
+        }
+    }
+
+    static func furniture(_ kind: FurnitureKind) -> String {
+        switch kind {
+        case .sofa: "Диван"
+        case .cornerSofa: "Угловой диван"
+        case .armchair: "Кресло"
+        case .coffeeTable: "Журнальный стол"
+        case .tvStand: "Телевизор"
+        case .bookcase: "Стеллаж"
+        case .rug: "Ковёр"
+        case .floorLamp: "Торшер"
+        case .plant: "Растение"
+        case .doubleBed: "Двуспальная кровать"
+        case .singleBed: "Односпальная кровать"
+        case .nightstand: "Тумба"
+        case .wardrobe: "Шкаф"
+        case .dresser: "Комод"
+        case .desk: "Письменный стол"
+        case .officeChair: "Рабочее кресло"
+        case .crib: "Детская кроватка"
+        case .kitchenRun: "Кухонный гарнитур"
+        case .kitchenIsland: "Остров"
+        case .fridge: "Холодильник"
+        case .stove: "Плита"
+        case .diningTable: "Обеденный стол"
+        case .roundTable: "Круглый стол"
+        case .chair: "Стул"
+        case .barStool: "Барный стул"
+        case .bathtub: "Ванна"
+        case .shower: "Душ"
+        case .toilet: "Унитаз"
+        case .sink: "Раковина"
+        case .washer: "Стиральная машина"
+        case .shoeRack: "Обувница"
+        case .coatRack: "Вешалка"
+        }
+    }
+
+    static func furnitureGroup(_ group: FurnitureKind.Group) -> String {
+        switch group {
+        case .living: "Гостиная"
+        case .bedroom: "Спальня"
+        case .kitchen: "Кухня"
+        case .bathroom: "Санузел"
+        case .hall: "Прихожая"
+        }
+    }
+
+    static func placement(_ issue: PlacementIssue) -> String {
+        switch issue {
+        case .crossesWall: "пересекает стену"
+        case .blocksDoor: "мешает двери"
+        case .outside: "стоит вне квартиры"
+        case .overlapsItem: "пересекает другой предмет"
+        }
+    }
+
+    static func issue(_ issue: LayoutIssue) -> String {
+        switch issue {
+        case .flatTooSmall(let area, let minimum):
+            "Квартира \(Formats.area(area)), нужно от \(Formats.area(minimum))"
+        case .roomTooSmall(_, _, let area, let minimum):
+            "\(Formats.area(area)), нужно от \(Formats.area(minimum))"
+        case .kitchenZoneTooSmall(_, _, let area, let minimum):
+            "Зона кухни \(Formats.area(area)), нужно от \(Formats.area(minimum))"
+        case .ceilingTooLow(let height, let minimum):
+            "Потолок \(Formats.length(height)), нужно от \(Formats.length(minimum))"
+        case .noWindow: "Нет окна"
+        case .windowTooSmall: "Окно мало для такой площади"
+        case .windowTooLarge: "Окно велико для такой площади"
+        case .unreachable: "Нет прохода от входа"
+        case .doorWithoutWall: "Двери не хватает стены"
+        case .roomsOverlap: "Комнаты пересекаются"
+        case .bathroomAboveRoom: "Санузел над жилой комнатой"
+        }
+    }
+
+    enum Apartment {
+        static let undo = "Отменить"
+        static let redo = "Повторить"
+        static let add = "Добавить"
+        static let wall = "Стена"
+        static let door = "Дверь"
+        static let window = "Окно"
+        static let furniture = "Мебель"
+        static let turn = "Повернуть"
+        static let delete = "Удалить"
+        static let roomKind = "Тип комнаты"
+        static let wider = "Шире"
+        static let narrower = "Уже"
+        static let size = "Размер"
+        static let presets = "Готовая планировка"
+        static let width = "Ширина"
+        static let depth = "Глубина"
+        static let totalArea = "Общая площадь"
+        static let checks = "Проверка норм"
+        static let allGood = "Нарушений нет"
+        static let rulesNote = "СП 54.13330. Площади по осям стен. Нарушения не мешают редактировать."
+        static let readyFurniture = "Расставить мебель"
+        static let clearFurniture = "Убрать всю мебель"
+        static let reset = "Вернуть исходный план"
+        static let level = "Уровень"
+        static let plan = "План квартиры"
+        static let drawWall = "Проведите пальцем там, где нужна стена"
+        static let dragHint = "Тяните стены, окна, двери и мебель"
+        static let cancel = "Отмена"
+
+        static func levelNumber(_ index: Int) -> String { "\(index + 1)" }
+        static func summary(_ area: Double, _ rooms: Int) -> String { "\(Formats.area(area)) · \(Strings.rooms(rooms))" }
+        static func issues(_ count: Int) -> String { Formats.counted(count, "нарушение", "нарушения", "нарушений") }
+
+        static func tab(_ tab: ApartmentTab) -> String {
+            switch tab {
+            case .walk: "Прогулка"
+            case .plan: "План"
+            case .finish: "Отделка"
+            case .sun: "Солнце"
+            case .view: "Вид"
+            }
         }
     }
 }

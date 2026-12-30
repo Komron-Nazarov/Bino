@@ -1,0 +1,158 @@
+import SwiftUI
+
+struct PillButtonStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+    var isMain = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Typography.control)
+            .lineLimit(1)
+            .minimumScaleFactor(Typography.minimumScale)
+            .foregroundStyle(isMain ? theme.onAccent : theme.text)
+            .padding(.horizontal, Metrics.Space.l)
+            .frame(minHeight: Metrics.touchTarget)
+            .background(isMain ? theme.accentText : theme.muted, in: Capsule())
+            .opacity(configuration.isPressed || !isEnabled ? Metrics.pressedOpacity : 1)
+            .contentShape(Capsule())
+    }
+}
+
+extension ButtonStyle where Self == PillButtonStyle {
+    static var pill: PillButtonStyle { PillButtonStyle() }
+    static var mainPill: PillButtonStyle { PillButtonStyle(isMain: true) }
+}
+
+// Several exclusive choices in one capsule.
+struct ChoiceBar<Value: Hashable>: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let options: [Value]
+    @Binding var selection: Value
+    let title: (Value) -> String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                let isSelected = option == selection
+                Button {
+                    withAnimation(Motion.interface(reduceMotion: reduceMotion)) { selection = option }
+                } label: {
+                    Text(title(option))
+                        .font(Typography.control)
+                        .lineLimit(1)
+                        .minimumScaleFactor(Typography.minimumScale)
+                        .foregroundStyle(isSelected ? theme.onAccent : theme.text)
+                        .padding(.horizontal, Metrics.Space.m)
+                        .frame(minHeight: Metrics.touchTarget)
+                        .background(isSelected ? theme.accentText : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer()
+            }
+        }
+    }
+}
+
+struct StepPill: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+
+    var body: some View {
+        HStack(spacing: 0) {
+            button("minus", offset: -1)
+            Text("\(title) \(value)")
+                .font(Typography.control.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(Typography.minimumScale)
+            button("plus", offset: 1)
+        }
+        .background(theme.muted, in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(value)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: change(by: 1)
+            case .decrement: change(by: -1)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func button(_ symbol: String, offset: Int) -> some View {
+        Button { change(by: offset) } label: {
+            Image(systemName: symbol)
+                .font(Typography.control)
+                .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .buttonRepeatBehavior(.enabled)
+        .disabled(!range.contains(value + offset))
+    }
+
+    private func change(by offset: Int) {
+        guard range.contains(value + offset) else { return }
+        value += offset
+    }
+}
+
+struct InfoRow: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    let value: String
+    var isWarning = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.Space.m) {
+            Text(title)
+                .foregroundStyle(theme.textSecondary)
+            Spacer(minLength: Metrics.Space.s)
+            if isWarning {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(theme.accent)
+                    .accessibilityHidden(true)
+            }
+            Text(value)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+        }
+        .font(Typography.body)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct SheetFrame<Content: View>: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        NavigationStack {
+            Form { content.listRowBackground(theme.surface).listRowSeparatorTint(theme.line) }
+                .scrollContentBackground(.hidden)
+                .background(theme.background)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(Strings.done) { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+struct SectionHeader: View {
+    @Environment(\.theme) private var theme
+    let text: String
+
+    var body: some View { Text(text).foregroundStyle(theme.textSecondary) }
+}

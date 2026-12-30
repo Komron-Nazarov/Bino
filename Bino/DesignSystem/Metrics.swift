@@ -21,4 +21,26 @@ enum Metrics {
     static let swatch: CGFloat = 20
     static let panelMaxWidth: CGFloat = 560
     static let glassTint = 0.8
+    static let pressedOpacity = 0.5
+    static let dimmed = 0.25
+    static let cell: CGFloat = 44
+    static let cellRadius: CGFloat = 8
+    static let material: CGFloat = 52
+    static let preview: CGFloat = 110
+    static let sketch: CGFloat = 340
+    static let catalogColumn: CGFloat = 150
+    static let miniChart: CGFloat = 40
+    static let miniChartWidth: CGFloat = 130
+    static let planLabel: CGFloat = 34
+    static let planReach: CGFloat = 22
+    static let planInset: CGFloat = 34
+    static let planOutline: CGFloat = 1.5
+    static let warningOpacity = 0.28
+    static let roomTint = 0.45
+    static let furnitureOpacity = 0.85
+    static let compass: CGFloat = 36
+    static let chart: CGFloat = 220
+    static let modeIcon: CGFloat = 20
+    static let chartLine: CGFloat = 2
+    static let selectionLine: CGFloat = 3
 }

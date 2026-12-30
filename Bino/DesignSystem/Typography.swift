@@ -7,6 +7,7 @@ enum Typography {
     static let control = Font.subheadline.weight(.semibold)
     static let detail = Font.footnote.monospacedDigit()
     static let caption = Font.caption.weight(.medium)
+    static let planLabel = Font.caption2.weight(.medium).monospacedDigit()
 
     static let minimumScale = 0.8
 

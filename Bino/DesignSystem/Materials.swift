@@ -1,6 +1,4 @@
-import RealityKit
 import SwiftUI
-import UIKit
 
 enum MaterialGroup: CaseIterable {
     case plaster, brick, stone, metalAndGlass, wood
@@ -23,19 +21,31 @@ struct SurfaceMaterial: Identifiable, Hashable {
     let roughness: Float
     let metallic: Float
 
-    var color: Color { Color("Materials/\(id)") }
+    var color: Color { Color(hex: id) ?? Color("Materials/\(id)") }
+}
 
-    @MainActor
-    func makePhysical() -> PhysicallyBasedMaterial {
-        var material = PhysicallyBasedMaterial()
-        material.baseColor = .init(tint: UIColor(color))
-        material.roughness = .init(floatLiteral: roughness)
-        material.metallic = .init(floatLiteral: metallic)
-        return material
+extension Color {
+    // Own plaster colours are kept as "#RRGGBB" in place of a palette id.
+    init?(hex: String) {
+        guard hex.hasPrefix("#"), let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(
+            .sRGB, red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255
+        )
+    }
+
+    var hex: String {
+        let color = resolve(in: EnvironmentValues())
+        let parts = [color.red, color.green, color.blue].map { Int((min(max($0, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", parts[0], parts[1], parts[2])
     }
 }
 
 enum Materials {
+    static func material(_ id: String) -> SurfaceMaterial {
+        if let known = all.first(where: { $0.id == id }) { return known }
+        return SurfaceMaterial(id: id, title: "Свой цвет", group: .plaster, roughness: 0.9, metallic: 0)
+    }
+
     static let all: [SurfaceMaterial] = [
         .init(id: "PlasterLimestone", title: "Известняк", group: .plaster, roughness: 0.9, metallic: 0),
         .init(id: "PlasterMilk", title: "Молочный", group: .plaster, roughness: 0.9, metallic: 0),

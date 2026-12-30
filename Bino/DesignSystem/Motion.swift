@@ -4,6 +4,8 @@ enum Motion {
     static let splashHold = Duration.seconds(0.8)
     static let interfaceDuration = 0.3
     static let sceneDuration = 0.8
+    static let simulationMonth = Duration.seconds(0.55)
+    static let simulationFrame = Duration.milliseconds(33)
 
     static func interface(reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : curve(interfaceDuration)

@@ -33,7 +33,7 @@ final class WalkController {
         let start = map.entry(of: room).flatMap { map.isFree($0) ? $0 : nil } ?? room.label
         let window = graph.windows(of: room).first.flatMap { graph.centre(of: $0) } ?? room.label
         let offset = window - start
-        pose = WalkPose(position: start, yaw: Float(atan2(offset.x, offset.z)), pitch: -0.12)
+        pose = WalkPose(position: start, yaw: Float(atan2(offset.x, offset.z)), pitch: -0.26)
     }
 
     // Walls can move while somebody stands in the flat.
@@ -103,6 +103,6 @@ final class WalkController {
         guard pose.position.distance(to: point) > 0.2 else { return }
         let difference = remainder(Float(atan2(offset.x, offset.z)) - pose.yaw, 2 * .pi)
         pose.yaw += difference * min(1, seconds * 2.2)
-        pose.pitch += (-0.12 - pose.pitch) * min(1, seconds * 2)
+        pose.pitch += (-0.2 - pose.pitch) * min(1, seconds * 2)
     }
 }

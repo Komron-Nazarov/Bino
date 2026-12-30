@@ -58,7 +58,7 @@ final class InteriorAssembly {
         if isEvening != evening {
             isEvening = evening
             lights.isEnabled = evening
-            if let sky { content.components.set(ImageBasedLightComponent(source: .single(sky), intensityExponent: evening ? -1.6 : 0.95)) }
+            if let sky { content.components.set(ImageBasedLightComponent(source: .single(sky), intensityExponent: evening ? -1.6 : 0.75)) }
             lamp?.model?.materials = [evening ? UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.5)) : materials.plain(SceneColors.porcelain)]
         }
         if input.view == .plan { for index in doors.indices { setDoor(index, to: 1) } }

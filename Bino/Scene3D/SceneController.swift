@@ -14,6 +14,7 @@ final class SceneController {
     @ObservationIgnored let root = Entity()
     @ObservationIgnored let camera = CameraRig()
     @ObservationIgnored var reduceMotion = false
+    @ObservationIgnored private let motion = MotionLook()
     @ObservationIgnored var statusColors = SceneStatusColors()
 
     @ObservationIgnored private let materials = SceneMaterials()
@@ -111,7 +112,7 @@ final class SceneController {
             camera.leaveFirstPerson()
             guard isNew else { break }
             let width = Float(interior.bounds.max.x - interior.bounds.min.x), depth = Float(interior.bounds.max.z - interior.bounds.min.z)
-            let distance = max(width * 3.9, (depth + 2) * 6.6)
+            let distance = max(width * 4.2, (depth + 2) * 7.2)
             camera.limits = (distance * 0.35)...(distance * 2)
             // The plan card covers the upper half, so the flat sits just below the middle.
             let target = interior.centre + interior.worldDirection(Vector(0, 0, -distance * 0.062))
@@ -151,6 +152,7 @@ final class SceneController {
         camera.advance(seconds)
         if isInside, let walk, let interior {
             let step = min(seconds, 0.1)
+            if !walk.isTouring, let turn = motion.turn(step) { walk.look(yaw: turn.x, pitch: turn.y) }
             walk.advance(step)
             interior.moveDoors(near: walk.pose.position, seconds: Float(step), isInstant: reduceMotion)
             if walk.pose != walkPose || walk.isTouring != isTouring { showWalk() }
@@ -174,6 +176,8 @@ final class SceneController {
             camera.orbit(yaw: -x, pitch: y)
         }
     }
+
+    func followMotion(_ isOn: Bool) { motion.run(isOn) }
 
     func setStick(_ value: SIMD2<Float>) { walk?.stick = value }
 

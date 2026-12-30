@@ -16,6 +16,7 @@ enum Strings {
         static let quality = "Качество"
         static let qualityFootnote = "«Авто» переходит на экономное, когда телефон нагревается. Без 3D остаются схема дома, планы и расчёты."
         static let showsScene = "Показывать 3D"
+        static let motionLook = "Смотреть поворотом телефона"
         static let units = "Единицы"
         static let unitsValue = "метры, сомони"
         static let motionFootnote = "«Уменьшение движения» берётся из настроек iPhone."
@@ -422,7 +423,7 @@ enum Strings {
         static func sunHours(_ minutes: Int) -> String { "Прямое солнце в комнате: \(Formats.duration(minutes)) за день" }
 
         static func winterSun(_ minutes: Int, open: Int) -> String {
-            let value = "21 декабря прямого солнца \(Formats.duration(minutes))."
+            let value = minutes == 0 ? "21 декабря прямого солнца нет." : "21 декабря прямого солнца \(Formats.duration(minutes))."
             if open == 0 { return "\(value) Окна не выходят на солнечную сторону." }
             if minutes == 0 { return "\(value) Соседний дом 30 м закрывает низкое зимнее солнце." }
             if minutes < open { return "\(value) Без соседнего дома было бы \(Formats.duration(open))." }

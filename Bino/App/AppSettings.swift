@@ -17,6 +17,10 @@ final class AppSettings {
         didSet { defaults.set(!showsScene, forKey: Self.flatKey) }
     }
 
+    var looksWithMotion: Bool {
+        didSet { defaults.set(looksWithMotion, forKey: Self.motionKey) }
+    }
+
     private(set) var isHot = false
     var isEconomy: Bool { quality == .economy || (quality == .auto && isHot) }
 
@@ -24,10 +28,12 @@ final class AppSettings {
     private static let themeKey = "theme"
     private static let qualityKey = "quality"
     private static let flatKey = "flat"
+    private static let motionKey = "motionLook"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         quality = defaults.string(forKey: Self.qualityKey).flatMap(SceneQuality.init) ?? .auto
+        looksWithMotion = defaults.bool(forKey: Self.motionKey)
         showsScene = !defaults.bool(forKey: Self.flatKey)
         themeID = defaults.string(forKey: Self.themeKey).flatMap(ThemeID.init) ?? .limestone
     }

@@ -17,6 +17,7 @@ struct ApartmentTabBar: View {
 struct WalkOverlay: View {
     let apartment: ApartmentViewModel
     let scene: SceneController
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         ZStack {
@@ -25,6 +26,8 @@ struct WalkOverlay: View {
             Joystick { scene.setStick($0) }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
+        .onChange(of: settings.looksWithMotion, initial: true) { _, isOn in scene.followMotion(isOn) }
+        .onDisappear { scene.followMotion(false) }
     }
 }
 

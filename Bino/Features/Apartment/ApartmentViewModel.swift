@@ -23,7 +23,7 @@ enum FinishPart: CaseIterable {
         case .ceiling: [.plaster, .wood]
         case .tile: [.stone, .brick]
         }
-        return Materials.all.filter { groups.contains($0.group) }
+        return groups.flatMap { group in Materials.all.filter { $0.group == group } }
     }
 }
 

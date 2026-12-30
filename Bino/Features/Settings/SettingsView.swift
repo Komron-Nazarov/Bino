@@ -28,6 +28,7 @@ struct SettingsView: View {
                         ForEach(SceneQuality.allCases, id: \.self) { Text(Strings.Settings.quality($0)).tag($0) }
                     }
                     Toggle(Strings.Settings.showsScene, isOn: $settings.showsScene)
+                    Toggle(Strings.Settings.motionLook, isOn: $settings.looksWithMotion)
                 } header: {
                     SectionHeader(text: Strings.Settings.scene)
                 } footer: {

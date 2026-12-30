@@ -31,7 +31,8 @@ struct UnitWindows {
     private static func bays(of unit: BinoCore.Unit, in part: HousePart, faces: [Face]) -> [(face: Int, bay: Int)] {
         guard part.shape == .octagon else {
             let face = faceIndex(unit.side), count = FacadeModule.bayCount(faces[face])
-            let first = unit.slot * count / unit.slotCount, end = (unit.slot + 1) * count / unit.slotCount
+            let start = Int((part.start(of: unit.side) * Double(count)).rounded(.up)), free = count - start
+            let first = start + unit.slot * free / unit.slotCount, end = start + (unit.slot + 1) * free / unit.slotCount
             return (first..<max(end, first + 1)).map { (face, min($0, count - 1)) }
         }
         // Six flats share the eight sides, going around from the middle of the south one.

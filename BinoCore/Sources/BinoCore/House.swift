@@ -16,6 +16,12 @@ public struct ProjectConfig: Equatable, Codable, Sendable {
 
 public enum PartShape: Equatable, Sendable { case box, octagon }
 
+// Another block stands against this side and covers a share of it, counted from the left.
+public struct CoveredSide: Equatable, Sendable {
+    public let side: Side
+    public let share: Double
+}
+
 public struct HousePart: Identifiable, Equatable, Sendable {
     public let id: Int
     public let shape: PartShape
@@ -30,8 +36,11 @@ public struct HousePart: Identifiable, Equatable, Sendable {
     public let sides: [Side]
     public let mix: [String]
     public let isWholeHouse: Bool
+    public let covered: CoveredSide?
 
     public var topFloor: Int { baseFloor + floors }
+
+    public func start(of side: Side) -> Double { covered?.side == side ? covered?.share ?? 0 : 0 }
 }
 
 // x points east, z points south, the site centre is the origin.
@@ -123,11 +132,13 @@ extension Arrangement {
         }
         func part(
             _ id: Int, _ shape: PartShape = .box, x: Double = 0, z: Double = 0, width: Double, depth: Double,
-            rotation: Double = 0, base: Int = 0, floors: Int, sides: [Side], mix: [String], whole: Bool = false
+            rotation: Double = 0, base: Int = 0, floors: Int, sides: [Side], mix: [String], whole: Bool = false,
+            covered: Side? = nil
         ) -> HousePart {
             HousePart(
                 id: id, shape: shape, x: x, z: z, width: width, depth: depth, rotation: rotation,
-                baseFloor: base, floors: floors, sides: sides, mix: mix, isWholeHouse: whole
+                baseFloor: base, floors: floors, sides: sides, mix: mix, isWholeHouse: whole,
+                covered: covered.map { CoveredSide(side: $0, share: min(width, depth) / max(width, depth)) }
             )
         }
         let around: [Side] = [.south, .south, .west, .north, .north, .east]
@@ -158,24 +169,37 @@ extension Arrangement {
             // Each block starts where the previous one ends, so the corners stay closed.
             let offset = depth / 2
             let ring = length / 2
-            let alongX: [Side] = Array(repeating: .south, count: 4) + Array(repeating: .north, count: 4)
-            let alongZ: [Side] = Array(repeating: .west, count: 4) + Array(repeating: .east, count: 4)
+            // The next block covers a corner of the yard side, so that flat looks out of the free end wall.
+            func full(_ side: Side) -> [Side] { Array(repeating: side, count: 4) }
+            func yard(_ side: Side, end: Side) -> [Side] { [end, side, side, side] }
             return [
-                part(0, x: -offset, z: -ring, width: length, depth: depth, floors: height(floors[0]), sides: alongX, mix: mix),
-                part(1, x: ring, z: -offset, width: depth, depth: length, floors: height(floors[1]), sides: alongZ, mix: mix),
-                part(2, x: offset, z: ring, width: length, depth: depth, floors: height(floors[2]), sides: alongX, mix: mix),
-                part(3, x: -ring, z: offset, width: depth, depth: length, floors: height(floors[3]), sides: alongZ, mix: mix)
+                part(
+                    0, x: -offset, z: -ring, width: length, depth: depth,
+                    floors: height(floors[0]), sides: yard(.south, end: .west) + full(.north), mix: mix, covered: .south
+                ),
+                part(
+                    1, x: ring, z: -offset, width: depth, depth: length,
+                    floors: height(floors[1]), sides: yard(.west, end: .north) + full(.east), mix: mix, covered: .west
+                ),
+                part(
+                    2, x: offset, z: ring, width: length, depth: depth,
+                    floors: height(floors[2]), sides: full(.south) + yard(.north, end: .east), mix: mix, covered: .north
+                ),
+                part(
+                    3, x: -ring, z: offset, width: depth, depth: length,
+                    floors: height(floors[3]), sides: full(.west) + yard(.east, end: .south), mix: mix, covered: .east
+                )
             ]
 
         case .corner(let front, let wing, let depth, let floors, let frontMix, let wingMix):
             return [
                 part(
-                    0, z: wing / 2, width: front, depth: depth, floors: height(floors),
+                    0, x: depth / 2, z: (wing - depth) / 2, width: front, depth: depth, floors: height(floors),
                     sides: [.south, .south, .south, .north, .north, .north], mix: frontMix
                 ),
                 part(
-                    1, x: (depth - front) / 2, z: -depth / 2, width: depth, depth: wing, floors: height(floors),
-                    sides: [.west, .west, .east, .east], mix: wingMix
+                    1, x: -front / 2, width: depth, depth: wing, floors: height(floors),
+                    sides: [.west, .west, .south, .north], mix: wingMix
                 )
             ]
 

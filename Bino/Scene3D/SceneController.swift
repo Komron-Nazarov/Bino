@@ -251,6 +251,30 @@ final class SceneController {
         (site, stages, lights) = (surroundings, work, lamps)
     }
 
+    // The first clear line to the flat; in an inner corner the camera has to look from above.
+    private func closeUp(of centre: Vector, facing yaw: Float, house: House) -> CameraPose {
+        var best = CameraPose(target: centre, yaw: yaw, pitch: 1, distance: 8)
+        for pitch in [Float(0.1), 0.6, 0.95] {
+            for turn in [Float(0.3), -0.3, 0.7, -0.7] {
+                let direction = Vector(sin(yaw + turn) * cos(pitch), sin(pitch), cos(yaw + turn) * cos(pitch))
+                let blocked = stride(from: Float(3), through: 34, by: 1).first { Self.isInside(centre + direction * $0, house: house) }
+                let distance = blocked.map { $0 - 3 } ?? 31
+                guard distance > best.distance else { continue }
+                best = CameraPose(target: centre - Vector(0, distance * 0.13, 0), yaw: yaw + turn, pitch: pitch, distance: distance)
+            }
+            if best.distance >= 31 { break }
+        }
+        return best
+    }
+
+    private static func isInside(_ point: Vector, house: House) -> Bool {
+        house.parts.contains { part in
+            guard point.y < Float(part.topFloor) * FacadeModule.height + 2, point.y > Float(part.baseFloor) * FacadeModule.height - 2 else { return false }
+            let place = HouseAssembly.transform(part, floor: 0).matrix.inverse * SIMD4(point.x, 0, point.z, 1)
+            return abs(place.x) < Float(part.width) / 2 + 1 && abs(place.z) < Float(part.depth) / 2 + 1
+        }
+    }
+
     private func moveCamera(_ input: SceneInput, previous: SceneInput?) {
         guard let house else { return }
         let isNewHouse = previous?.config.typeID != input.config.typeID
@@ -270,11 +294,13 @@ final class SceneController {
             let centre = panes.reduce(Vector.zero) {
                 $0 + $1.face.point(($1.u.lowerBound + $1.u.upperBound) / 2, FacadeModule.height / 2)
             } / Float(panes.count)
-            let distance: Float = 31
-            pose = CameraPose(
-                target: centre - Vector(0, distance * 0.13, 0), yaw: atan2(first.face.normal.x, first.face.normal.z) + 0.3,
-                pitch: 0.1, distance: distance
-            )
+            let built = input.progress.frameLevel(maxFloors: house.house.maxFloors)
+            guard Double(unit.floor) <= built else {
+                pose.distance = base.distance * 0.86
+                break
+            }
+            let yaw = atan2(first.face.normal.x, first.face.normal.z)
+            pose = closeUp(of: centre, facing: yaw, house: house.house)
         }
         camera.fly(to: pose, duration: previous == nil || reduceMotion ? 0 : Motion.sceneDuration)
     }

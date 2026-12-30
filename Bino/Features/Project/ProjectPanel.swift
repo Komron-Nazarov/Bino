@@ -1,0 +1,135 @@
+import BinoCore
+import SwiftUI
+
+struct ProjectPanel: View {
+    @Bindable var model: MainViewModel
+
+    var body: some View {
+        VStack(spacing: Metrics.Space.m) {
+            HStack(spacing: Metrics.Space.s) {
+                PanelTitle(
+                    title: model.type.name,
+                    detail: "\(Strings.Project.facts(model.plan.house)) · \(Strings.Project.term(model.plan.schedule.handoverMonth))"
+                )
+                MoreButton(model: model)
+            }
+            HStack(spacing: Metrics.Space.s) {
+                Button(Strings.Project.house) { model.sheet = .catalog }
+                    .buttonStyle(.mainPill)
+                    .layoutPriority(1)
+                if let range = model.floorRange {
+                    StepPill(title: Strings.Project.floors, value: $model.floors, range: range)
+                }
+                Button(Strings.Project.facade) { model.sheet = .facade }
+                    .buttonStyle(.pill)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
+struct ProjectMore: View {
+    @Environment(\.theme) private var theme
+    @Bindable var model: MainViewModel
+
+    var body: some View {
+        Section {
+            if let rule = model.type.sections {
+                let sections = Binding { model.config.sections ?? rule.standard } set: { model.config.sections = $0 }
+                Stepper("\(Strings.Project.sections): \(sections.wrappedValue)", value: sections, in: rule.range)
+            }
+            if model.floorRange == nil {
+                Text(Strings.Project.fixedFloors)
+                    .foregroundStyle(theme.textSecondary)
+            }
+            choice(Strings.Project.windows, WindowStyle.allCases, $model.config.look.windows, Strings.windows)
+            choice(Strings.Project.roof, RoofStyle.allCases, $model.config.look.roof, Strings.roof)
+            choice(Strings.Project.balconies, BalconyStyle.allCases, $model.config.look.balconies, Strings.balconies)
+            if model.type.allowsShops { Toggle(Strings.Project.shops, isOn: $model.config.look.shops) }
+        }
+        Section {
+            MaterialGrid(selection: $model.config.look.accent)
+        } header: {
+            SectionHeader(text: Strings.Project.accent)
+        }
+        Section {
+            MaterialGrid(selection: $model.config.look.frame)
+        } header: {
+            SectionHeader(text: Strings.Project.frame)
+        }
+        Section {
+            Button(Strings.Project.reset) { model.resetLook() }
+        }
+    }
+
+    private func choice<Value: Hashable>(
+        _ title: String, _ options: [Value], _ selection: Binding<Value>, _ name: @escaping (Value) -> String
+    ) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(options, id: \.self) { Text(name($0)).tag($0) }
+        }
+    }
+}
+
+struct FacadeSheet: View {
+    @Bindable var model: MainViewModel
+
+    var body: some View {
+        SheetFrame(title: Strings.Project.facade) {
+            Section { MaterialGrid(selection: $model.config.look.facade) }
+            Section {
+                ColorPicker(Strings.Project.ownColor, selection: ownColor, supportsOpacity: false)
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+    }
+
+    private var ownColor: Binding<Color> {
+        Binding { Materials.material(model.config.look.facade).color } set: { model.config.look.facade = $0.hex }
+    }
+}
+
+struct MaterialGrid: View {
+    @Environment(\.theme) private var theme
+    @Binding var selection: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Space.m) {
+            ForEach(MaterialGroup.allCases, id: \.self) { group in
+                VStack(alignment: .leading, spacing: Metrics.Space.xs) {
+                    Text(group.title)
+                        .font(Typography.detail)
+                        .foregroundStyle(theme.textSecondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Metrics.material), spacing: Metrics.Space.s)]) {
+                        ForEach(Materials.all.filter { $0.group == group }) { swatch($0) }
+                    }
+                }
+            }
+        }
+        .padding(.vertical, Metrics.Space.xs)
+    }
+
+    private func swatch(_ material: SurfaceMaterial) -> some View {
+        let isSelected = material.id == selection
+        let shape = RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous)
+        return Button { selection = material.id } label: {
+            shape.fill(material.color)
+                .frame(height: Metrics.material)
+                .overlay {
+                    shape.strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(theme.onAccent, theme.accentText)
+                            .padding(Metrics.Space.xs)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(material.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}

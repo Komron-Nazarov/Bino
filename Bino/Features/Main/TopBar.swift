@@ -48,7 +48,7 @@ struct TopBar: View {
 
     private var settingsButton: some View {
         Button {
-            model.showsSettings = true
+            model.sheet = .settings
         } label: {
             Image(systemName: "gearshape")
                 .font(Typography.control)

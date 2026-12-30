@@ -3,25 +3,19 @@ import SwiftUI
 struct BottomPanel: View {
     @Environment(\.theme) private var theme
     let model: MainViewModel
+    let apartment: ApartmentViewModel
 
     var body: some View {
         VStack(spacing: Metrics.Space.m) {
-            HStack {
-                Text(Strings.mode(model.mode))
-                    .font(Typography.title)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button {
-                    model.showsMore = true
-                } label: {
-                    Text(Strings.more)
-                        .font(Typography.control)
-                        .padding(.horizontal, Metrics.Space.l)
-                        .frame(minHeight: Metrics.touchTarget)
-                        .background(theme.muted, in: Capsule())
+            Group {
+                switch model.mode {
+                case .project: ProjectPanel(model: model)
+                case .construction: ConstructionPanel(model: model)
+                case .sales: SalesPanel(model: model)
+                case .apartment: ApartmentPanel(model: model, apartment: apartment)
                 }
-                .buttonStyle(.plain)
             }
+            .transition(.opacity)
             TimelineBar(model: model)
             Divider().overlay(theme.line)
             ModeBar(model: model)
@@ -29,5 +23,36 @@ struct BottomPanel: View {
         .padding(Metrics.Space.l)
         .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
         .dynamicTypeSize(...Typography.barLimit)
+    }
+}
+
+struct PanelTitle: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Space.xs) {
+            Text(title)
+                .font(Typography.title)
+                .lineLimit(1)
+                .minimumScaleFactor(Typography.minimumScale)
+                .accessibilityAddTraits(.isHeader)
+            Text(detail)
+                .font(Typography.detail)
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(Typography.minimumScale)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct MoreButton: View {
+    let model: MainViewModel
+
+    var body: some View {
+        Button(Strings.more) { model.sheet = .more }
+            .buttonStyle(.pill)
     }
 }

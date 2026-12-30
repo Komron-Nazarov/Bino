@@ -1,10 +1,10 @@
-enum Role: CaseIterable, Identifiable {
+enum Role: String, CaseIterable, Identifiable {
     case developer, buyer
 
     var id: Self { self }
 }
 
-enum AppMode: CaseIterable, Identifiable {
+enum AppMode: String, CaseIterable, Identifiable {
     case project, construction, sales, apartment
 
     var id: Self { self }

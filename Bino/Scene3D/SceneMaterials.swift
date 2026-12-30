@@ -40,7 +40,7 @@ final class SceneMaterials {
     }
 
     func material(_ id: String) -> PhysicallyBasedMaterial {
-        guard let entry = Materials.all.first(where: { $0.id == id }) else { return plain(.lightGray) }
+        let entry = Materials.material(id)
         if id.hasPrefix("Glass") { return glass(tint: UIColor(entry.color)) }
         return surface(entry.surface, tint: UIColor(entry.color), roughness: min(entry.roughness * 1.1, 1), metallic: entry.metallic)
     }

@@ -1,26 +1,16 @@
 import SwiftUI
 
 struct MoreSheet: View {
-    @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
-    let mode: AppMode
+    let model: MainViewModel
+    let apartment: ApartmentViewModel
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                Text(Strings.laterStage)
-                    .font(Typography.body)
-                    .foregroundStyle(theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Metrics.Space.l)
-            }
-            .background(theme.background)
-            .navigationTitle(Strings.mode(mode))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(Strings.done) { dismiss() }
-                }
+        SheetFrame(title: Strings.mode(model.mode)) {
+            switch model.mode {
+            case .project: ProjectMore(model: model)
+            case .construction: ConstructionMore(model: model)
+            case .sales: SalesMore(model: model)
+            case .apartment: ApartmentMore(model: model, apartment: apartment)
             }
         }
         .presentationDetents([.medium, .large])

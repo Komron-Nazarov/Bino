@@ -2,42 +2,180 @@ import BinoCore
 import Foundation
 import Observation
 
+enum MainSheet: String, Identifiable {
+    case more, settings, catalog, facade, filters
+
+    var id: Self { self }
+}
+
+enum BoardStyle: CaseIterable { case house, grid }
+
 @MainActor
 @Observable
 final class MainViewModel {
-    var role = Role.developer
-    var mode = AppMode.project
-    var showsMore = false
-    var showsSettings = false
-    private(set) var month: Int
-    private(set) var config: ProjectConfig
-    private(set) var plan: ProjectPlan
+    var role: Role { didSet { store.role = role } }
+    var mode: AppMode {
+        didSet {
+            store.mode = mode
+            if mode != .construction { stopSimulation() }
+            if mode == .apartment, selectedNumber == nil { selectFirstFree() }
+        }
+    }
+    var sheet: MainSheet?
+    var boardStyle = BoardStyle.house
+    var filter = UnitFilter()
+    var selectedNumber: Int? { didSet { store.unit = selectedNumber } }
 
-    @ObservationIgnored private let startYear: Int
-
-    init(typeID: String = "sectional", now: Date = .now) {
-        let arguments = UserDefaults.standard
-        let config = ProjectConfig(type: Catalog.type(arguments.string(forKey: "type") ?? typeID) ?? Catalog.all[0])
-        startYear = Timeline.calendar.component(.year, from: now)
-        self.config = config
-        let plan = ProjectPlan(config: config, startYear: startYear)
-        self.plan = plan
-        month = arguments.object(forKey: "month") == nil ? plan.schedule.handoverMonth : arguments.integer(forKey: "month")
+    var config: ProjectConfig {
+        didSet {
+            guard config != oldValue else { return }
+            store.config = config
+            if config.typeID != oldValue.typeID { (selectedNumber, filter) = (nil, UnitFilter()) }
+            replan()
+        }
+    }
+    var financing: Financing {
+        didSet {
+            store.financing = financing
+            replan()
+        }
+    }
+    var risks: Set<Risk> {
+        didSet {
+            store.risks = risks
+            replan()
+        }
     }
 
+    private(set) var plan: ProjectPlan
+    // Months with a fraction, so the simulation can move smoothly.
+    private(set) var position: Double
+    private(set) var isSimulating = false
+
+    @ObservationIgnored private let startYear: Int
+    @ObservationIgnored private let store: ProjectStore
+    @ObservationIgnored private var simulation: Task<Void, Never>?
+
+    init(store: ProjectStore = ProjectStore(), now: Date = .now) {
+        self.store = store
+        startYear = Timeline.calendar.component(.year, from: now)
+        let plan = ProjectPlan(config: store.config, financing: store.financing, risks: store.risks, startYear: startYear)
+        self.plan = plan
+        config = store.config
+        financing = store.financing
+        risks = store.risks
+        role = store.role
+        mode = store.mode
+        position = Double(plan.timeline.clamped(store.month ?? plan.schedule.handoverMonth))
+        selectedNumber = store.unit.flatMap { number in plan.house.units.contains { $0.number == number } ? number : nil }
+        if mode == .apartment, selectedNumber == nil { selectFirstFree() }
+    }
+
+    // MARK: Timeline
+
+    var month: Int { plan.timeline.clamped(Int(position.rounded(.down))) }
     var timeline: Timeline { plan.timeline }
+    var state: TimelineState { plan.state(at: month) }
 
     var sliderValue: Double {
-        get { Double(month) }
-        set { month = timeline.clamped(Int(newValue.rounded())) }
+        get { position }
+        set {
+            stopSimulation()
+            show(month: Int(newValue.rounded()))
+        }
     }
 
     var monthText: String { Strings.TimelineBar.month(month) }
     var dateText: String { Strings.TimelineBar.date(timeline.date(at: month)) }
     var phaseText: String { Strings.TimelineBar.phase(timeline.phase(at: month)) }
 
+    func moveMonth(by offset: Int) {
+        stopSimulation()
+        show(month: month + offset)
+    }
+
+    private func show(month: Int) {
+        position = Double(timeline.clamped(month))
+        store.month = self.month
+    }
+
+    // MARK: Project
+
+    var type: HouseType { plan.house.type }
+
+    var floors: Int {
+        get { plan.house.maxFloors }
+        set { config.maxFloors = newValue }
+    }
+
+    var floorRange: ClosedRange<Int>? {
+        guard case .adjustable(let range) = type.floors else { return nil }
+        return range
+    }
+
+    func choose(_ type: HouseType) {
+        guard type.id != config.typeID else { return }
+        let isFinished = month >= plan.schedule.handoverMonth
+        config = ProjectConfig(type: type)
+        if isFinished { show(month: plan.schedule.handoverMonth) }
+    }
+
+    func resetLook() { config = ProjectConfig(type: type) }
+
+    private func replan() {
+        plan = ProjectPlan(config: config, financing: financing, risks: risks, startYear: startYear)
+        position = min(position, Double(timeline.lastMonth))
+        if let number = selectedNumber, !plan.house.units.contains(where: { $0.number == number }) { selectedNumber = nil }
+    }
+
+    // MARK: Construction
+
+    func toggle(_ risk: Risk) { risks.formSymmetricDifference([risk]) }
+
+    func toggleSimulation(reduceMotion: Bool) {
+        if isSimulating { return stopSimulation() }
+        isSimulating = true
+        if month >= plan.schedule.handoverMonth { position = 0 }
+        simulation = Task { [weak self] in
+            let clock = ContinuousClock()
+            var last = clock.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: reduceMotion ? Motion.simulationMonth : Motion.simulationFrame)
+                guard let self, !Task.isCancelled else { return }
+                let now = clock.now
+                let months = reduceMotion ? 1 : (now - last) / Motion.simulationMonth
+                last = now
+                let end = Double(self.plan.schedule.handoverMonth)
+                self.position = min(self.position + months, end)
+                if self.position >= end { return self.stopSimulation() }
+            }
+        }
+    }
+
+    func stopSimulation() {
+        guard isSimulating else { return }
+        simulation?.cancel()
+        simulation = nil
+        isSimulating = false
+        show(month: month)
+    }
+
+    // MARK: Sales
+
+    var units: [BoardUnit] { plan.units(at: month) }
+    var selectedUnit: BoardUnit? { units.first { $0.unit.number == selectedNumber } }
+
+    // Nothing is chosen on the first launch, so the flat screen opens the first free one.
+    private func selectFirstFree() {
+        selectedNumber = (units.first { $0.status == .free } ?? units.first)?.unit.number
+    }
+
+    var apartmentKey: String { "\(config.typeID)-\(selectedNumber ?? 0)" }
+
+    // MARK: Scene
+
     var sceneInput: SceneInput {
-        let progress = BuildProgress(month: Double(month), schedule: plan.schedule)
+        let progress = BuildProgress(month: position, schedule: plan.schedule)
         let floors = plan.house.maxFloors
         let date = Timeline.calendar.dateComponents([.year, .month], from: timeline.date(at: month))
         return SceneInput(
@@ -45,9 +183,5 @@ final class MainViewModel {
             facadeLevel: progress[.facade] * Double(floors), roof: progress[.roof],
             sun: SunPosition(year: date.year ?? startYear, month: date.month ?? 3, day: 15, minutes: 11 * 60 + 30)
         )
-    }
-
-    func moveMonth(by offset: Int) {
-        month = timeline.clamped(month + offset)
     }
 }

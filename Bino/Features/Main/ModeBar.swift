@@ -15,6 +15,7 @@ struct ModeBar: View {
                     VStack(spacing: Metrics.Space.xs) {
                         Image(systemName: mode.symbol)
                             .font(Typography.control)
+                            .frame(height: Metrics.modeIcon)
                         Text(Strings.mode(mode))
                             .font(Typography.caption)
                             .lineLimit(1)

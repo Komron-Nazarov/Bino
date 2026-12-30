@@ -1,0 +1,57 @@
+import BinoCore
+import Foundation
+
+// Keeps the project between launches as plain values, one key each.
+@MainActor
+struct ProjectStore {
+    private enum Key: String { case type, house, month, role, mode, financing, risks, unit, tab }
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var config: ProjectConfig {
+        get {
+            let type = text(.type).flatMap(Catalog.type) ?? Catalog.type("sectional") ?? Catalog.all[0]
+            guard let data = text(.house)?.data(using: .utf8), let saved = try? JSONDecoder().decode(ProjectConfig.self, from: data),
+                  saved.typeID == type.id else { return ProjectConfig(type: type) }
+            return saved
+        }
+        nonmutating set {
+            save(newValue.typeID, .type)
+            save((try? JSONEncoder().encode(newValue)).map { String(decoding: $0, as: UTF8.self) }, .house)
+        }
+    }
+
+    var month: Int? {
+        get { text(.month).flatMap(Int.init) }
+        nonmutating set { save(newValue.map(String.init), .month) }
+    }
+
+    var role: Role {
+        get { text(.role).flatMap(Role.init) ?? .developer }
+        nonmutating set { save(newValue.rawValue, .role) }
+    }
+
+    var mode: AppMode {
+        get { text(.mode).flatMap(AppMode.init) ?? .project }
+        nonmutating set { save(newValue.rawValue, .mode) }
+    }
+
+    var financing: Financing {
+        get { text(.financing).flatMap(Financing.init) ?? .ownFunds }
+        nonmutating set { save(newValue.rawValue, .financing) }
+    }
+
+    var risks: Set<Risk> {
+        get { Set((text(.risks) ?? "").split(separator: ",").compactMap { Risk(rawValue: String($0)) }) }
+        nonmutating set { save(newValue.map(\.rawValue).sorted().joined(separator: ","), .risks) }
+    }
+
+    var unit: Int? {
+        get { text(.unit).flatMap(Int.init) }
+        nonmutating set { save(newValue.map(String.init), .unit) }
+    }
+
+    private func text(_ key: Key) -> String? { defaults.string(forKey: key.rawValue) }
+    private func save(_ value: String?, _ key: Key) { defaults.set(value, forKey: key.rawValue) }
+}

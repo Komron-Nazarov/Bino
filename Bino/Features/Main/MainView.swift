@@ -2,10 +2,14 @@ import SwiftUI
 
 struct MainView: View {
     @State private var model = MainViewModel()
+    @State private var scene = SceneController()
 
     var body: some View {
         ZStack {
             SceneBackdrop()
+            SceneView(controller: scene, input: model.sceneInput)
+                .ignoresSafeArea()
+                .opacity(scene.environment == nil ? 0 : 1)
             VStack(spacing: Metrics.Space.s) {
                 TopBar(model: model)
                 Spacer()

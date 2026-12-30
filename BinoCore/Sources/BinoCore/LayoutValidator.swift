@@ -122,12 +122,6 @@ public struct LayoutValidator: Sendable {
     }
 }
 
-public struct WallSegment: Equatable, Sendable {
-    public let start: Point
-    public let end: Point
-    public var length: Double { start.distance(to: end) }
-}
-
 extension LayoutRoom {
     public func sharedWall(with other: LayoutRoom) -> WallSegment? {
         let tolerance = 1e-6

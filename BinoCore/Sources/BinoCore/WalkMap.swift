@@ -74,6 +74,23 @@ public struct WalkMap: Sendable {
         return [start] + points.reversed()
     }
 
+    // Just inside the first door of a room.
+    public func entry(of room: PlanRoom) -> Point? {
+        graph.doors(of: room).first.map { approach($0, in: room) }
+    }
+
+    // One walk through every room that can be reached, for the cinema mode.
+    public func tour(from start: Point) -> [Point] {
+        var points = [start], left = rooms.map(\.label)
+        while let here = points.last {
+            let ways = left.compactMap { goal in route(from: here, to: goal).map { (goal, $0) } }
+            guard let next = ways.min(by: { $0.1.count < $1.1.count }) else { break }
+            left.removeAll { $0 == next.0 }
+            points += next.1.dropFirst()
+        }
+        return points
+    }
+
     private func approach(_ door: PlanOpening, in room: PlanRoom) -> Point {
         let wall = graph.wall(door.wall)!, line = graph.segment(wall), centre = line.point(at: door.position)
         let normal = Point(-line.direction.z, line.direction.x) * (wall.thickness / 2 + Self.radius + 0.05)

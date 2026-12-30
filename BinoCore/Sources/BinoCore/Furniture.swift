@@ -77,6 +77,10 @@ public struct PlacedItem: Identifiable, Equatable, Codable, Sendable {
 
     public mutating func turn() { rotation = (rotation + Self.rotationStep).truncatingRemainder(dividingBy: 360) }
 
+    public func contains(_ point: Point) -> Bool {
+        footprint.overlaps(Footprint(centre: point, width: 0.1, depth: 0.1, rotation: 0), margin: 0)
+    }
+
     public var footprint: Footprint {
         Footprint(centre: position, width: kind.size.width, depth: kind.size.depth, rotation: rotation)
     }

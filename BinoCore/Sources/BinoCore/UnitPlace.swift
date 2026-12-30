@@ -1,0 +1,39 @@
+import Foundation
+
+// Where a flat sits in the world: the middle of its window wall and the way it looks.
+public struct UnitPlace: Equatable, Sendable {
+    public let facade: Point
+    // Degrees, counterclockwise seen from above; zero looks south.
+    public let rotation: Double
+    public let floor: Int
+
+    public init?(_ unit: Unit, in house: House) {
+        guard let part = house.parts.first(where: { $0.id == unit.part }) else { return nil }
+        let turn: Double = switch unit.side {
+        case .south: 0
+        case .east: 90
+        case .north: 180
+        case .west: 270
+        }
+        let isAcross = unit.side == .east || unit.side == .west
+        let length = isAcross ? part.depth : part.width, reach = (isAcross ? part.width : part.depth) / 2
+        let along = ((Double(unit.slot) + 0.5) / Double(unit.slotCount) - 0.5) * length
+        rotation = turn + part.rotation
+        floor = unit.floor
+        facade = Point(part.x, part.z) + Self.turned(Self.turned(Point(along, reach), by: turn), by: part.rotation)
+    }
+
+    // Clockwise from north, like the sun.
+    public var azimuth: Double { (180 - rotation + 720).truncatingRemainder(dividingBy: 360) }
+    public var height: Double { Double(floor - 1) * House.floorHeight }
+
+    // The plan touches the facade with its window side, the largest z.
+    public func world(_ point: Point, bounds: (min: Point, max: Point)) -> Point {
+        facade + Self.turned(Point(point.x - (bounds.min.x + bounds.max.x) / 2, point.z - bounds.max.z), by: rotation)
+    }
+
+    static func turned(_ point: Point, by degrees: Double) -> Point {
+        let angle = degrees * .pi / 180
+        return Point(point.x * cos(angle) + point.z * sin(angle), point.z * cos(angle) - point.x * sin(angle))
+    }
+}

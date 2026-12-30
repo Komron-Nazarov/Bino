@@ -20,6 +20,7 @@ final class SceneController {
     @ObservationIgnored private let materials = SceneMaterials()
     @ObservationIgnored private let sunLight = SunLight()
     @ObservationIgnored private var isReady = false
+    @ObservationIgnored private var canGlow = true
     @ObservationIgnored private var roomLight: EnvironmentResource?
     @ObservationIgnored private var house: HouseAssembly?
     @ObservationIgnored private var site: SiteEnvironment?
@@ -48,6 +49,9 @@ final class SceneController {
         if let pending { apply(pending) }
     }
 
+    // Some graphics chips or screen formats may not fit the effect.
+    func turnGlowOff() { (canGlow, glows) = (false, false) }
+
     func apply(_ input: SceneInput) {
         pending = input
         guard isReady, input != applied else { return }
@@ -72,7 +76,7 @@ final class SceneController {
                 )
                 showSky(input)
             }
-            glows = evening && !input.isEconomy && environment != nil
+            glows = canGlow && evening && !input.isEconomy && environment != nil
         } catch {
             assertionFailure("Scene update failed: \(error)")
         }
@@ -214,7 +218,7 @@ final class SceneController {
             skies[key] = made
             guard skyKey == key else { return }
             environment = made
-            glows = evening && applied?.isEconomy == false
+            glows = canGlow && evening && applied?.isEconomy == false
         }
     }
 

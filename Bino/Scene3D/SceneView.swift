@@ -44,7 +44,7 @@ struct SceneView: View {
             if effects != shown.effects {
                 shown.effects = effects
                 content.renderingEffects.antialiasing = effects.isEconomy ? .none : .multisample4X
-                content.renderingEffects.customPostProcessing = effects.glows ? .effect(Glow()) : .none
+                content.renderingEffects.customPostProcessing = effects.glows ? .effect(Glow { [controller] in Task { @MainActor in controller.turnGlowOff() } }) : .none
             }
             if let environment = controller.environment { content.environment = .skybox(environment) }
         }

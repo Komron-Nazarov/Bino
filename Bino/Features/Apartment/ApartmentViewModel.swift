@@ -4,6 +4,31 @@ import Observation
 
 enum ApartmentTab: String, CaseIterable { case walk, plan, finish, sun, view }
 
+enum FinishPart: CaseIterable {
+    case floor, walls, ceiling, tile
+
+    var path: WritableKeyPath<Finishes, String> {
+        switch self {
+        case .floor: \.floor
+        case .walls: \.walls
+        case .ceiling: \.ceiling
+        case .tile: \.tile
+        }
+    }
+
+    var materials: [SurfaceMaterial] {
+        let groups: [MaterialGroup] = switch self {
+        case .floor: [.wood, .stone]
+        case .walls: [.plaster, .brick, .wood]
+        case .ceiling: [.plaster, .wood]
+        case .tile: [.stone, .brick]
+        }
+        return Materials.all.filter { groups.contains($0.group) }
+    }
+}
+
+enum SunDay: String, CaseIterable { case timeline, march, june, december }
+
 enum PlanTool: Equatable { case select, wall }
 
 enum PlanSelection: Equatable { case wall(Int), opening(Int), room(Point), item(Int) }
@@ -13,11 +38,28 @@ struct Finishes: Equatable, Codable {
     var walls = "PlasterMilk"
     var ceiling = "PlasterMilk"
     var tile = "StoneTravertine"
+
+    static let sets: [(title: String, finishes: Finishes)] = [
+        ("Светлый дуб", Finishes()),
+        ("Тёплый орех", Finishes(floor: "WoodWalnut", walls: "PlasterSandstone", ceiling: "PlasterMilk", tile: "StoneMarble")),
+        ("Шалфей", Finishes(floor: "WoodLightOak", walls: "PlasterSage", ceiling: "PlasterMilk", tile: "CeramicGreenGlaze")),
+        ("Лофт", Finishes(floor: "WoodCharred", walls: "BrickRed", ceiling: "PlasterWarmGray", tile: "StoneDarkGranite")),
+        ("Камень", Finishes(floor: "StoneGrayLimestone", walls: "PlasterLimestone", ceiling: "PlasterMilk", tile: "StoneBasalt"))
+    ]
 }
 
 struct FlatLevel: Equatable, Codable {
     var graph: PlanGraph
     var items: [PlacedItem]
+}
+
+extension FlatLevel {
+    mutating func move(_ id: Int, to target: Point) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].position = Point(
+            (target.x / PlanGraph.grid).rounded() * PlanGraph.grid, (target.z / PlanGraph.grid).rounded() * PlanGraph.grid
+        )
+    }
 }
 
 struct FlatPlan: Equatable, Codable {
@@ -35,7 +77,17 @@ struct FlatPlan: Equatable, Codable {
 @MainActor
 @Observable
 final class ApartmentViewModel {
-    var tab = ApartmentTab.plan
+    var tab: ApartmentTab {
+        didSet {
+            store.tab = tab
+            tool = .select
+        }
+    }
+    var finishPart = FinishPart.floor
+    var sunDay = SunDay.timeline
+    // Local time in minutes, noon light by default.
+    var sunMinutes: Double
+    var viewFloor = 1
     var tool = PlanTool.select
     var selection: PlanSelection?
     var level = 0 { didSet { if level != oldValue { selection = nil } } }
@@ -52,7 +104,15 @@ final class ApartmentViewModel {
     @ObservationIgnored private var key = ""
     @ObservationIgnored private var beforeDrag: FlatPlan?
 
-    init() { undoManager.groupsByEvent = false }
+    @ObservationIgnored private let store: ProjectStore
+    @ObservationIgnored private var carried: (id: Int, offset: Point)?
+
+    init(store: ProjectStore = ProjectStore()) {
+        self.store = store
+        tab = store.tab
+        sunMinutes = store.sunMinutes
+        undoManager.groupsByEvent = false
+    }
 
     var graph: PlanGraph { plan.levels[level].graph }
     var items: [PlacedItem] { plan.levels[level].items }
@@ -63,6 +123,7 @@ final class ApartmentViewModel {
         guard key != self.key else { return }
         self.key = key
         self.unit = unit
+        viewFloor = unit.floor
         self.layout = layout
         level = 0
         selection = nil
@@ -152,6 +213,14 @@ final class ApartmentViewModel {
         return report.rooms.first { $0.shape.contains(point) }
     }
 
+    // Area and rooms of the whole flat, all levels together.
+    var total: (area: Double, rooms: Int) {
+        plan.levels.indices.reduce((0, 0)) { sum, index in
+            let part = index == level ? report : PlanReport(plan.levels[index].graph)
+            return (sum.0 + part.area, sum.1 + part.roomCount)
+        }
+    }
+
     var issueCount: Int { report.flatIssues.count + report.rooms.reduce(0) { $0 + $1.issues.count } }
 
     func placementIssues(_ item: PlacedItem) -> Set<PlacementIssue> { graph.placementIssues(item, among: items) }
@@ -225,6 +294,28 @@ final class ApartmentViewModel {
             $0 = FlatPlan(layout: layout)
             $0.finishes = finishes
         }
+    }
+
+    func setFinish(_ id: String) { change { [finishPart] in $0.finishes[keyPath: finishPart.path] = id } }
+    func use(_ finishes: Finishes) { change { $0.finishes = finishes } }
+
+    // Furniture moved with a finger in the 3D view.
+    func grab(_ point: Point) -> Bool {
+        guard let item = items.last(where: { !$0.kind.isFlat && $0.contains(point) }) ?? items.last(where: { $0.contains(point) }) else { return false }
+        carried = (item.id, item.position - point)
+        selection = .item(item.id)
+        beginDrag()
+        return true
+    }
+
+    func carry(to point: Point) {
+        guard let carried else { return }
+        drag { $0.move(carried.id, to: point + carried.offset) }
+    }
+
+    func drop() {
+        carried = nil
+        endDrag()
     }
 
     func furnish() { change { [level] in $0.levels[level].items = Furnisher.furnish($0.levels[level].graph) } }

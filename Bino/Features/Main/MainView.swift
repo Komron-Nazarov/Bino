@@ -10,9 +10,9 @@ struct MainView: View {
         ZStack {
             SceneBackdrop()
             if settings.showsScene {
-                SceneView(controller: scene, input: model.sceneInput(isEconomy: settings.isEconomy)) { number in
+                SceneView(controller: scene, input: model.sceneInput(isEconomy: settings.isEconomy, apartment: apartment)) { number in
                     if model.mode == .sales { model.selectedNumber = number }
-                }
+                } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() }
                     .ignoresSafeArea()
                     .opacity(scene.environment == nil ? 0 : 1)
             }
@@ -20,8 +20,9 @@ struct MainView: View {
                 TopBar(model: model)
                 if model.mode == .sales, model.boardStyle == .grid {
                     ChessboardGrid(model: model)
-                } else if model.mode == .apartment, apartment.tab == .plan {
-                    PlanCard(model: apartment)
+                } else if model.mode == .apartment {
+                    ApartmentTabBar(apartment: apartment)
+                    apartmentScene
                 } else {
                     Spacer(minLength: 0)
                     if !settings.showsScene {
@@ -29,7 +30,8 @@ struct MainView: View {
                             .frame(maxHeight: Metrics.sketch)
                     }
                 }
-                BottomPanel(model: model, apartment: apartment)
+                BottomPanel(model: model, apartment: apartment, scene: scene)
+                    .layoutPriority(1)
             }
             .frame(maxWidth: Metrics.panelMaxWidth)
             .padding(.horizontal, Metrics.Space.m)
@@ -48,6 +50,20 @@ struct MainView: View {
                 }
             }
             .themed()
+        }
+    }
+
+    @ViewBuilder
+    private var apartmentScene: some View {
+        if apartment.tab == .plan || !settings.showsScene {
+            GeometryReader { frame in
+                PlanCard(model: apartment)
+                    .frame(height: frame.size.height * (settings.showsScene ? Metrics.planShare : 1))
+            }
+        } else if apartment.tab == .view {
+            Spacer(minLength: 0)
+        } else {
+            WalkOverlay(apartment: apartment, scene: scene)
         }
     }
 }

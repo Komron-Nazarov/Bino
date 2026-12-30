@@ -5,6 +5,7 @@ enum Strings {
     static let demoData = "Демо-данные"
     static let more = "Ещё"
     static let done = "Готово"
+    static let selected = "Выбрано"
 
     enum Settings {
         static let title = "Настройки"
@@ -400,6 +401,51 @@ enum Strings {
         static func levelNumber(_ index: Int) -> String { "\(index + 1)" }
         static func summary(_ area: Double, _ rooms: Int) -> String { "\(Formats.area(area)) · \(Strings.rooms(rooms))" }
         static func issues(_ count: Int) -> String { Formats.counted(count, "нарушение", "нарушения", "нарушений") }
+
+        static let joystick = "Ходьба"
+        static let joystickHint = "Потяните в нужную сторону. Комнату можно выбрать и в списке."
+        static let map = "План этажа"
+        static let tour = "Кино"
+        static let stopTour = "Пауза"
+        static let rooms = "Комнаты"
+        static let date = "Дата"
+        static let time = "Время"
+        static let floor = "Этаж"
+        static let sunNow = "Сейчас солнце светит в окно"
+        static let noSunNow = "Сейчас прямого солнца нет"
+        static let sunHoursTitle = "Прямое солнце в комнате"
+        static let sunNote = "По геометрии, без гор и облаков. Не расчёт инсоляции по нормам."
+        static let sets = "Готовые наборы отделки"
+        static let ownPaint = "Свой цвет стен"
+        static let afterHandover = "Так будет после сдачи дома"
+
+        static func sunHours(_ minutes: Int) -> String { "Прямое солнце в комнате: \(Formats.duration(minutes)) за день" }
+
+        static func winterSun(_ minutes: Int, open: Int) -> String {
+            let value = "21 декабря прямого солнца \(Formats.duration(minutes))."
+            if open == 0 { return "\(value) Окна не выходят на солнечную сторону." }
+            if minutes == 0 { return "\(value) Соседний дом 30 м закрывает низкое зимнее солнце." }
+            if minutes < open { return "\(value) Без соседнего дома было бы \(Formats.duration(open))." }
+            return "\(value) Соседний дом не мешает."
+        }
+
+        static func finish(_ part: FinishPart) -> String {
+            switch part {
+            case .floor: "Пол"
+            case .walls: "Стены"
+            case .ceiling: "Потолок"
+            case .tile: "Плитка"
+            }
+        }
+
+        static func day(_ day: SunDay) -> String {
+            switch day {
+            case .timeline: "Месяц по шкале"
+            case .march: "21 марта"
+            case .june: "21 июня"
+            case .december: "21 декабря"
+            }
+        }
 
         static func tab(_ tab: ApartmentTab) -> String {
             switch tab {

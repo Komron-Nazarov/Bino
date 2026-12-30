@@ -2,6 +2,9 @@ import BinoCore
 import Foundation
 
 enum Formats {
+    static func clock(_ minutes: Int) -> String { String(format: "%d:%02d", minutes / 60, minutes % 60) }
+    static func duration(_ minutes: Int) -> String { minutes % 60 == 0 ? "\(minutes / 60) ч" : "\(minutes / 60) ч \(minutes % 60) мин" }
+
     private static let locale = Locale(identifier: "ru_RU")
 
     static func money(_ value: Money) -> String { "\(number(value.somoni)) с." }

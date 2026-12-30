@@ -31,6 +31,7 @@ struct ChoiceBar<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
     let title: (Value) -> String
+    var isStretched = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -44,8 +45,8 @@ struct ChoiceBar<Value: Hashable>: View {
                         .lineLimit(1)
                         .minimumScaleFactor(Typography.minimumScale)
                         .foregroundStyle(isSelected ? theme.onAccent : theme.text)
-                        .padding(.horizontal, Metrics.Space.m)
-                        .frame(minHeight: Metrics.touchTarget)
+                        .padding(.horizontal, isStretched ? Metrics.Space.s : Metrics.Space.m)
+                        .frame(maxWidth: isStretched ? .infinity : nil, minHeight: Metrics.touchTarget)
                         .background(isSelected ? theme.accentText : .clear, in: Capsule())
                         .contentShape(Capsule())
                 }

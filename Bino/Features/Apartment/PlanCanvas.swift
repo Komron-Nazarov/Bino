@@ -6,10 +6,10 @@ struct PlanTransform {
     let scale: Double
     let offset: CGPoint
 
-    init(graph: PlanGraph, size: CGSize) {
+    init(graph: PlanGraph, size: CGSize, inset margin: CGFloat = Metrics.planInset) {
         let (low, high) = graph.bounds
         let width = max(high.x - low.x, 1), depth = max(high.z - low.z, 1)
-        let inset = Metrics.planInset * 2
+        let inset = margin * 2
         scale = max(min((size.width - inset) / width, (size.height - inset) / depth), 1)
         offset = CGPoint(
             x: (size.width - width * scale) / 2 - low.x * scale, y: (size.height - depth * scale) / 2 - low.z * scale
@@ -110,13 +110,7 @@ struct PlanCanvas: View {
             action = .wall(id, applied: applied + step)
         case .opening(let id): model.drag { $0.graph.moveOpening(id, to: point) }
         case .item(let id, let offset):
-            model.drag { level in
-                guard let index = level.items.firstIndex(where: { $0.id == id }) else { return }
-                let target = point + offset
-                level.items[index].position = Point(
-                    (target.x / PlanGraph.grid).rounded() * PlanGraph.grid, (target.z / PlanGraph.grid).rounded() * PlanGraph.grid
-                )
-            }
+            model.drag { $0.move(id, to: point + offset) }
         }
     }
 
@@ -129,7 +123,7 @@ struct PlanCanvas: View {
     }
 
     private func contains(_ item: PlacedItem, _ point: Point) -> Bool {
-        item.footprint.overlaps(Footprint(centre: point, width: 0.1, depth: 0.1, rotation: 0), margin: 0)
+        item.contains(point)
     }
 
     private func size(_ item: PlacedItem) -> Double { item.kind.size.width * item.kind.size.depth }
@@ -141,7 +135,8 @@ struct PlanCanvas: View {
         for item in model.items.sorted(by: { $0.kind.isFlat && !$1.kind.isFlat }) { drawItem(item, context, transform) }
         for wall in model.graph.walls { drawWall(wall, context, transform) }
         for opening in model.graph.openings { drawOpening(opening, context, transform) }
-        for room in model.report.rooms { drawLabel(room, context, transform) }
+        var taken: [CGRect] = []
+        for room in model.report.rooms.sorted(by: { $0.shape.area > $1.shape.area }) { drawLabel(room, context, transform, &taken) }
         drawSizes(context, transform)
         if let draft {
             var path = Path()
@@ -228,11 +223,16 @@ struct PlanCanvas: View {
         if hasIssue { symbol("exclamationmark.triangle.fill", at: transform.screen(item.position), context) }
     }
 
-    private func drawLabel(_ room: PlanReport.Room, _ context: GraphicsContext, _ transform: PlanTransform) {
+    private func drawLabel(_ room: PlanReport.Room, _ context: GraphicsContext, _ transform: PlanTransform, _ taken: inout [CGRect]) {
         let centre = transform.screen(room.shape.label)
         let area = Formats.area(room.shape.area)
         let xs = room.shape.corners.map(\.x)
         let isNarrow = (xs.max()! - xs.min()!) * transform.scale < Metrics.planLabel * 2.6
+        let size = CGSize(width: Metrics.planLabel * (isNarrow ? 1.2 : 2.4), height: Metrics.planLabel * (isNarrow ? 0.5 : 0.9))
+        let frame = CGRect(x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height)
+        // On a small plan the larger rooms keep their labels.
+        guard !taken.contains(where: { $0.intersects(frame) }) else { return }
+        taken.append(frame)
         label(isNarrow ? area : "\(Strings.room(room.kind))\n\(area)", at: centre, context, isBoxed: true)
         if !room.issues.isEmpty {
             symbol("exclamationmark.triangle.fill", at: CGPoint(x: centre.x, y: centre.y - Metrics.planLabel * (isNarrow ? 0.6 : 0.8)), context)

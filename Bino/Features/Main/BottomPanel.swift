@@ -4,6 +4,7 @@ struct BottomPanel: View {
     @Environment(\.theme) private var theme
     let model: MainViewModel
     let apartment: ApartmentViewModel
+    let scene: SceneController
 
     var body: some View {
         VStack(spacing: Metrics.Space.m) {
@@ -12,7 +13,7 @@ struct BottomPanel: View {
                 case .project: ProjectPanel(model: model)
                 case .construction: ConstructionPanel(model: model)
                 case .sales: SalesPanel(model: model)
-                case .apartment: ApartmentPanel(model: model, apartment: apartment)
+                case .apartment: ApartmentPanel(model: model, apartment: apartment, scene: scene)
                 }
             }
             .transition(.opacity)

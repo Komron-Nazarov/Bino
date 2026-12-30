@@ -38,6 +38,11 @@ enum Metrics {
     static let warningOpacity = 0.28
     static let roomTint = 0.45
     static let furnitureOpacity = 0.85
+    static let joystick: CGFloat = 112
+    static let joystickKnob: CGFloat = 48
+    static let miniMap: CGFloat = 116
+    static let mapDot: CGFloat = 9
+    static let planShare = 0.56
     static let compass: CGFloat = 36
     static let chart: CGFloat = 220
     static let modeIcon: CGFloat = 20

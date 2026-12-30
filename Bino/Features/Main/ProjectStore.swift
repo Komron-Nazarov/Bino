@@ -4,7 +4,7 @@ import Foundation
 // Keeps the project between launches as plain values, one key each.
 @MainActor
 struct ProjectStore {
-    private enum Key: String { case type, house, month, role, mode, financing, risks, unit, tab, light }
+    private enum Key: String { case type, house, month, role, mode, financing, risks, unit, tab, light, minutes }
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -60,6 +60,13 @@ struct ProjectStore {
             save(words.compactMap(\.self).joined(separator: ","), .light)
         }
     }
+
+    var tab: ApartmentTab {
+        get { text(.tab).flatMap(ApartmentTab.init) ?? .walk }
+        nonmutating set { save(newValue.rawValue, .tab) }
+    }
+
+    var sunMinutes: Double { text(.minutes).flatMap(Double.init) ?? 690 }
 
     var unit: Int? {
         get { text(.unit).flatMap(Int.init) }

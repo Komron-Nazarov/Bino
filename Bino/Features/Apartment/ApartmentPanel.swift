@@ -4,6 +4,7 @@ import SwiftUI
 struct ApartmentPanel: View {
     let model: MainViewModel
     let apartment: ApartmentViewModel
+    let scene: SceneController
 
     var body: some View {
         if let item = model.selectedUnit {
@@ -12,13 +13,22 @@ struct ApartmentPanel: View {
                     PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
                     MoreButton(model: model)
                 }
-                PlanTools(model: apartment)
+                switch apartment.tab {
+                case .walk: WalkTools(apartment: apartment, scene: scene)
+                case .plan: PlanTools(model: apartment)
+                case .finish: FinishTools(apartment: apartment)
+                case .sun: SunTools(model: model, apartment: apartment)
+                case .view: ViewTools(model: model, apartment: apartment)
+                }
             }
         }
     }
 
     private func detail(_ item: BoardUnit) -> String {
-        let summary = Strings.Apartment.summary(apartment.report.area, apartment.report.roomCount)
+        if apartment.tab == .sun { return Strings.Apartment.sunHours(model.sunMinutes(apartment)) }
+        if apartment.tab != .plan, !model.isFlatBuilt { return Strings.Apartment.afterHandover }
+        let total = apartment.total
+        let summary = Strings.Apartment.summary(total.area, total.rooms)
         let count = apartment.issueCount
         return "\(item.unit.floor) этаж · \(summary)" + (count > 0 ? " · \(Strings.Apartment.issues(count))" : "")
     }
@@ -130,6 +140,28 @@ struct ApartmentMore: View {
     var body: some View {
         let (low, high) = apartment.graph.bounds
         Section {
+            ForEach(Finishes.sets, id: \.title) { set in
+                Button { apartment.use(set.finishes) } label: {
+                    HStack {
+                        Text(set.title)
+                        Spacer()
+                        ForEach([set.finishes.floor, set.finishes.walls, set.finishes.tile], id: \.self) { id in
+                            Circle().fill(Materials.material(id).color).frame(width: Metrics.swatch, height: Metrics.swatch)
+                        }
+                        if apartment.plan.finishes == set.finishes { Image(systemName: "checkmark").accessibilityLabel(Strings.selected) }
+                    }
+                }
+            }
+            ColorPicker(Strings.Apartment.ownPaint, selection: paint, supportsOpacity: false)
+        } header: {
+            SectionHeader(text: Strings.Apartment.sets)
+        }
+        Section {
+            InfoRow(title: Strings.Apartment.sunHoursTitle, value: Formats.duration(model.sunMinutes(apartment)))
+        } footer: {
+            SectionHeader(text: Strings.Apartment.sunNote)
+        }
+        Section {
             Menu(Strings.Apartment.presets) {
                 ForEach(Layouts.all) { layout in
                     Button("\(layout.title), \(Formats.area(layout.area))") { apartment.usePreset(layout) }
@@ -174,6 +206,14 @@ struct ApartmentMore: View {
             Button(Strings.Apartment.readyFurniture) { apartment.furnish() }
             Button(Strings.Apartment.clearFurniture) { apartment.clearFurniture() }
             Button(Strings.Apartment.reset) { apartment.reset() }
+        }
+    }
+
+    private var paint: Binding<Color> {
+        Binding { Materials.material(apartment.plan.finishes.walls).color } set: { color in
+            var finishes = apartment.plan.finishes
+            finishes.walls = color.hex
+            apartment.use(finishes)
         }
     }
 

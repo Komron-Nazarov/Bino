@@ -176,16 +176,77 @@ final class MainViewModel {
 
     // MARK: Scene
 
-    func sceneInput(isEconomy: Bool) -> SceneInput {
-        let date = Timeline.calendar.dateComponents([.year, .month], from: timeline.date(at: month))
-        let units = units
+    func sceneInput(isEconomy: Bool, apartment: ApartmentViewModel) -> SceneInput {
+        let units = units, isInside = mode == .apartment
+        let sun = isInside ? sun(apartment) : sun(minutes: 11 * 60 + 30)
+        var light = light
+        if isInside, sun.elevation <= 0 { light.isEvening = true }
         return SceneInput(
-            config: config, progress: BuildProgress(month: position, schedule: plan.schedule), treeAge: state.treeAge,
-            sun: SunPosition(year: date.year ?? startYear, month: date.month ?? 3, day: 15, minutes: 11 * 60 + 30),
-            light: light, board: mode == .sales ? paint(units) : nil, selected: mode == .sales ? selectedNumber : nil,
-            sold: Set(units.lazy.filter { $0.status == .sold }.map(\.unit.number)), focus: focus, isEconomy: isEconomy
+            config: config, progress: BuildProgress(month: position, schedule: plan.schedule), treeAge: state.treeAge, sun: sun,
+            light: light, board: mode == .sales ? paint(units) : nil, selected: isInside || mode == .sales ? selectedNumber : nil,
+            sold: Set(units.lazy.filter { $0.status == .sold }.map(\.unit.number)), focus: focus, isEconomy: isEconomy,
+            interior: isInside ? interior(apartment) : nil
         )
     }
+
+    private func interior(_ apartment: ApartmentViewModel) -> InteriorInput? {
+        guard let number = selectedNumber, apartment.unit?.number == number else { return nil }
+        let view: InteriorInput.View = switch apartment.tab {
+        case .walk, .finish, .sun: .walk
+        case .plan: .plan
+        case .view: .window(floor: apartment.viewFloor)
+        }
+        return InteriorInput(unit: number, plan: apartment.plan, level: apartment.level, ceiling: apartment.layout.ceiling, view: view)
+    }
+
+    // MARK: Sun in the flat
+
+    private func date(_ day: SunDay) -> (year: Int, month: Int, day: Int) {
+        let now = Timeline.calendar.dateComponents([.year, .month], from: timeline.date(at: month)), year = now.year ?? startYear
+        return switch day {
+        case .timeline: (year, now.month ?? 3, 15)
+        case .march: (year, 3, 21)
+        case .june: (year, 6, 21)
+        case .december: (year, 12, 21)
+        }
+    }
+
+    private func sun(minutes: Double, day: SunDay = .timeline) -> SunPosition {
+        let date = date(day)
+        return SunPosition(year: date.year, month: date.month, day: date.day, minutes: minutes)
+    }
+
+    private func sun(_ apartment: ApartmentViewModel) -> SunPosition { sun(minutes: apartment.sunMinutes, day: apartment.sunDay) }
+
+    private func azimuth(_ unit: BinoCore.Unit) -> Double { UnitPlace(unit, in: plan.house)?.azimuth ?? unit.side.azimuth }
+
+    func isSunInWindow(_ apartment: ApartmentViewModel) -> Bool {
+        guard let unit = apartment.unit else { return false }
+        return Insolation.isLit(sun(apartment), facadeAzimuth: azimuth(unit), floor: unit.floor + apartment.level)
+    }
+
+    func sunMinutes(_ apartment: ApartmentViewModel) -> Int {
+        guard let unit = apartment.unit else { return 0 }
+        let date = date(apartment.sunDay)
+        return Insolation.minutes(
+            year: date.year, month: date.month, day: date.day, facadeAzimuth: azimuth(unit), floor: unit.floor + apartment.level
+        )
+    }
+
+    // Direct sun on the shortest day for the chosen floor, with the reason.
+    func winterSunReason(_ apartment: ApartmentViewModel) -> String {
+        guard let unit = apartment.unit else { return "" }
+        let date = date(.december)
+        func minutes(hasNeighbour: Bool) -> Int {
+            Insolation.minutes(
+                year: date.year, month: date.month, day: date.day, facadeAzimuth: azimuth(unit), floor: apartment.viewFloor, hasNeighbour: hasNeighbour
+            )
+        }
+        return Strings.Apartment.winterSun(minutes(hasNeighbour: true), open: minutes(hasNeighbour: false))
+    }
+
+    // The interior is shown even while the floor is still being built.
+    var isFlatBuilt: Bool { month >= plan.schedule.handoverMonth }
 
     private func paint(_ units: [BoardUnit]) -> BoardPaint {
         BoardPaint(

@@ -2,7 +2,7 @@ import BinoCore
 import simd
 
 enum FacadeSurface: CaseIterable {
-    case wall, accent, frame, glass, concrete, rail, green
+    case wall, accent, frame, glass, concrete, rail, green, water
 }
 
 typealias FacadeMeshes = [FacadeSurface: MeshWriter]

@@ -62,3 +62,25 @@ public struct ConstructionSchedule: Equatable, Sendable {
         }
     }
 }
+
+public struct EstimateLine: Equatable, Sendable {
+    // Nil is engineering, which has no stage of its own.
+    public let stage: ConstructionStage?
+    public let percent: Int64
+    public let amount: Money
+    public let months: ClosedRange<Int>
+}
+
+extension ConstructionSchedule {
+    public func estimate(budget: Money) -> [EstimateLine] {
+        spans.map { span in
+            EstimateLine(
+                stage: span.stage, percent: span.stage.budgetPercent,
+                amount: budget.scaled(span.stage.budgetPercent, over: 100), months: span.firstMonth...span.lastMonth
+            )
+        } + [EstimateLine(
+            stage: nil, percent: ConstructionStage.engineeringPercent,
+            amount: budget.scaled(ConstructionStage.engineeringPercent, over: 100), months: engineering
+        )]
+    }
+}

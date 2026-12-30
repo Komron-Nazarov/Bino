@@ -17,4 +17,11 @@ struct ConstructionTests {
             #expect(next.firstMonth == current.lastMonth + 1)
         }
     }
+
+    @Test func estimateAddsUpToTheBudget() {
+        let budget = Money(somoni: 46_816_000)
+        let lines = ConstructionSchedule(maxFloors: 14).estimate(budget: budget)
+        #expect(lines.reduce(0) { $0 + $1.percent } == 100)
+        #expect(lines.reduce(.zero) { $0 + $1.amount } == budget)
+    }
 }

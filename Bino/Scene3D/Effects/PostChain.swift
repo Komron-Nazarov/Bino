@@ -26,7 +26,7 @@ final class PostChain {
     }
 
     private struct Work {
-        let distance, shade, softShade, mirror, bright, glow: any MTLTexture
+        let distance, shade, softShade, mirror, bright, glow, small, wide: any MTLTexture
         let width, height: Int
     }
 
@@ -87,7 +87,7 @@ final class PostChain {
             mirrors ? frame.wetness : 0, time, shades && features.contains(.shading) ? (frame.isInside ? 0.7 : 1) : 0,
             shades && features.contains(.contactShadows) ? min(frame.sun.w, 1) : 0
         )
-        settings.glow = SIMD4(0.62, glows ? 0.45 : 0, sourceLinear ? 1 : 0, targetLinear ? 1 : 0)
+        settings.glow = SIMD4(0.5, glows ? 1.25 : 0, sourceLinear ? 1 : 0, targetLinear ? 1 : 0)
 
         settings.roads = frame.roads
         settings.look = SIMD4(features.contains(.smoothEdges) && !features.usesMultisampling ? 1 : 0, 0, 0, 0)
@@ -101,8 +101,10 @@ final class PostChain {
         if glows {
             draw("bright", [source], to: work.bright, &settings, buffer)
             blur.encode(commandBuffer: buffer, sourceTexture: work.bright, destinationTexture: work.glow)
+            draw("shrink", [work.glow], to: work.small, &settings, buffer)
+            blur.encode(commandBuffer: buffer, sourceTexture: work.small, destinationTexture: work.wide)
         }
-        return draw(hasDepth ? "screen" : "flatScreen", [source, work.distance, work.softShade, work.mirror, work.glow, depth], to: target, &settings, buffer)
+        return draw(hasDepth ? "screen" : "flatScreen", [source, work.distance, work.softShade, work.mirror, work.glow, depth, work.wide], to: target, &settings, buffer)
     }
 
     // Kept between frames; the simulator cannot draw into temporary images.
@@ -115,9 +117,11 @@ final class PostChain {
             return device.makeTexture(descriptor: shape)
         }
         guard let distance = make(.r32Float, 2), let shade = make(.rg8Unorm, 2), let softShade = make(.rg8Unorm, 2),
-              let mirror = make(.rgba16Float, 2), let bright = make(.rgba16Float, Self.scale), let glow = make(.rgba16Float, Self.scale) else { return nil }
+              let mirror = make(.rgba16Float, 2), let bright = make(.rgba16Float, Self.scale), let glow = make(.rgba16Float, Self.scale),
+              let small = make(.rgba16Float, Self.scale * 4), let wide = make(.rgba16Float, Self.scale * 4) else { return nil }
         work = Work(
-            distance: distance, shade: shade, softShade: softShade, mirror: mirror, bright: bright, glow: glow, width: width, height: height
+            distance: distance, shade: shade, softShade: softShade, mirror: mirror, bright: bright, glow: glow,
+            small: small, wide: wide, width: width, height: height
         )
         return work
     }

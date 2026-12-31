@@ -287,7 +287,7 @@ final class SceneController {
         root.addChild(assembly.root)
         house = assembly
         paint?.root.removeFromParent()
-        let sheet = FacadePaint(house: model)
+        let sheet = FacadePaint(house: model, litRooms: materials.litRooms)
         root.addChild(sheet.root)
         paint = sheet
         guard !isSameShape else { return }
@@ -295,7 +295,7 @@ final class SceneController {
         for old in [site?.root, stages?.root, lights?.root] { old?.removeFromParent() }
         let surroundings = try SiteEnvironment(house: model, area: area, materials: materials)
         let work = try ConstructionStages(house: model, area: area, materials: materials)
-        let lamps = EveningLights(house: model, area: area)
+        let lamps = try EveningLights(house: model, area: area, materials: materials)
         for new in [surroundings.root, work.root, lamps.root] { root.addChild(new) }
         (site, stages, lights) = (surroundings, work, lamps)
     }

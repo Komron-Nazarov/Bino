@@ -13,6 +13,8 @@ final class SceneMaterials {
     }
 
     private var textures: [SurfaceKind: Textures] = [:]
+    private(set) lazy var litRooms = NightPainter.rooms()
+    private(set) lazy var lightPool = NightPainter.pool()
     private var leafColor: TextureResource?
     private var leafMask: TextureResource?
     private var occlusions: [CGFloat: TextureResource] = [:]

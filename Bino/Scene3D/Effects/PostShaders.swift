@@ -214,15 +214,20 @@ enum PostShaders {
         return float4(level < low || level > high ? a : b, middle.a);
     }
 
-    static float3 finish(float3 c, float2 uv, texture2d<float> glow, constant Settings &s) {
-        if (s.glow.y > 0) c += glow.sample(smooth, uv).rgb * s.glow.y;
+    fragment float4 shrink(Corner in [[stage_in]], texture2d<float> glow [[texture(0)]]) { return glow.sample(smooth, in.uv); }
+
+    static float3 finish(float3 c, float2 uv, texture2d<float> glow, texture2d<float> wide, constant Settings &s) {
+        if (s.glow.y > 0) {
+            float3 light = (glow.sample(smooth, uv).rgb + wide.sample(smooth, uv).rgb * 1.3) * s.glow.y;
+            c = 1 - (1 - min(c, 1.0)) * exp(-light);
+        }
         return decoded(c, s.glow.w);
     }
 
     fragment float4 screen(
         Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> map [[texture(1)]], texture2d<float> shade [[texture(2)]],
         texture2d<float> mirror [[texture(3)]], texture2d<float> glow [[texture(4)]], depth2d<float> depth [[texture(5)]],
-        constant Settings &s [[buffer(0)]]
+        texture2d<float> wide [[texture(6)]], constant Settings &s [[buffer(0)]]
     ) {
         float4 source = picture(scene, in.uv, s);
         float3 c = source.rgb;
@@ -251,12 +256,13 @@ enum PostShaders {
             }
             if (mirrors) { water /= weight; c = c * water.a + water.rgb; }
         }
-        return float4(finish(c, in.uv, glow, s), source.a);
+        return float4(finish(c, in.uv, glow, wide, s), source.a);
     }
 
-    fragment float4 flatScreen(Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> glow [[texture(4)]], constant Settings &s [[buffer(0)]]) {
+    fragment float4 flatScreen(Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> glow [[texture(4)]], texture2d<float> wide [[texture(6)]],
+        constant Settings &s [[buffer(0)]]) {
         float4 source = picture(scene, in.uv, s);
-        return float4(finish(source.rgb, in.uv, glow, s), source.a);
+        return float4(finish(source.rgb, in.uv, glow, wide, s), source.a);
     }
     """
 }

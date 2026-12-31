@@ -11,6 +11,7 @@ final class SiteEnvironment {
 
     private var facades: [ModelEntity] = []
     private let distant = Entity()
+    private var pools: Entity?
     private var lamps: [(entity: ModelEntity, day: any RealityKit.Material, night: any RealityKit.Material)] = []
 
     // Middle lines: two along x, then two along z.
@@ -191,8 +192,8 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
         case .sign: materials.plain(SceneColors.trunk, roughness: 0.4)
         }
         let entity = ModelEntity(mesh: try writer.mesh(), materials: [material])
-        if surface == .lit { lamps.append((entity, material, UnlitMaterial(color: SceneColors.lamp.mixed(with: .black, 0.12)))) }
-        if surface == .sign { lamps.append((entity, material, UnlitMaterial(color: SceneColors.lamp.mixed(with: SceneColors.safety, 0.35)))) }
+        if surface == .lit { lamps.append((entity, material, materials.litRooms)) }
+        if surface == .sign { lamps.append((entity, material, UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.3)))) }
         if surface == .trim || surface == .glass || surface == .lit { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
         root.addChild(entity)
     }
@@ -255,10 +256,11 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
 
     func update(isEvening: Bool, showsDistrict: Bool) {
         distant.isEnabled = showsDistrict
+        pools?.isEnabled = isEvening
         for lamp in lamps { lamp.entity.model?.materials = [isEvening ? lamp.night : lamp.day] }
         for facade in facades {
             guard var material = facade.model?.materials.first as? PhysicallyBasedMaterial else { continue }
-            let intensity: Float = isEvening ? 0.5 : 0
+            let intensity: Float = isEvening ? 0.9 : 0
             guard material.emissiveIntensity != intensity else { continue }
             material.emissiveIntensity = intensity
             facade.model?.materials = [material]
@@ -356,7 +358,7 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
     private func addStreet(southRoad: Float, eastRoad: Float, plot: PlotRect, blocks: [PlotRect]) throws {
         let offset = Self.roadWidth / 2 + 0.7
         var poles: [float4x4] = [], rails: [float4x4] = [], bushes: [float4x4] = [], parked: [Transform] = []
-        for (index, along) in stride(from: Float(-224), through: 224, by: 28).enumerated() {
+        for (index, along) in stride(from: Float(-220), through: 220, by: 20).enumerated() {
             let side: Float = index % 2 == 0 ? 1 : -1
             if abs(along - eastRoad) > 9 {
                 poles.append(Transform(rotation: Self.turn(side > 0 ? .pi : 0), translation: Vector(along, 0.1, southRoad + side * offset)).matrix)
@@ -400,6 +402,15 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
         let lamp = StreetModule.lamp()
         try addInstances(lamp.pole, materials.material("MetalGraphite"), poles)
         try addLights(lamp.head, day: SceneColors.porcelain, night: SceneColors.lamp.mixed(with: .white, 0.55), poles)
+        // Light on the ground without a real lamp, so dozens of them cost nothing.
+        if let copies = try Copies(NightPainter.poolMesh(radius: 11), material: materials.lightPool, at: poles.map { pole in
+            let under = pole * SIMD4<Float>(0, 0, 1.6, 1)
+            return Transform(translation: Vector(under.x, 0.17, under.z)).matrix
+        }) {
+            copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false))
+            pools = copies.entity
+            root.addChild(copies.entity)
+        }
         try addInstances(StreetModule.fence(), materials.material("MetalGraphite"), rails)
         let bush = StreetModule.bush()
         try addInstances(bush.core, materials.surface(.leaves, tint: SceneColors.leaves.mixed(with: .black, 0.35)), bushes)

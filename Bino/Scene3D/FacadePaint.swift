@@ -10,7 +10,10 @@ final class FacadePaint {
     private let units: [BinoCore.Unit]
     private var applied: (board: BoardPaint?, selected: Int?, lit: Set<Int>, built: Int)?
 
-    init(house: House) {
+    private let litRooms: UnlitMaterial
+
+    init(house: House, litRooms: UnlitMaterial) {
+        self.litRooms = litRooms
         windows = UnitWindows(house: house)
         units = house.units
     }
@@ -45,7 +48,7 @@ final class FacadePaint {
         try add(sold, UnlitMaterial(color: theme.sold))
         try add(reserved, UnlitMaterial(color: theme.reserved))
         try add(free, UnlitMaterial(color: theme.free))
-        try add(light, UnlitMaterial(color: SceneColors.lamp))
+        try add(light, litRooms)
         try add(mark, UnlitMaterial(color: theme.free))
     }
 

@@ -14,6 +14,9 @@ final class SceneMaterials {
 
     private var textures: [SurfaceKind: Textures] = [:]
     private(set) lazy var litRooms = NightPainter.rooms()
+    private(set) lazy var darkRooms = RoomPainter.material(isLit: false)
+    private(set) lazy var brightRooms = RoomPainter.material(isLit: true)
+    private(set) lazy var softShade = NightPainter.shade()
     private(set) lazy var lightPool = NightPainter.pool()
     private var leafColor: TextureResource?
     private var leafMask: TextureResource?
@@ -92,12 +95,32 @@ final class SceneMaterials {
         return surface(entry.surface, tint: UIColor(entry.color), roughness: min(entry.roughness * 1.1, 1), metallic: entry.metallic)
     }
 
+    // The same entry, a little less saturated, as real brick and paint outdoors.
+    func weathered(_ id: String) -> PhysicallyBasedMaterial {
+        let entry = Materials.material(id), color = UIColor(entry.color), tone = color.channels
+        let grey = UIColor(white: CGFloat(tone.x * 0.3 + tone.y * 0.59 + tone.z * 0.11), alpha: 1)
+        return surface(entry.surface, tint: color.mixed(with: grey, 0.38), roughness: min(entry.roughness * 1.1, 1), metallic: entry.metallic)
+    }
+
     func glass(tint: UIColor) -> PhysicallyBasedMaterial {
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: tint)
         material.roughness = 0.06
         material.metallic = 0.55
         material.specular = 1.0
+        return material
+    }
+
+    // Clear glass that still mirrors the sky; the room stays visible behind it.
+    func pane(opacity: Float) -> PhysicallyBasedMaterial {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: SceneColors.glass)
+        material.roughness = 0.03
+        material.metallic = 0.0
+        material.specular = 1.0
+        material.clearcoat = 1.0
+        material.clearcoatRoughness = 0.02
+        material.blending = .transparent(opacity: .init(floatLiteral: opacity))
         return material
     }
 

@@ -3,7 +3,7 @@ import simd
 
 // Which windows of the facade belong to which flat.
 struct UnitWindows {
-    struct Pane { let face: Face, u: ClosedRange<Float>, v: ClosedRange<Float> }
+    struct Pane { let face: Face, u: ClosedRange<Float>, v: ClosedRange<Float>, number: Int, bay: Int, bays: Int }
 
     private let house: House
     private let parts: [Int: HousePart]
@@ -17,13 +17,13 @@ struct UnitWindows {
     func panes(of unit: BinoCore.Unit) -> [Pane] {
         guard let part = parts[unit.part] else { return [] }
         let outline = HouseAssembly.outline(part), faces = FacadeModule.faces(of: outline)
-        let key = StoreyKey(shape: outline, finish: .typical, windows: house.look.windows, balconies: house.look.balconies)
+        let key = StoreyKey(shape: outline, finish: .typical, windows: house.look.windows, balconies: house.look.balconies, isShowpiece: HouseAssembly.isShowpiece(house))
         let module = FacadeModule(key: key)
         let floors = part.isWholeHouse ? Array(0..<part.floors) : [unit.floor - 1]
         return floors.flatMap { floor in
             Self.bays(of: unit, in: part, faces: faces).map { face, bay in
                 let range = module.glassRange(on: faces[face], bay: bay)
-                return Pane(face: Self.world(faces[face], part: part, floor: floor), u: range.u, v: range.v)
+                return Pane(face: Self.world(faces[face], part: part, floor: floor), u: range.u, v: range.v, number: face, bay: bay, bays: FacadeModule.bayCount(faces[face]))
             }
         }
     }

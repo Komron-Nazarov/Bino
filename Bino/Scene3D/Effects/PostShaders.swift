@@ -272,7 +272,7 @@ enum PostShaders {
         }
         if (s.look2.y > 0) {
             float2 p = (uv - 0.5) * float2(0.9, 1.1);
-            c *= 1 - 0.3 * smoothstep(0.14, 0.66, dot(p, p));
+            c *= 1 - 0.2 * smoothstep(0.14, 0.66, dot(p, p));
         }
         return decoded(c, s.glow.w);
     }

@@ -23,10 +23,11 @@ final class HouseAssembly {
     private var scaffold: [Int: Copies] = [:]
     private var scaffoldPlaced: [Int: Int] = [:]
     private let extras = Entity()
+    private var panes: [Entity] = []
 
     init(house: House, materials: SceneMaterials) throws {
         self.house = house
-        let palette = Self.palette(house.look, materials: materials)
+        let palette = Self.palette(house.look, isShowpiece: Self.isShowpiece(house), materials: materials)
         for part in house.parts {
             for floor in part.baseFloor..<part.topFloor {
                 storeys.append(Storey(
@@ -36,7 +37,7 @@ final class HouseAssembly {
                 ))
             }
             let roof = Entity()
-            for (surface, writer) in RoofModule(shape: Self.outline(part), style: house.look.roof).build() where !writer.isEmpty {
+            for (surface, writer) in RoofModule(shape: Self.outline(part), style: house.look.roof, isShowpiece: Self.isShowpiece(house)).build() where !writer.isEmpty {
                 roof.addChild(ModelEntity(mesh: try writer.mesh(), materials: [palette[surface]!]))
             }
             roof.transform = Self.transform(part, floor: part.topFloor - 1, lift: FacadeModule.height)
@@ -50,7 +51,10 @@ final class HouseAssembly {
         for key in Set(storeys.flatMap { [$0.finished, $0.bare] }) {
             shared[key] = try FacadeModule(key: key).build().compactMap { surface, writer in
                 let copies = try Copies(writer, material: palette[surface]!)
-                if let copies { root.addChild(copies.entity) }
+                if let copies {
+                    root.addChild(copies.entity)
+                    if surface == .pane || surface == .frosted { panes.append(copies.entity) }
+                }
                 return copies
             }
         }
@@ -58,6 +62,11 @@ final class HouseAssembly {
             extras.addChild(ModelEntity(mesh: try writer.mesh(), materials: [palette[surface]!]))
         }
         root.addChild(extras)
+    }
+
+    // Glass takes its reflections from a light of its own.
+    func mirrors(_ light: Entity) {
+        for entity in panes { entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: light)) }
     }
 
     func update(_ progress: BuildProgress) throws {
@@ -131,23 +140,35 @@ final class HouseAssembly {
         return Vector(Float(part.x), 0, Float(part.z) + overhang)
     }
 
+    nonisolated static func isShowpiece(_ house: House) -> Bool { house.type.id == "sectional" }
+
     private static func key(_ part: HousePart, floor: Int, house: House, isBare: Bool) -> StoreyKey {
         let look = house.look
         let isShop = part.sides.isEmpty || (floor == 0 && look.shops && house.type.allowsShops)
-        let finish: StoreyKey.Finish = isBare ? .bare : (isShop ? .shop : (floor == 0 ? .ground : .typical))
-        return StoreyKey(shape: outline(part), finish: finish, windows: look.windows, balconies: look.balconies)
+        let finish: StoreyKey.Finish = isBare ? .bare : (isShop ? .shop : (floor == 0 ? .ground : (isShowpiece(house) && floor == 1 ? .lower : .typical)))
+        return StoreyKey(shape: outline(part), finish: finish, windows: look.windows, balconies: look.balconies, isShowpiece: isShowpiece(house))
     }
 
-    private static func palette(_ look: HouseLook, materials: SceneMaterials) -> [FacadeSurface: any RealityKit.Material] {
+    private static func palette(_ look: HouseLook, isShowpiece: Bool, materials: SceneMaterials) -> [FacadeSurface: any RealityKit.Material] {
         [
             .wall: materials.material(look.facade),
-            .accent: materials.material(look.accent),
+            .accent: isShowpiece ? materials.weathered(look.accent) : materials.material(look.accent),
             .frame: materials.material(look.frame),
             .glass: materials.glass(tint: SceneColors.glass),
             .concrete: materials.surface(.concrete, tint: SceneColors.concrete),
             .rail: materials.material("MetalGraphite"),
             .green: materials.surface(.leaves, tint: SceneColors.leaves),
-            .water: materials.water()
+            .water: materials.water(),
+            .base: materials.surface(.stone, tint: SceneColors.asphalt.mixed(with: SceneColors.paving, 0.35)),
+            .trim: materials.surface(.plaster, tint: SceneColors.porcelain),
+            .panel: materials.plain(SceneColors.bronze, roughness: 0.42, metallic: 0.6),
+            .reveal: materials.surface(.plaster, tint: SceneColors.porcelain.mixed(with: SceneColors.concrete, 0.45)),
+            .pane: materials.pane(opacity: 0.16),
+            .frosted: materials.pane(opacity: 0.45),
+            .room: materials.darkRooms,
+            .lobby: materials.brightRooms,
+            .lamp: UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.45)),
+            .shade: materials.softShade
         ]
     }
 }

@@ -3,18 +3,20 @@ import simd
 
 enum FacadeSurface: CaseIterable {
     case wall, accent, frame, glass, concrete, rail, green, water
+    case base, trim, panel, reveal, pane, frosted, room, lobby, lamp, shade
 }
 
 typealias FacadeMeshes = [FacadeSurface: MeshWriter]
 
 // What one storey looks like. Storeys with the same key share a single set of meshes.
 struct StoreyKey: Hashable {
-    enum Finish: Hashable { case ground, shop, typical, bare }
+    enum Finish: Hashable { case ground, shop, lower, typical, bare }
 
     let shape: Outline
     let finish: Finish
     let windows: WindowStyle
     let balconies: BalconyStyle
+    var isShowpiece = false
 
     struct Outline: Hashable {
         let isOctagon: Bool
@@ -75,7 +77,8 @@ struct FacadeModule {
     // Glass rectangle of one bay, used for status colours and evening light.
     func glassRange(on face: Face, bay index: Int) -> (u: ClosedRange<Float>, v: ClosedRange<Float>) {
         let width = face.width / Float(Self.bayCount(face))
-        let size = opening()
+        let count = Self.bayCount(face)
+        let size = key.isShowpiece ? ShowpieceFacade.opening(ShowpieceFacade.kind(of: index, bays: count, key: key), windows: key.windows) : opening()
         let half = min(size.width, width - 0.4) / 2
         let centre = (Float(index) + 0.5) * width
         return ((centre - half)...(centre + half), size.bottom...size.top)
@@ -87,6 +90,7 @@ struct FacadeModule {
             addSkeleton(to: &meshes)
             return meshes
         }
+        if key.isShowpiece { return ShowpieceFacade(key: key).build() }
         let faces = Self.faces(of: key.shape)
         for (number, face) in faces.enumerated() {
             let isMain = key.shape.isOctagon || number % 2 == 0

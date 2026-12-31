@@ -213,6 +213,10 @@ final class ConstructionStages {
     // MARK: Yard
 
     private func buildYard() throws {
+        if HouseAssembly.isShowpiece(house) {
+            yard.addChild(try ShowpieceYard(house: house, area: area, materials: materials).build())
+            return try plantTrees()
+        }
         var paving = MeshWriter(), wood = MeshWriter(), metal = MeshWriter(), lamps = MeshWriter(), sand = MeshWriter()
         for part in house.parts where part.baseFloor == 0 {
             let turn = simd_quatf(angle: Float(part.rotation) * .pi / 180, axis: Vector(0, 1, 0))
@@ -251,7 +255,7 @@ final class ConstructionStages {
         try plantTrees()
 
         var glow = MeshWriter()
-        for part in house.parts where part.baseFloor == 0 && !part.sides.isEmpty {
+        for part in house.parts where part.baseFloor == 0 && !part.sides.isEmpty && !HouseAssembly.isShowpiece(house) {
             let face = UnitWindows.world(FacadeModule.faces(of: HouseAssembly.outline(part))[0], part: part, floor: 0)
             let bays = FacadeModule.bayCount(face), width = face.width / Float(bays)
             for bay in 0..<bays where bay % 6 == bays % 6 / 2 {
@@ -270,10 +274,11 @@ final class ConstructionStages {
         let trunkMesh = try trunk.mesh(), crownMesh = try crown.mesh(), leafMesh = try cards.mesh()
         let bark = materials.surface(.wood, tint: SceneColors.trunk), core = materials.surface(.leaves, tint: SceneColors.leavesLight.mixed(with: .black, 0.35)), leaves = materials.foliage(tint: SceneColors.leavesLight)
         let taken = HouseExtras(house: house).footprint
+        let doors = HouseAssembly.isShowpiece(house) ? ShowpieceYard.entrances(house) : []
         let count = max(4, Int((plot.x.upperBound - plot.x.lowerBound) / 9))
         for index in 0..<count {
             let x = plot.x.lowerBound + 3 + (Float(index) + 0.5) / Float(count) * (plot.x.upperBound - plot.x.lowerBound - 6)
-            for z in [plot.z.lowerBound + 12, plot.z.upperBound - 7] where (abs(x) > 4 || z < 0) && taken?.contains(SIMD2(x, z), margin: 1.5) != true {
+            for z in [plot.z.lowerBound + 12, plot.z.upperBound - 7] where (abs(x) > 4 || z < 0 || !doors.isEmpty) && taken?.contains(SIMD2(x, z), margin: 1.5) != true && !doors.contains(where: { abs($0 - x) < 2.8 }) {
                 let tree = Entity()
                 tree.addChild(ModelEntity(mesh: trunkMesh, materials: [bark]))
                 tree.addChild(ModelEntity(mesh: crownMesh, materials: [core]))

@@ -79,6 +79,15 @@ struct MeshWriter {
         indices += [base, base + 1, base + 2, base, base + 2, base + 3]
     }
 
+    // Four corners with texture coordinates of their own.
+    mutating func picture(_ a: Vector, _ b: Vector, _ c: Vector, _ d: Vector, uv: [SIMD2<Float>]) {
+        let normal = normalize(cross(b - a, d - a)), base = UInt32(positions.count)
+        positions += [a, b, c, d]
+        normals += [normal, normal, normal, normal]
+        uvs += uv
+        indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+    }
+
     mutating func triangle(_ a: Vector, _ b: Vector, _ c: Vector, normals custom: (Vector, Vector, Vector)? = nil, uv: [SIMD2<Float>]? = nil) {
         let normal = normalize(cross(b - a, c - a))
         let base = UInt32(positions.count)

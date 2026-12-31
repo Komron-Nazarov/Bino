@@ -12,8 +12,11 @@ final class FacadePaint {
 
     private let litRooms: UnlitMaterial
 
-    init(house: House, litRooms: UnlitMaterial) {
-        self.litRooms = litRooms
+    private let hasRooms: Bool
+
+    init(house: House, materials: SceneMaterials) {
+        hasRooms = HouseAssembly.isShowpiece(house)
+        litRooms = hasRooms ? materials.brightRooms : materials.litRooms
         windows = UnitWindows(house: house)
         units = house.units
     }
@@ -30,7 +33,11 @@ final class FacadePaint {
             let isShown = board?.shown.contains(unit.number) ?? false && (selected == nil || isSelected)
             guard isLit || isShown || isSelected else { continue }
             for pane in windows.panes(of: unit) {
-                if isLit { light.panel(pane.face, pane.u, pane.v, depth: Self.depth) }
+                if isLit, hasRooms {
+                    addRoom(pane, unit: unit.number, to: &light)
+                } else if isLit {
+                    light.panel(pane.face, pane.u, pane.v, depth: Self.depth)
+                }
                 if isShown, let board {
                     // Different shapes, so the status can be read without colour.
                     if board.sold.contains(unit.number) {
@@ -50,6 +57,17 @@ final class FacadePaint {
         try add(free, UnlitMaterial(color: theme.free))
         try add(light, litRooms)
         try add(mark, UnlitMaterial(color: theme.free))
+    }
+
+    // Slightly inside the dark room of the same window, so it hides it.
+    private func addRoom(_ pane: UnitWindows.Pane, unit: Int, to mesh: inout MeshWriter) {
+        guard let room = ShowpieceFacade.room(
+            pane.face, number: pane.number, index: pane.bay, of: pane.bays, u: pane.u, v: pane.v, front: -0.235, isLobby: false, kind: (unit &* 31 &+ pane.bay &* 5) % 97
+        ) else { return }
+        WindowRoom(
+            face: room.face, u: (room.u.lowerBound + 0.03)...(room.u.upperBound - 0.03), v: (room.v.lowerBound + 0.03)...(room.v.upperBound - 0.03),
+            front: room.front, depth: room.depth - 0.06, kind: room.kind, curtain: room.curtain
+        ).add(to: &mesh, window: pane.u)
     }
 
     private static let depth: Float = -0.225

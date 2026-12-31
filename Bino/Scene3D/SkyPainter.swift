@@ -17,11 +17,11 @@ actor SkyPainter {
     }
 
     // Unit vector towards the sun; ground is the linear colour below the horizon.
-    func paint(sun: SIMD3<Float>, ground: SIMD3<Float>, clouds: Float) async -> CGImage? {
+    func paint(sun: SIMD3<Float>, ground: SIMD3<Float>, clouds: Float, hasCity: Bool = false) async -> CGImage? {
         let bytes = Self.width * Self.height * 8
         guard let pixels = queue.device.makeBuffer(length: bytes, options: .storageModeShared), let buffer = queue.makeCommandBuffer(),
               let encoder = buffer.makeComputeCommandEncoder() else { return nil }
-        var values = (SIMD4(sun, clouds), SIMD4(ground, 0), SIMD2(UInt32(Self.width), UInt32(Self.height)))
+        var values = (SIMD4(sun, clouds), SIMD4(ground, hasCity ? 1 : 0), SIMD2(UInt32(Self.width), UInt32(Self.height)))
         encoder.setComputePipelineState(pipeline)
         encoder.setBuffer(pixels, offset: 0, index: 0)
         encoder.setBytes(&values, length: MemoryLayout.size(ofValue: values), index: 1)
@@ -80,10 +80,10 @@ actor SkyPainter {
         float toSun = max(dot(dir, sun), 0.0), up = max(dir.y, 0.0);
         float side = 0.5 + 0.5 * dot(normalize(dir.xz + 1e-4), normalize(sun.xz + 1e-4));
 
-        float3 zenith = mix(float3(0.012, 0.014, 0.022), float3(0.17, 0.33, 0.56), day);
-        float3 horizon = mix(float3(0.045, 0.034, 0.032), float3(0.86, 0.87, 0.84), day);
-        zenith = mix(zenith, float3(0.10, 0.09, 0.13), dusk * 0.6);
-        horizon = mix(horizon, mix(float3(0.24, 0.15, 0.14), float3(1.05, 0.42, 0.15), side * side), dusk * 0.92);
+        float3 zenith = mix(float3(0.010, 0.016, 0.040), float3(0.11, 0.27, 0.58), day);
+        float3 horizon = mix(float3(0.040, 0.044, 0.075), float3(0.66, 0.76, 0.86), day);
+        zenith = mix(zenith, float3(0.065, 0.155, 0.40), dusk * 0.9);
+        horizon = mix(horizon, mix(float3(0.27, 0.29, 0.50), float3(1.0, 0.44, 0.27), side * side), dusk * 0.92);
         float3 color = mix(horizon, zenith, 1 - exp(-up * mix(4.2, 5.5, dusk)));
 
         float3 warm = mix(float3(1.0, 0.42, 0.14), float3(1.0, 0.88, 0.70), smoothstep(0.0, 0.45, sun.y));
@@ -112,6 +112,19 @@ actor SkyPainter {
         }
         color += warm * disc * 30;
 
+        // Houses across the street, only for mirrors in windows.
+        if (s.ground.w > 0) {
+            float turn = azimuth / (2 * M_PI_F) * 96, block = floor(turn);
+            float tall = 0.05 + 0.24 * hash(float3(block, 3, 7)) * (0.5 + 0.5 * hash(float3(floor(block / 5), 1, 4)));
+            if (elevation < tall) {
+                float3 wall = horizon * mix(0.16, 0.42, hash(float3(block, 8, 2)));
+                float2 pane = float2(fract(turn) * 5, elevation * 62);
+                float window = step(0.25, fract(pane.x)) * step(0.4, fract(pane.y));
+                float lamp = step(0.62, hash(float3(block * 5 + floor(pane.x), floor(pane.y), 5))) * (1 - day);
+                wall = mix(wall, mix(zenith * 0.6, float3(1.0, 0.58, 0.24) * 0.9, lamp), window * 0.85);
+                color = mix(wall, horizon, 0.18);
+            }
+        }
         float3 ground = s.ground.rgb * mix(0.05, 0.85, day) + horizon * 0.10;
         color = mix(color, ground, smoothstep(0.004, -0.02, dir.y));
         pixels[id.y * s.size.x + id.x] = half4(half3(color), 1);

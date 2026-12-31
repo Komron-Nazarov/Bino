@@ -4,12 +4,17 @@ import simd
 struct RoofModule {
     let shape: StoreyKey.Outline
     let style: RoofStyle
+    var isShowpiece = false
 
     // Local coordinates, zero is the top of the last storey.
     func build() -> FacadeMeshes {
         var meshes: FacadeMeshes = [:]
         if style == .pitched, !shape.isOctagon {
             addGable(to: &meshes)
+            return meshes
+        }
+        if isShowpiece, style == .flat {
+            addTechnicalRoof(to: &meshes)
             return meshes
         }
         let top: Float = 0.02
@@ -26,6 +31,34 @@ struct RoofModule {
         meshes[.accent, default: MeshWriter()].box(centre: Vector(0, 1.4, 0), size: Vector(2 * x, 2.8, 2 * z))
         if style == .garden { addGarden(to: &meshes) } else { addEquipment(to: &meshes) }
         return meshes
+    }
+
+    // Parapet with a coping, a set back lift house, ventilation, cooling units and masts.
+    private func addTechnicalRoof(to meshes: inout FacadeMeshes) {
+        meshes[.base, default: MeshWriter()].cap(FacadeModule.outline(of: shape, y: 0.04))
+        for face in FacadeModule.faces(of: shape) {
+            meshes[.wall, default: MeshWriter()].block(face, 0...face.width, 0...1.05, -0.3...0)
+            meshes[.wall, default: MeshWriter()].quad(face.point(face.width, 0, -0.3), face.point(0, 0, -0.3), face.point(0, 1.05, -0.3), face.point(face.width, 1.05, -0.3))
+            meshes[.trim, default: MeshWriter()].block(face, 0...face.width, -0.08...0.12, 0...0.14)
+            meshes[.panel, default: MeshWriter()].block(face, -0.04...(face.width + 0.04), 1.05...1.11, -0.36...0.07)
+        }
+        let size = Vector(min(shape.width * 0.34, 7), 3, min(shape.depth * 0.36, 5)), centre = Vector(shape.width * 0.05, 1.5, 0)
+        meshes[.reveal, default: MeshWriter()].box(centre: centre, size: size)
+        meshes[.panel, default: MeshWriter()].box(centre: centre + Vector(0, 1.56, 0), size: Vector(size.x + 0.7, 0.14, size.z + 0.7))
+        for face in MeshWriter.boxFaces(centre: centre, size: size) where face.width > 4 {
+            for level in stride(from: Float(0.5), to: 2.4, by: 0.16) { meshes[.frame, default: MeshWriter()].block(face, (face.width * 0.55)...(face.width - 0.4), level...(level + 0.08), 0...0.05) }
+        }
+        var random = NoiseGenerator(state: UInt64(shape.width * 10) + 5)
+        for side in [Float(-1), 1] {
+            let x = side * shape.width * 0.34
+            for z in stride(from: -shape.depth * 0.3, through: shape.depth * 0.3, by: 2.1) where random.next() > 0.25 {
+                meshes[.trim, default: MeshWriter()].box(centre: Vector(x, 0.65, z), size: Vector(1.5, 1, 1.1))
+                meshes[.frame, default: MeshWriter()].cylinder(base: Vector(x, 1.15, z), radius: 0.4, height: 0.06, sides: 14)
+            }
+            meshes[.reveal, default: MeshWriter()].cylinder(base: Vector(x * 0.62, 0, side * shape.depth * 0.28), radius: 0.28, height: 1.5, sides: 12)
+            meshes[.frame, default: MeshWriter()].cylinder(base: Vector(x * 0.62, 1.6, side * shape.depth * 0.28), radius: 0.4, top: 0.1, height: 0.25, sides: 12)
+        }
+        meshes[.frame, default: MeshWriter()].cylinder(base: centre + Vector(size.x * 0.35, 1.5, 0), radius: 0.05, top: 0.02, height: 3.6, sides: 6)
     }
 
     private func addEquipment(to meshes: inout FacadeMeshes) {

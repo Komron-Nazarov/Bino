@@ -28,6 +28,14 @@ enum SceneColors {
     static let porcelain = color("Porcelain")
     static let screen = color("Screen")
 
+    static let bronze = UIColor(red: 0.36, green: 0.29, blue: 0.24, alpha: 1)
+    static let duskLight = UIColor(red: 0.62, green: 0.72, blue: 1, alpha: 1)
+    static let duskSky = UIColor(red: 0.30, green: 0.36, blue: 0.60, alpha: 1)
+    static let lawn = grass.mixed(with: leaves, 0.45).mixed(with: soil, 0.18)
+    // Air on the horizon, the same tones as in SkyPainter.
+    static let dayHaze = UIColor(red: 0.80, green: 0.86, blue: 0.91, alpha: 1)
+    static let eveningHaze = UIColor(red: 0.36, green: 0.40, blue: 0.58, alpha: 1)
+
     private static func color(_ name: String) -> UIColor { UIColor(named: "Scene/\(name)") ?? .gray }
 }
 

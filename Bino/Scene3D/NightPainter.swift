@@ -37,6 +37,23 @@ enum NightPainter {
         return material
     }
 
+    // Black that fades out towards v = 1.
+    static func shade() -> UnlitMaterial {
+        var material = UnlitMaterial(color: .black)
+        material.writesDepth = false
+        let image = draw(size: 64) { context in
+            for row in 0..<64 {
+                let share = CGFloat(row) / 63
+                context.setFillColor(gray: 0.5 * share * share, alpha: 1)
+                context.fill(CGRect(x: 0, y: row, width: 64, height: 1))
+            }
+        }
+        if let image, let texture = try? TextureResource(image: image, options: .init(semantic: .raw)) {
+            material.blending = .transparent(opacity: .init(scale: 1, texture: .init(texture)))
+        }
+        return material
+    }
+
     static func pool() -> UnlitMaterial {
         var material = UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.15))
         material.writesDepth = false

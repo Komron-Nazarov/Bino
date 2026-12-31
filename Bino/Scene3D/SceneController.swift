@@ -38,6 +38,9 @@ final class SceneController {
     @ObservationIgnored private var windowLook = SIMD2<Float>.zero
     @ObservationIgnored private var windowHeight: (now: Float, goal: Float)?
     @ObservationIgnored private var skies: [String: EnvironmentResource] = [:]
+    // The same sky with houses under it, mirrored by windows.
+    @ObservationIgnored private let mirror = Entity()
+    @ObservationIgnored private var mirrors: [String: EnvironmentResource] = [:]
     @ObservationIgnored private var skyKey = ""
     @ObservationIgnored private var isPainting = false
     @ObservationIgnored private var applied: SceneInput?
@@ -46,6 +49,7 @@ final class SceneController {
     init() {
         root.addChild(camera.camera)
         root.addChild(sunLight.root)
+        root.addChild(mirror)
     }
 
     func prepare() async {
@@ -93,7 +97,7 @@ final class SceneController {
     private func updateEffects(_ input: SceneInput) {
         showsEffects = canShowEffects && !input.graphics.isDisjoint(with: .post) && environment != nil
         let direction = SunLight.direction(input.sun), isRaining = input.light.weather == .rain, isEvening = input.light.isEvening
-        let sky = isEvening ? SceneColors.eveningTop.mixed(with: SceneColors.eveningHorizon, 0.35) : SceneColors.skyTop
+        let sky = isEvening ? SceneColors.duskSky : SceneColors.skyTop
         let shown = sky.channels, isInside = input.interior.map { $0.view != .plan } ?? false
         let sun = isEvening || isRaining ? 0 : min(max(Float(input.sun.elevation) / 10, 0), 1)
         let roads = site?.roads ?? SIMD4(repeating: 1e6)
@@ -268,18 +272,26 @@ final class SceneController {
         let sun = SkyModel.sunDirection(input.sun, isEvening: input.light.isEvening)
         let key = "\(Int((sun.x * 45).rounded())) \(Int((sun.y * 60).rounded())) \(Int((sun.z * 45).rounded())) \(input.light.weather)"
         skyKey = key
-        if let known = skies[key] { return environment = known }
+        if let known = skies[key] {
+            if let city = mirrors[key] { mirror.components.set(ImageBasedLightComponent(source: .single(city), intensityExponent: 0)) }
+            return environment = known
+        }
         guard !isPainting else { return }
         isPainting = true
         Task {
-            let made = try? await SkyModel.environment(sun: sun, isCloudy: input.light.weather == .rain)
-            isPainting = false
-            if let made {
-                if skies.count > 16 { skies.removeAll() }
+            let isCloudy = input.light.weather == .rain
+            if let made = try? await SkyModel.environment(sun: sun, isCloudy: isCloudy) {
+                if skies.count > 16 { (skies, mirrors) = ([:], [:]) }
                 skies[key] = made
                 environment = made
                 if let applied { updateEffects(applied) }
             }
+            // The scene is already on screen, reflections follow.
+            if skyKey == key, let city = try? await SkyModel.environment(sun: sun, isCloudy: isCloudy, hasCity: true) {
+                mirrors[key] = city
+                mirror.components.set(ImageBasedLightComponent(source: .single(city), intensityExponent: 0))
+            }
+            isPainting = false
             if skyKey != key, let applied { showSky(applied) }
         }
     }
@@ -302,9 +314,10 @@ final class SceneController {
         let assembly = try HouseAssembly(house: model, materials: materials)
         house?.root.removeFromParent()
         root.addChild(assembly.root)
+        assembly.mirrors(mirror)
         house = assembly
         paint?.root.removeFromParent()
-        let sheet = FacadePaint(house: model, litRooms: materials.litRooms)
+        let sheet = FacadePaint(house: model, materials: materials)
         root.addChild(sheet.root)
         paint = sheet
         guard !isSameShape else { return }

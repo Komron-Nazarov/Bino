@@ -1,145 +1,183 @@
 import simd
 
 enum NeighbourSurface: Hashable {
-    case wall(Int), base, trim, glass, lit, rail, roof, sign
+    case wall(Int), base, trim, frame, glass, lit, railing, metal, roof, sign, green
 }
 
-// A plain city house with real window reveals, balconies and a roof. All neighbours share a few merged meshes.
+// City houses of six kinds. All of them share a few merged meshes.
 struct NeighbourModule {
+    enum Style: Int, CaseIterable { case loft, office, ribbon, tower, shifted, terraced }
+
     let centre: Vector
     let width: Float
     let depth: Float
     let floors: Int
-    let tone: Int
+    let style: Style
     let seed: Int
 
     private static let floor = FacadeModule.height
-    private static let reveal: Float = 0.22
+    private typealias Meshes = [NeighbourSurface: MeshWriter]
+
+    // Wall material of each kind, see SiteEnvironment.tones.
+    private var tone: Int { style.rawValue }
 
     func build(into meshes: inout [NeighbourSurface: MeshWriter]) {
         var random = NoiseGenerator(state: UInt64(seed) &* 7_919 &+ 13)
-        let height = Float(floors) * Self.floor
-        let hasShop = random.next() > 0.55, hasGable = floors <= 4 && random.next() > 0.3
-        let hasBalconies = floors > 3, isStriped = random.next() > 0.5
-        let faces = MeshWriter.boxFaces(centre: centre + Vector(0, height / 2, 0), size: Vector(width, height, depth))
-        for (index, face) in faces.enumerated() {
-            let isLong = face.width >= min(width, depth) + 0.1
-            let bays = max(2, Int((face.width / 3.1).rounded())), bay = face.width / Float(bays)
-            let pane: Float = isLong ? 1.6 : 1.3
-            let door = isLong && index < 2 ? bays / 2 : -1
-            piers(face, bays: bays, bay: bay, pane: pane, height: height, &meshes)
-            for level in 0..<floors {
-                let bottom = Float(level) * Self.floor
+        guard style == .terraced, floors > 5, min(width, depth) > 11 else {
+            body(centre: centre, width: width, depth: depth, floors: floors, from: 0, &random, &meshes)
+            return flatRoof(centre: centre, width: width, depth: depth, height: Float(floors) * Self.floor, &random, &meshes)
+        }
+        // The last storeys step back and leave a green terrace.
+        let low = floors - 2, isWide = width > depth, size = isWide ? SIMD2(width * 0.62, depth - 3) : SIMD2(width - 3, depth * 0.62)
+        body(centre: centre, width: width, depth: depth, floors: low, from: 0, &random, &meshes)
+        flatRoof(centre: centre, width: width, depth: depth, height: Float(low) * Self.floor, isTerrace: true, &random, &meshes)
+        body(centre: centre, width: size.x, depth: size.y, floors: floors, from: low, &random, &meshes)
+        flatRoof(centre: centre, width: size.x, depth: size.y, height: Float(floors) * Self.floor, &random, &meshes)
+    }
+
+    private func body(centre: Vector, width: Float, depth: Float, floors: Int, from first: Int, _ random: inout NoiseGenerator, _ meshes: inout Meshes) {
+        let bottom = Float(first) * Self.floor, height = Float(floors) * Self.floor
+        let faces = MeshWriter.boxFaces(centre: centre + Vector(0, (bottom + height) / 2, 0), size: Vector(width, height - bottom, depth))
+        for face in faces {
+            let bayWidth: Float = switch style {
+            case .loft: 3.7
+            case .office: 3
+            case .ribbon: 4.2
+            case .tower: 2.7
+            case .shifted: 3.3
+            case .terraced: 3.5
+            }
+            let bays = max(2, Int((face.width / bayWidth).rounded())), bay = face.width / Float(bays), isLong = face.width >= min(width, depth) + 0.1
+            for level in 0..<(floors - first) {
+                let y = Float(level) * Self.floor, isGround = first == 0 && level == 0
                 for column in 0..<bays {
-                    let middle = (Float(column) + 0.5) * bay, u = (middle - pane / 2)...(middle + pane / 2)
-                    let isShop = level == 0 && hasShop && isLong
-                    let isDoor = level == 0 && column == door
-                    let hasBalcony = hasBalconies && isLong && level > 0 && (column + seed) % 4 == 1
-                    let sill: Float = isDoor ? 0.05 : (isShop ? 0.35 : (hasBalcony ? 0.12 : 0.9))
-                    let top: Float = isShop ? 2.6 : 2.45
-                    window(face, u, (bottom + sill)...(bottom + top), storey: bottom...(bottom + Self.floor), isLit: random.next() < (isShop ? 0.8 : 0.34), hasSill: !isDoor && !hasBalcony, &meshes)
-                    if hasBalcony { balcony(face, middle: middle, y: bottom, &meshes) }
+                    let left = Float(column) * bay, right = left + bay, isLit = random.next() < (isGround ? 0.7 : (style == .office ? 0.2 : 0.36))
+                    opening(face, left...right, y: y, level: level + first, column: column, bays: bays, isGround: isGround, isLong: isLong, isLit: isLit, &meshes)
                 }
+                bands(face, y: y, level: level, isGround: isGround, isLong: isLong, &meshes)
             }
-            meshes[.base, default: MeshWriter()].block(face, 0...face.width, 0...0.3, -0.05...0.06)
-            if hasShop, isLong { meshes[.sign, default: MeshWriter()].block(face, (bay * 0.2)...(face.width * 0.45), 2.72...3.12, 0...0.12) }
-            if isStriped {
-                for level in 1..<max(floors, 2) where level < floors {
-                    let y = Float(level) * Self.floor
-                    meshes[.trim, default: MeshWriter()].block(face, 0...face.width, (y - 0.08)...(y + 0.08), 0...0.05)
-                }
-            }
-            meshes[.trim, default: MeshWriter()].block(face, -0.12...(face.width + 0.12), (height - 0.05)...(height + 0.35), -0.3...0.14)
-        }
-        if hasGable { gable(height: height + 0.3, &meshes) } else { flatRoof(height: height, &random, &meshes) }
-    }
-
-    // Wall strips between the windows run the whole height.
-    private func piers(_ face: Face, bays: Int, bay: Float, pane: Float, height: Float, _ meshes: inout [NeighbourSurface: MeshWriter]) {
-        for column in 0...bays {
-            let start = column == 0 ? 0 : (Float(column) - 0.5) * bay + pane / 2
-            let end = column == bays ? face.width : (Float(column) + 0.5) * bay - pane / 2
-            meshes[.wall(tone), default: MeshWriter()].panel(face, start...end, 0...height)
+            verticals(face, bays: bays, bay: bay, height: height - bottom, hasGround: first == 0, &meshes)
         }
     }
 
-    private func window(
-        _ face: Face, _ u: ClosedRange<Float>, _ v: ClosedRange<Float>, storey: ClosedRange<Float>, isLit: Bool, hasSill: Bool,
-        _ meshes: inout [NeighbourSurface: MeshWriter]
+    private func opening(
+        _ face: Face, _ span: ClosedRange<Float>, y: Float, level: Int, column: Int, bays: Int, isGround: Bool, isLong: Bool, isLit: Bool, _ meshes: inout Meshes
     ) {
-        let (u0, u1, v0, v1, back) = (u.lowerBound, u.upperBound, v.lowerBound, v.upperBound, -Self.reveal)
+        let bay = span.upperBound - span.lowerBound, middle = span.lowerBound + bay / 2
+        var half: Float, low: Float, high: Float, shift: Float = 0, reveal: Float = 0.28, hasBalcony = false
+        switch style {
+        case .loft: (half, low, high) = (bay * 0.36, 0.55, 2.65)
+        case .office: (half, low, high, reveal) = (bay * 0.5, 0.35, 2.95, 0.06)
+        case .ribbon: (half, low, high, reveal) = (bay * 0.5, 0.15, 2.65, 0.5)
+        case .tower: (half, low, high) = (bay * 0.33, 0.3, 2.75)
+        case .shifted:
+            (half, low, high) = (bay * ((column + level) % 3 == 0 ? 0.4 : 0.24), 0.2, 2.7)
+            shift = (level % 2 == 0 ? -1 : 1) * bay * 0.07
+        case .terraced:
+            (half, low, high) = (bay * 0.38, 0.15, 2.65)
+            hasBalcony = isLong && (column + seed) % 3 == 1
+        }
+        if style == .loft, isLong, (column + seed) % 5 == 2 { (low, hasBalcony) = (0.15, true) }
+        if isGround { (half, low, high, shift, hasBalcony, reveal) = (bay * 0.42, 0.12, 2.6, 0, false, 0.2) }
+        let u = max(middle + shift - half, span.lowerBound)...min(middle + shift + half, span.upperBound), v = (y + low)...(y + high), back = -reveal
         var wall = MeshWriter()
-        wall.panel(face, u, storey.lowerBound...v0)
-        wall.panel(face, u, v1...storey.upperBound)
-        wall.quad(face.point(u0, v0, 0), face.point(u0, v0, back), face.point(u0, v1, back), face.point(u0, v1, 0))
-        wall.quad(face.point(u1, v0, back), face.point(u1, v0, 0), face.point(u1, v1, 0), face.point(u1, v1, back))
+        wall.panel(face, span.lowerBound...u.lowerBound, y...(y + Self.floor))
+        wall.panel(face, u.upperBound...span.upperBound, y...(y + Self.floor))
+        wall.panel(face, u, y...v.lowerBound)
+        wall.panel(face, u, v.upperBound...(y + Self.floor))
+        let (u0, u1, v0, v1) = (u.lowerBound, u.upperBound, v.lowerBound, v.upperBound)
+        if style != .ribbon || isGround {
+            wall.quad(face.point(u0, v0, 0), face.point(u0, v0, back), face.point(u0, v1, back), face.point(u0, v1, 0))
+            wall.quad(face.point(u1, v0, back), face.point(u1, v0, 0), face.point(u1, v1, 0), face.point(u1, v1, back))
+        }
         wall.quad(face.point(u0, v1, back), face.point(u1, v1, back), face.point(u1, v1, 0), face.point(u0, v1, 0))
         wall.quad(face.point(u0, v0, 0), face.point(u1, v0, 0), face.point(u1, v0, back), face.point(u0, v0, back))
-        meshes[.wall(tone), default: MeshWriter()].append(wall)
+        meshes[isGround ? .base : .wall(tone), default: MeshWriter()].append(wall)
         meshes[isLit ? .lit : .glass, default: MeshWriter()].panel(face, u, v, depth: back)
-        var trim = MeshWriter()
-        let middle = u0 + (u1 - u0) * 0.42, bar: Float = 0.05
-        trim.panel(face, (middle - bar)...(middle + bar), v, depth: back + 0.03)
-        trim.panel(face, u0...(u0 + bar * 1.4), v, depth: back + 0.03)
-        trim.panel(face, (u1 - bar * 1.4)...u1, v, depth: back + 0.03)
-        trim.panel(face, u, v0...(v0 + bar * 1.4), depth: back + 0.03)
-        trim.panel(face, u, (v1 - bar * 1.4)...v1, depth: back + 0.03)
-        if hasSill { trim.block(face, (u0 - 0.08)...(u1 + 0.08), (v0 - 0.06)...v0, 0...0.1) }
-        meshes[.trim, default: MeshWriter()].append(trim)
-    }
-
-    private func balcony(_ face: Face, middle: Float, y: Float, _ meshes: inout [NeighbourSurface: MeshWriter]) {
-        let u = (middle - 1.35)...(middle + 1.35)
-        meshes[.base, default: MeshWriter()].block(face, u, (y - 0.08)...(y + 0.1), 0...1.25)
-        var rail = MeshWriter()
-        rail.block(face, u, (y + 1.08)...(y + 1.14), 1.17...1.23)
-        for side in [u.lowerBound + 0.03, u.upperBound - 0.03] {
-            rail.block(face, (side - 0.03)...(side + 0.03), (y + 1.08)...(y + 1.14), 0...1.2)
-            meshes[.wall(tone), default: MeshWriter()].block(face, (side - 0.02)...(side + 0.02), (y + 0.16)...(y + 0.98), 0...1.18)
+        var frame = MeshWriter()
+        let bar: Float = 0.045, count = max(1, Int((u1 - u0) / 1.3))
+        for step in 0...count {
+            let x = min(max(u0 + (u1 - u0) * Float(step) / Float(count), u0 + bar), u1 - bar)
+            frame.panel(face, (x - bar)...(x + bar), v, depth: back + 0.04)
         }
-        meshes[.rail, default: MeshWriter()].append(rail)
-        var apron = MeshWriter()
-        let (a, b, low, high) = (u.lowerBound, u.upperBound, y + 0.16, y + 0.98)
-        apron.block(face, a...b, low...high, 1.18...1.22)
-        apron.quad(face.point(b, low, 1.18), face.point(a, low, 1.18), face.point(a, high, 1.18), face.point(b, high, 1.18))
-        meshes[.wall(tone), default: MeshWriter()].append(apron)
+        frame.panel(face, u, v0...(v0 + bar * 1.6), depth: back + 0.045)
+        frame.panel(face, u, (v1 - bar * 1.6)...v1, depth: back + 0.045)
+        meshes[.frame, default: MeshWriter()].append(frame)
+        if hasBalcony { balcony(face, (u0 - 0.35)...(u1 + 0.35), y: y, &meshes) }
+        if isGround, isLong, column % 2 == seed % 2, column < bays - 1 {
+            meshes[.sign, default: MeshWriter()].block(face, (u0 + 0.2)...(u0 + min(1.9, u1 - u0 - 0.2)), (y + 2.68)...(y + 2.9), 0...0.08)
+        }
     }
 
-    private func flatRoof(height: Float, _ random: inout NoiseGenerator, _ meshes: inout [NeighbourSurface: MeshWriter]) {
+    private func bands(_ face: Face, y: Float, level: Int, isGround: Bool, isLong: Bool, _ meshes: inout Meshes) {
+        let whole = 0...face.width
+        if isGround {
+            meshes[.metal, default: MeshWriter()].block(face, whole, (y + 2.9)...(y + 3.05), 0...(isLong ? 0.9 : 0.15))
+            return
+        }
+        switch style {
+        case .ribbon:
+            // White slabs wrap the house and carry glass railings.
+            let reach: Float = isLong ? 1.3 : 0.25
+            meshes[.trim, default: MeshWriter()].block(face, -reach * 0.2...(face.width + reach * 0.2), (y - 0.18)...(y + 0.14), 0...reach)
+            guard isLong else { return }
+            meshes[.railing, default: MeshWriter()].panel(face, whole, (y + 0.14)...(y + 1.08), depth: reach - 0.05)
+            meshes[.frame, default: MeshWriter()].block(face, whole, (y + 1.08)...(y + 1.13), (reach - 0.08)...(reach - 0.03))
+        case .office: meshes[.metal, default: MeshWriter()].block(face, whole, (y - 0.05)...(y + 0.35), 0...0.05)
+        case .loft where level % 2 == 1: meshes[.trim, default: MeshWriter()].block(face, whole, (y - 0.1)...(y + 0.06), 0...0.08)
+        case .shifted: meshes[.metal, default: MeshWriter()].block(face, whole, (y - 0.06)...(y + 0.02), 0...0.03)
+        case .terraced: meshes[.trim, default: MeshWriter()].block(face, whole, (y - 0.14)...(y + 0.06), 0...0.12)
+        default: break
+        }
+    }
+
+    private func verticals(_ face: Face, bays: Int, bay: Float, height: Float, hasGround: Bool, _ meshes: inout Meshes) {
+        let low: Float = hasGround ? 3.05 : 0
+        switch style {
+        case .office:
+            for x in stride(from: Float(0), through: face.width + 0.01, by: bay / 2) { meshes[.metal, default: MeshWriter()].block(face, (x - 0.04)...(x + 0.04), low...height, 0...0.22) }
+        case .tower:
+            for index in 0...bays {
+                let x = Float(index) * bay
+                meshes[.trim, default: MeshWriter()].block(face, (x - 0.24)...(x + 0.24), low...(height + 1.2), 0...0.4)
+            }
+        case .loft:
+            for index in 0...bays { meshes[.wall(tone), default: MeshWriter()].block(face, (Float(index) * bay - 0.2)...(Float(index) * bay + 0.2), low...height, 0...0.12) }
+        default: break
+        }
+    }
+
+    private func balcony(_ face: Face, _ u: ClosedRange<Float>, y: Float, _ meshes: inout Meshes) {
+        meshes[.trim, default: MeshWriter()].block(face, u, (y - 0.12)...(y + 0.1), 0...1.35)
+        meshes[.railing, default: MeshWriter()].panel(face, u, (y + 0.12)...(y + 1.06), depth: 1.3)
+        meshes[.railing, default: MeshWriter()].quad(face.point(u.upperBound, y + 0.12, 1.3), face.point(u.upperBound, y + 0.12, 0), face.point(u.upperBound, y + 1.06, 0), face.point(u.upperBound, y + 1.06, 1.3))
+        meshes[.railing, default: MeshWriter()].quad(face.point(u.lowerBound, y + 0.12, 0), face.point(u.lowerBound, y + 0.12, 1.3), face.point(u.lowerBound, y + 1.06, 1.3), face.point(u.lowerBound, y + 1.06, 0))
+        meshes[.frame, default: MeshWriter()].block(face, u, (y + 1.06)...(y + 1.11), 1.27...1.32)
+    }
+
+    private func flatRoof(centre: Vector, width: Float, depth: Float, height: Float, isTerrace: Bool = false, _ random: inout NoiseGenerator, _ meshes: inout Meshes) {
         var roof = MeshWriter()
         let half = Vector(width / 2, 0, depth / 2), top = centre + Vector(0, height, 0)
-        roof.cap([
-            top + Vector(-half.x, 0, half.z), top + Vector(half.x, 0, half.z), top + Vector(half.x, 0, -half.z), top + Vector(-half.x, 0, -half.z)
-        ])
-        meshes[.base, default: MeshWriter()].append(roof)
-        var house = MeshWriter()
-        house.box(centre: top + Vector((random.next() - 0.5) * width * 0.5, 1.2, 0), size: Vector(min(width * 0.3, 5), 2.4, min(depth * 0.4, 4)))
-        meshes[.wall(tone), default: MeshWriter()].append(house)
-        var vents = MeshWriter()
-        for _ in 0..<4 {
-            vents.box(centre: top + Vector((random.next() - 0.5) * width * 0.85, 0.5, (random.next() - 0.5) * depth * 0.7), size: Vector(0.7, 1, 0.7))
-        }
-        meshes[.base, default: MeshWriter()].append(vents)
-    }
-
-    private func gable(height: Float, _ meshes: inout [NeighbourSurface: MeshWriter]) {
-        let isWide = width >= depth, over: Float = 0.5
-        let along = (isWide ? width : depth) / 2, across = (isWide ? depth : width) / 2, rise = across * 0.62
-        func point(_ a: Float, _ c: Float, _ y: Float) -> Vector {
-            centre + (isWide ? Vector(a, height + y, c) : Vector(c, height + y, -a))
-        }
-        let low = -over * 0.62
-        var roof = MeshWriter()
-        roof.quad(point(-along - over, across + over, low), point(along + over, across + over, low), point(along + over, 0, rise), point(-along - over, 0, rise))
-        roof.quad(point(along + over, -across - over, low), point(-along - over, -across - over, low), point(-along - over, 0, rise), point(along + over, 0, rise))
+        roof.cap([top + Vector(-half.x, 0, half.z), top + Vector(half.x, 0, half.z), top + Vector(half.x, 0, -half.z), top + Vector(-half.x, 0, -half.z)])
         meshes[.roof, default: MeshWriter()].append(roof)
-        var ends = MeshWriter()
-        ends.triangle(point(along, across, 0), point(along, -across, 0), point(along, 0, rise))
-        ends.triangle(point(-along, -across, 0), point(-along, across, 0), point(-along, 0, rise))
-        meshes[.wall(tone), default: MeshWriter()].append(ends)
-        var chimney = MeshWriter()
-        let foot = point(along * 0.45, across * 0.3, rise * 0.8)
-        chimney.box(centre: foot, size: Vector(0.8, 2.2, 0.8))
-        meshes[.base, default: MeshWriter()].append(chimney)
+        for face in MeshWriter.boxFaces(centre: top + Vector(0, 0.45, 0), size: Vector(width, 0.9, depth)) {
+            let surface: NeighbourSurface = style == .ribbon || style == .tower ? .trim : .wall(tone)
+            meshes[surface, default: MeshWriter()].block(face, -0.05...(face.width + 0.05), 0...0.9, -0.25...0.05)
+            meshes[surface, default: MeshWriter()].quad(face.point(face.width, 0, -0.25), face.point(0, 0, -0.25), face.point(0, 0.9, -0.25), face.point(face.width, 0.9, -0.25))
+            meshes[.metal, default: MeshWriter()].block(face, -0.08...(face.width + 0.08), 0.9...0.96, -0.3...0.1)
+        }
+        if isTerrace {
+            for step in 0..<Int((width + depth) / 5) {
+                let isAlongX = step % 2 == 0, share = random.next() - 0.5
+                let place = top + (isAlongX ? Vector(share * (width - 2), 0.45, half.z - 0.9) : Vector(half.x - 0.9, 0.45, share * (depth - 2)))
+                meshes[.green, default: MeshWriter()].blob(centre: place, radius: Vector(0.8, 0.7, 0.6), seed: step, rings: 4, segments: 6)
+            }
+            return
+        }
+        let house = Vector(min(width * 0.34, 7), 2.7, min(depth * 0.45, 5))
+        meshes[.metal, default: MeshWriter()].box(centre: top + Vector((random.next() - 0.5) * width * 0.35, 1.35, 0), size: house)
+        for _ in 0..<5 {
+            meshes[.trim, default: MeshWriter()].box(centre: top + Vector((random.next() - 0.5) * width * 0.8, 0.5, (random.next() - 0.5) * depth * 0.6), size: Vector(1.4, 1, 1))
+        }
     }
 }

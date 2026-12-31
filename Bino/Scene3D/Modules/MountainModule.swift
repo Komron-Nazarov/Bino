@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 struct MountainModule {
     let layer: Int
-    private static let columns = 720, rows = 14
+    private static let columns = 960, rows = 20
     private static let starts: [Float] = [1_150, 1_600, 2_150], heights: [Float] = [80, 175, 300]
 
     private nonisolated static func hash(_ x: Int, _ y: Int, _ seed: Int) -> Float {
@@ -32,7 +32,7 @@ struct MountainModule {
             for column in 0..<columns {
                 let around = Float(column) / Float(columns)
                 var sum: Float = 0, weight: Float = 0.55
-                for octave in 0..<5 {
+                for octave in 0..<6 {
                     let period = (9 + layer * 2) << octave
                     let value = Self.noise(around * Float(period), share * Float(1 << octave) * 1.6, period: period, seed: layer * 17 + octave)
                     sum += (1 - abs(2 * value - 1)) * weight
@@ -53,7 +53,7 @@ struct MountainModule {
                 let point = position(row, column)
                 let dx = position(row, (column + 1) % columns) - position(row, (column + columns - 1) % columns)
                 let dz = position(min(row + 1, rows), column) - position(max(row - 1, 0), column)
-                let normal = normalize(cross(dx, dz)), lit = min(max(dot(normal, light) * 0.75 + 0.3, 0.02), 0.98)
+                let normal = normalize(cross(dx, dz)), lit = min(max(dot(normalize(normal * Vector(1, 0.42, 1)), light) * 0.8 + 0.34, 0.02), 0.98)
                 let jag = Self.noise(Float(column) * 0.35, Float(row) * 0.8, period: 1 << 20, seed: 91) * 60
                 let snow = simd_smoothstep(Float(150), 225, point.y + jag - (1 - normal.y) * 60)
                 positions.append(point)
@@ -75,10 +75,10 @@ struct MountainModule {
     }
 
     func material(isEvening: Bool) -> UnlitMaterial {
-        let far = CGFloat(layer) * 0.17 + 0.3
+        let far = CGFloat(layer) * 0.17 + 0.1
         let haze = isEvening ? SceneColors.eveningHaze : SceneColors.dayHaze
         let tones = isEvening
-            ? [UIColor(red: 0.13, green: 0.15, blue: 0.27, alpha: 1), UIColor(red: 0.24, green: 0.24, blue: 0.38, alpha: 1), UIColor(red: 0.33, green: 0.36, blue: 0.54, alpha: 1), UIColor(red: 0.62, green: 0.55, blue: 0.68, alpha: 1)]
+            ? [UIColor(red: 0.08, green: 0.12, blue: 0.22, alpha: 1), UIColor(red: 0.17, green: 0.23, blue: 0.36, alpha: 1), UIColor(red: 0.27, green: 0.36, blue: 0.54, alpha: 1), UIColor(red: 0.55, green: 0.55, blue: 0.66, alpha: 1)]
             : [UIColor(red: 0.30, green: 0.38, blue: 0.46, alpha: 1), UIColor(red: 0.50, green: 0.55, blue: 0.54, alpha: 1), UIColor(red: 0.60, green: 0.70, blue: 0.82, alpha: 1), UIColor(red: 0.90, green: 0.90, blue: 0.89, alpha: 1)]
         let mixed = tones.map { $0.mixed(with: haze, far) }
         let format = UIGraphicsImageRendererFormat()

@@ -23,10 +23,10 @@ enum SkyModel {
         func ramp(_ low: Float, _ high: Float) -> Float { simd_smoothstep(low, high, sun.y) }
         let day = ramp(-0.1, 0.22), dusk = exp(-pow((sun.y + 0.01) / 0.17, 2))
         var far = simd_mix(SIMD3(0.13, 0.14, 0.20), SIMD3<Float>(0.76, 0.83, 0.89), SIMD3(repeating: day))
-        far = simd_mix(far, SIMD3(0.36, 0.40, 0.58), SIMD3(repeating: dusk * 0.85))
+        far = simd_mix(far, SIMD3(0.25, 0.35, 0.53), SIMD3(repeating: dusk * 0.85))
         if isCloudy { far = simd_mix(far, SIMD3(repeating: (far.x + far.y + far.z) / 3) * 0.86, SIMD3(repeating: 0.8)) }
         let near = simd_mix(SIMD3<Float>(1, 0.62, 0.34), SIMD3(1, 0.93, 0.80), SIMD3(repeating: ramp(0.05, 0.5)))
-        let density: Float = isCloudy ? 0.0016 : 0.00062
+        let density: Float = isCloudy ? 0.0016 : 0.0005
         let rays: Float = isCloudy || sun.y < 0.01 ? 0 : 1.0 - 0.45 * ramp(0.2, 0.7)
         return (SIMD4(far, density), SIMD4(isCloudy ? far : near, isInside ? rays * 0.6 : rays))
     }

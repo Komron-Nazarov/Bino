@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 
 enum SurfaceKind: String, CaseIterable, Sendable {
-    case plaster, brick, stone, wood, metal, ceramic, concrete, asphalt, grass, leaves, rust, flagstone, soil, fabric, parquet, linen, veneer
+    case plaster, brick, stone, wood, metal, ceramic, concrete, asphalt, grass, leaves, rust, flagstone, soil, fabric, parquet, linen, veneer, limestone, clinker, pavers, herringbone, tiles, bark
 
     // Patterns with thin joints need the detail, the rest is soft noise.
     var pixels: Int {
@@ -16,7 +16,7 @@ enum SurfaceKind: String, CaseIterable, Sendable {
     // The rest is drawn in code.
     var isPhoto: Bool {
         switch self {
-        case .plaster, .brick, .concrete, .asphalt, .grass, .rust, .flagstone, .soil, .parquet, .linen, .veneer: true
+        case .plaster, .brick, .concrete, .asphalt, .grass, .rust, .flagstone, .soil, .parquet, .linen, .veneer, .limestone, .clinker, .pavers, .herringbone, .tiles, .bark: true
         default: false
         }
     }
@@ -33,7 +33,11 @@ enum SurfaceKind: String, CaseIterable, Sendable {
         case .parquet: 1.4
         case .linen: 0.36
         case .veneer: 1.2
-        case .leaves: 2
+        case .leaves, .pavers: 2
+        case .limestone, .clinker: 1.5
+        case .herringbone: 2.6
+        case .tiles: 1.2
+        case .bark: 1
         }
     }
 }
@@ -104,7 +108,7 @@ struct SurfacePainter: Sendable {
             shade = mix(weave, fractal(periods: [4, 9], seed: 20), 0.4, low: 0.88, high: 1.03)
             bump = 0.5
             rough = (1, 0.05)
-        case .rust, .flagstone, .soil, .parquet, .linen, .veneer:
+        case .rust, .flagstone, .soil, .parquet, .linen, .veneer, .limestone, .clinker, .pavers, .herringbone, .tiles, .bark:
             height = fractal(periods: [30, 90], seed: 21)
             shade = mix(fractal(periods: [4, 12], seed: 22), height, 0.4, low: 0.6, high: 1)
         case .leaves:

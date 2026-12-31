@@ -15,6 +15,7 @@ final class HouseAssembly {
         let bare: StoreyKey
     }
 
+    private let daylightLamp: PhysicallyBasedMaterial
     private var storeys: [Storey] = []
     private var shared: [StoreyKey: [Copies]] = [:]
     private var placed: [StoreyKey: [float4x4]] = [:]
@@ -24,9 +25,11 @@ final class HouseAssembly {
     private var scaffoldPlaced: [Int: Int] = [:]
     private let extras = Entity()
     private var panes: [Entity] = []
+    private var lamps: [ModelEntity] = []
 
     init(house: House, materials: SceneMaterials) throws {
         self.house = house
+        daylightLamp = materials.plain(SceneColors.porcelain, roughness: 0.4)
         let palette = Self.palette(house.look, isShowpiece: Self.isShowpiece(house), materials: materials)
         for part in house.parts {
             for floor in part.baseFloor..<part.topFloor {
@@ -53,7 +56,9 @@ final class HouseAssembly {
                 let copies = try Copies(writer, material: palette[surface]!)
                 if let copies {
                     root.addChild(copies.entity)
-                    if surface == .pane || surface == .frosted { panes.append(copies.entity) }
+                    if [.pane, .frosted, .guardrail].contains(surface) { panes.append(copies.entity) }
+                    if surface == .lamp { lamps.append(copies.entity) }
+                    if [.pane, .guardrail, .room, .lobby, .shade, .foliage].contains(surface) { copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
                 }
                 return copies
             }
@@ -67,6 +72,11 @@ final class HouseAssembly {
     // Glass takes its reflections from a light of its own.
     func mirrors(_ light: Entity) {
         for entity in panes { entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: light)) }
+    }
+
+    // Light lines are pale plastic by day.
+    func light(isEvening: Bool) {
+        for lamp in lamps { lamp.model?.materials = [isEvening ? UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.45)) : daylightLamp] }
     }
 
     func update(_ progress: BuildProgress) throws {
@@ -142,18 +152,20 @@ final class HouseAssembly {
 
     nonisolated static func isShowpiece(_ house: House) -> Bool { house.type.id == "sectional" }
 
-    private static func key(_ part: HousePart, floor: Int, house: House, isBare: Bool) -> StoreyKey {
+    nonisolated static func key(_ part: HousePart, floor: Int, house: House, isBare: Bool) -> StoreyKey {
         let look = house.look
         let isShop = part.sides.isEmpty || (floor == 0 && look.shops && house.type.allowsShops)
         let finish: StoreyKey.Finish = isBare ? .bare : (isShop ? .shop : (floor == 0 ? .ground : (isShowpiece(house) && floor == 1 ? .lower : .typical)))
-        return StoreyKey(shape: outline(part), finish: finish, windows: look.windows, balconies: look.balconies, isShowpiece: isShowpiece(house))
+        return StoreyKey(shape: outline(part), finish: finish, windows: look.windows, balconies: look.balconies, isShowpiece: isShowpiece(house), variant: isShowpiece(house) && !isBare ? floor % 4 : 0)
     }
 
     private static func palette(_ look: HouseLook, isShowpiece: Bool, materials: SceneMaterials) -> [FacadeSurface: any RealityKit.Material] {
-        [
-            .wall: materials.material(look.facade),
-            .accent: isShowpiece ? materials.weathered(look.accent) : materials.material(look.accent),
-            .frame: materials.material(look.frame),
+        // Stone and clinker by default, or whatever was picked in the facade settings.
+        let isStandard = isShowpiece && look.facade == "PlasterLimestone", isStandardBase = isShowpiece && look.accent == "BrickTerracotta"
+        return [
+            .wall: isStandard ? materials.surface(.limestone, tint: SceneColors.facadeStone) : materials.material(look.facade),
+            .accent: isStandardBase ? materials.surface(.clinker, tint: SceneColors.facadeBrick) : (isShowpiece ? materials.weathered(look.accent) : materials.material(look.accent)),
+            .frame: isShowpiece && look.frame == "MetalGraphite" ? materials.plain(SceneColors.anthracite, roughness: 0.45, metallic: 0.2) : materials.material(look.frame),
             .glass: materials.glass(tint: SceneColors.glass),
             .concrete: materials.surface(.concrete, tint: SceneColors.concrete),
             .rail: materials.material("MetalGraphite"),
@@ -161,7 +173,12 @@ final class HouseAssembly {
             .water: materials.water(),
             .base: materials.surface(.stone, tint: SceneColors.asphalt.mixed(with: SceneColors.paving, 0.35)),
             .trim: materials.surface(.plaster, tint: SceneColors.porcelain),
-            .panel: materials.plain(SceneColors.bronze, roughness: 0.42, metallic: 0.6),
+            .panel: materials.plain(SceneColors.bronze, roughness: 0.42, metallic: 0.5),
+            .guardrail: materials.pane(opacity: 0.2),
+            .floor: materials.surface(.wood, tint: SceneColors.trunk.mixed(with: SceneColors.linen, 0.45)),
+            .cloth: materials.surface(.linen, tint: SceneColors.linen),
+            .foliage: materials.foliage(tint: SceneColors.leaves),
+            .lampMetal: materials.plain(SceneColors.lamp.mixed(with: SceneColors.bronze, 0.4), roughness: 0.3, metallic: 0.9),
             .reveal: materials.surface(.plaster, tint: SceneColors.porcelain.mixed(with: SceneColors.concrete, 0.45)),
             .pane: materials.pane(opacity: 0.16),
             .frosted: materials.pane(opacity: 0.45),

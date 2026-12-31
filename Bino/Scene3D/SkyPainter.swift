@@ -80,10 +80,10 @@ actor SkyPainter {
         float toSun = max(dot(dir, sun), 0.0), up = max(dir.y, 0.0);
         float side = 0.5 + 0.5 * dot(normalize(dir.xz + 1e-4), normalize(sun.xz + 1e-4));
 
-        float3 zenith = mix(float3(0.010, 0.016, 0.040), float3(0.11, 0.27, 0.58), day);
+        float3 zenith = mix(float3(0.010, 0.016, 0.040), float3(0.09, 0.26, 0.62), day);
         float3 horizon = mix(float3(0.040, 0.044, 0.075), float3(0.66, 0.76, 0.86), day);
-        zenith = mix(zenith, float3(0.065, 0.155, 0.40), dusk * 0.9);
-        horizon = mix(horizon, mix(float3(0.27, 0.29, 0.50), float3(1.0, 0.44, 0.27), side * side), dusk * 0.92);
+        zenith = mix(zenith, float3(0.040, 0.125, 0.31), dusk * 0.9);
+        horizon = mix(horizon, mix(float3(0.17, 0.26, 0.44), float3(1.0, 0.50, 0.28), side * side), dusk * 0.92);
         float3 color = mix(horizon, zenith, 1 - exp(-up * mix(4.2, 5.5, dusk)));
 
         float3 warm = mix(float3(1.0, 0.42, 0.14), float3(1.0, 0.88, 0.70), smoothstep(0.0, 0.45, sun.y));

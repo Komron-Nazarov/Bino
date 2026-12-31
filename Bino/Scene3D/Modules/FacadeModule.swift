@@ -4,6 +4,7 @@ import simd
 enum FacadeSurface: CaseIterable {
     case wall, accent, frame, glass, concrete, rail, green, water
     case base, trim, panel, reveal, pane, frosted, room, lobby, lamp, shade, inner
+    case guardrail, floor, cloth, foliage, lampMetal
 }
 
 typealias FacadeMeshes = [FacadeSurface: MeshWriter]
@@ -17,6 +18,8 @@ struct StoreyKey: Hashable {
     let windows: WindowStyle
     let balconies: BalconyStyle
     var isShowpiece = false
+    // The showpiece alternates four storeys, so rooms and balconies differ.
+    var variant = 0
 
     struct Outline: Hashable {
         let isOctagon: Bool
@@ -76,9 +79,8 @@ struct FacadeModule {
 
     // Glass rectangle of one bay, used for status colours and evening light.
     func glassRange(on face: Face, bay index: Int) -> (u: ClosedRange<Float>, v: ClosedRange<Float>) {
-        let width = face.width / Float(Self.bayCount(face))
-        let count = Self.bayCount(face)
-        let size = key.isShowpiece ? ShowpieceFacade.opening(ShowpieceFacade.kind(of: index, bays: count, key: key), windows: key.windows) : opening()
+        if key.isShowpiece { return ShowpieceFacade.opening(on: face, bay: index, key: key) }
+        let width = face.width / Float(Self.bayCount(face)), size = opening()
         let half = min(size.width, width - 0.4) / 2
         let centre = (Float(index) + 0.5) * width
         return ((centre - half)...(centre + half), size.bottom...size.top)

@@ -18,13 +18,13 @@ enum RoomPainter {
 
     // Lamps differ in warmth and strength, as they do in a real house.
     private static let looks: [Look] = {
-        let amber = UIColor(red: 1, green: 0.66, blue: 0.32, alpha: 1), warm = UIColor(red: 1, green: 0.79, blue: 0.52, alpha: 1)
+        let amber = UIColor(red: 1, green: 0.76, blue: 0.48, alpha: 1), warm = UIColor(red: 1, green: 0.83, blue: 0.60, alpha: 1)
         let soft = UIColor(red: 1, green: 0.88, blue: 0.70, alpha: 1), cool = UIColor(red: 0.86, green: 0.91, blue: 1, alpha: 1)
         return [
             Look(wall: UIColor(white: 0.86, alpha: 1), lamp: warm, level: 1, cloth: UIColor(red: 0.93, green: 0.89, blue: 0.82, alpha: 1)),
             Look(wall: UIColor(red: 0.62, green: 0.70, blue: 0.68, alpha: 1), lamp: amber, level: 0.92, cloth: UIColor(red: 0.78, green: 0.74, blue: 0.68, alpha: 1)),
             Look(wall: UIColor(red: 0.90, green: 0.84, blue: 0.74, alpha: 1), lamp: soft, level: 1, cloth: UIColor(red: 0.96, green: 0.94, blue: 0.90, alpha: 1)),
-            Look(wall: UIColor(red: 0.78, green: 0.66, blue: 0.56, alpha: 1), lamp: amber, level: 0.78, cloth: UIColor(red: 0.62, green: 0.42, blue: 0.32, alpha: 1)),
+            Look(wall: UIColor(red: 0.78, green: 0.66, blue: 0.56, alpha: 1), lamp: amber, level: 0.86, cloth: UIColor(red: 0.84, green: 0.78, blue: 0.70, alpha: 1)),
             Look(wall: UIColor(white: 0.92, alpha: 1), lamp: warm, level: 0.85, cloth: UIColor(red: 0.80, green: 0.80, blue: 0.80, alpha: 1)),
             Look(wall: UIColor(red: 0.55, green: 0.60, blue: 0.70, alpha: 1), lamp: cool, level: 0.6, cloth: UIColor(red: 0.50, green: 0.55, blue: 0.62, alpha: 1)),
             Look(wall: UIColor(red: 0.88, green: 0.80, blue: 0.70, alpha: 1), lamp: amber, level: 0.9, cloth: UIColor(red: 0.90, green: 0.80, blue: 0.64, alpha: 1)),
@@ -80,7 +80,7 @@ enum RoomPainter {
                 box(0.12, 0.66, 0.6, 0.26, look.cloth.mixed(with: .black, 0.25), round: 0.03)
                 box(0.1, 0.76, 0.64, 0.17, look.cloth.mixed(with: .black, 0.15), round: 0.03)
                 box(0.24, 0.3, 0.32, 0.2, dark)
-                box(0.255, 0.315, 0.29, 0.17, SceneColors.fabricAccent.mixed(with: .white, 0.35))
+                box(0.255, 0.315, 0.29, 0.17, SceneColors.fabric.mixed(with: SceneColors.leaves, 0.3))
                 box(0.84, 0.42, 0.012, 0.5, dark)
             case 1, 7:
                 box(0, 0.52, 1, 0.05, wood.mixed(with: .white, 0.2))
@@ -109,7 +109,7 @@ enum RoomPainter {
         case 1:
             box(0, 0, 1, 1, look.wall)
             box(0, 0.955, 1, 0.045, look.wall.mixed(with: .white, 0.4))
-            if kind % 2 == 0 { box(0.45, 0.14, 0.4, 0.82, wood.mixed(with: .white, 0.25)) } else { box(0.4, 0.3, 0.24, 0.26, SceneColors.fabricAccent) }
+            if kind % 2 == 0 { box(0.45, 0.14, 0.4, 0.82, wood.mixed(with: .white, 0.25)) } else { box(0.4, 0.3, 0.24, 0.26, SceneColors.fabric) }
         case 2: box(0, 0, 1, 1, UIColor(white: 0.95, alpha: 1))
         case 3:
             box(0, 0, 1, 1, wood)
@@ -127,7 +127,7 @@ enum RoomPainter {
     private static func light(row: Int, kind: Int, look: Look, isLit: Bool, in context: CGContext) {
         let side = CGFloat(cell), whole = CGRect(x: 0, y: 0, width: side, height: side)
         context.setBlendMode(.multiply)
-        let tone = isLit ? look.lamp.mixed(with: .white, 0.22).mixed(with: .black, (1 - look.level) * 0.55) : UIColor(red: 0.20, green: 0.23, blue: 0.26, alpha: 1)
+        let tone = isLit ? look.lamp.mixed(with: .white, 0.22).mixed(with: .black, (1 - look.level) * 0.55) : UIColor(red: 0.42, green: 0.45, blue: 0.48, alpha: 1)
         context.setFillColor(tone.cgColor)
         context.fill(whole)
         func fade(_ from: CGPoint, _ to: CGPoint, _ start: CGFloat, _ end: CGFloat) {

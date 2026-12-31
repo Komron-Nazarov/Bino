@@ -86,6 +86,7 @@ final class SceneController {
             guard let house, let stages, let paint else { return }
             let progress = input.progress, evening = input.light.isEvening
             try house.update(progress)
+            house.light(isEvening: evening)
             try stages.update(progress, treeAge: input.treeAge, isEvening: evening)
             try paint.update(board: input.board, selected: input.selected, lit: litUnits(input), built: input.progress.frameLevel(maxFloors: house.house.maxFloors), theme: statusColors)
             lights?.update(input.light, isFinished: progress[.handover] == 1)
@@ -220,6 +221,10 @@ final class SceneController {
         #endif
         camera.advance(seconds)
         particles?.advance(seconds)
+        if !reduceMotion {
+            site?.advance(seconds)
+            if !isInside { paint?.advance(seconds) }
+        }
         defer {
             let place = camera.camera.transformMatrix(relativeTo: nil)
             // Only a close look has soft surroundings; from afar everything is sharp.
@@ -330,7 +335,7 @@ final class SceneController {
         case .off: return []
         case .all: return Set(house.house.units.map(\.number))
         case .selected: return Set([input.selected].compactMap(\.self))
-        case .random: return input.sold.filter { ($0 * 7_919 + 13) % 10 < 6 }
+        case .random: return input.sold.filter { ($0 * 7_919 + 13) % 10 < 8 }
         }
     }
 

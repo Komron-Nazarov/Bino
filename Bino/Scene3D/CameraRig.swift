@@ -48,9 +48,11 @@ final class CameraRig {
 
     // The closed panel is a little taller than the bar on top.
     static func framing(width: Float, height: Float) -> CameraPose {
-        let distance = max(width * 2.3, height * 2.75) + 40
+        let distance = max(width * 2.5, height * 2.75) + 40
+        // The near corner looks bigger, so the aim moves towards it.
+        let side = Vector(cos(openingYaw), 0, -sin(openingYaw)) * width * 0.07
         return CameraPose(
-            target: Vector(0, height * 0.5 - distance * 0.03, 0), yaw: openingYaw, pitch: height < 26 ? 0.34 : 0.2, distance: distance
+            target: side + Vector(0, height * 0.5 - distance * 0.03, 0), yaw: openingYaw, pitch: height < 26 ? 0.34 : 0.2, distance: distance
         )
     }
 

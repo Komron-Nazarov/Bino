@@ -13,6 +13,9 @@ final class FacadePaint {
     private let litRooms: UnlitMaterial
 
     private let hasRooms: Bool
+    private static let groups = 16
+    private var homes: [Entity] = []
+    private var clock = 0.0, turn = 0
 
     init(house: House, materials: SceneMaterials) {
         hasRooms = HouseAssembly.isShowpiece(house)
@@ -26,17 +29,18 @@ final class FacadePaint {
         if let applied, applied.built == built, applied.board == board, applied.selected == selected, applied.lit == lit { return }
         applied = (board, selected, lit, built)
         root.children.removeAll()
-        var sold = MeshWriter(), reserved = MeshWriter(), free = MeshWriter(), light = MeshWriter(), mark = MeshWriter()
+        var sold = MeshWriter(), reserved = MeshWriter(), free = MeshWriter(), light = [MeshWriter](repeating: MeshWriter(), count: Self.groups + 1), mark = MeshWriter()
         for unit in units {
             guard unit.floor <= built else { continue }
             let isSelected = unit.number == selected, isLit = lit.contains(unit.number) || isSelected
             let isShown = board?.shown.contains(unit.number) ?? false && selected == nil
             guard isLit || isShown || isSelected else { continue }
+            let group = isSelected ? Self.groups : unit.number % Self.groups
             for pane in windows.panes(of: unit) {
                 if isLit, hasRooms {
-                    addRoom(pane, unit: unit.number, to: &light)
+                    addRoom(pane, unit: unit.number, to: &light[group])
                 } else if isLit {
-                    light.panel(pane.face, pane.u, pane.v, depth: Self.depth)
+                    light[group].panel(pane.face, pane.u, pane.v, depth: Self.depth)
                 }
                 if isShown, let board {
                     // Different shapes, so the status can be read without colour.
@@ -55,14 +59,15 @@ final class FacadePaint {
         try add(sold, Self.film(theme.sold))
         try add(reserved, Self.film(theme.reserved))
         try add(free, UnlitMaterial(color: theme.free))
-        try add(light, litRooms)
+        homes = try light.prefix(Self.groups).compactMap { try add($0, litRooms) }
+        try add(light[Self.groups], litRooms)
         try add(mark, UnlitMaterial(color: theme.reserved))
     }
 
     // Slightly inside the dark room of the same window, so it hides it.
     private func addRoom(_ pane: UnitWindows.Pane, unit: Int, to mesh: inout MeshWriter) {
         guard let room = ShowpieceFacade.room(
-            pane.face, number: pane.number, index: pane.bay, of: pane.bays, u: pane.u, v: pane.v, front: -0.235, isLobby: false, kind: (unit &* 31 &+ pane.bay &* 5) % 97
+            pane.face, number: pane.number, index: pane.bay, of: pane.bays, u: pane.u, v: pane.v, front: ShowpieceFacade.glass - 0.02, isLobby: false, kind: (unit &* 31 &+ pane.bay &* 5) % 97
         ) else { return }
         WindowRoom(
             face: room.face, u: (room.u.lowerBound + 0.03)...(room.u.upperBound - 0.03), v: (room.v.lowerBound + 0.03)...(room.v.upperBound - 0.03),
@@ -91,11 +96,23 @@ final class FacadePaint {
         mesh.panel(pane.face, u1...u2, v2...v3, depth: depth)
     }
 
-    private func add(_ writer: MeshWriter, _ material: UnlitMaterial) throws {
-        guard !writer.isEmpty else { return }
+    @discardableResult
+    private func add(_ writer: MeshWriter, _ material: UnlitMaterial) throws -> Entity? {
+        guard !writer.isEmpty else { return nil }
         let entity = ModelEntity(mesh: try writer.mesh(), materials: [material])
         entity.components.set(DynamicLightShadowComponent(castsShadow: false))
         root.addChild(entity)
+        return entity
+    }
+
+    // In the evening people come and go: every few seconds the light changes in a handful of flats.
+    func advance(_ seconds: Double) {
+        guard homes.count > 3 else { return }
+        clock += seconds
+        guard clock > 4 else { return }
+        clock = 0
+        turn = (turn + 5) % homes.count
+        if let dark = homes.first(where: { !$0.isEnabled }), homes.count(where: { !$0.isEnabled }) > 2 { dark.isEnabled = true } else { homes[turn].isEnabled = false }
     }
 }
 

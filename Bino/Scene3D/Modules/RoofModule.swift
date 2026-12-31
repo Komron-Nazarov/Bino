@@ -37,10 +37,9 @@ struct RoofModule {
     private func addTechnicalRoof(to meshes: inout FacadeMeshes) {
         meshes[.base, default: MeshWriter()].cap(FacadeModule.outline(of: shape, y: 0.04))
         for face in FacadeModule.faces(of: shape) {
-            meshes[.wall, default: MeshWriter()].block(face, 0...face.width, 0...1.05, -0.3...0)
+            meshes[.wall, default: MeshWriter()].block(face, -0.34...(face.width + 0.34), -0.28...1.05, -0.3...0.34)
             meshes[.wall, default: MeshWriter()].quad(face.point(face.width, 0, -0.3), face.point(0, 0, -0.3), face.point(0, 1.05, -0.3), face.point(face.width, 1.05, -0.3))
-            meshes[.trim, default: MeshWriter()].block(face, 0...face.width, -0.08...0.12, 0...0.14)
-            meshes[.panel, default: MeshWriter()].block(face, -0.04...(face.width + 0.04), 1.05...1.11, -0.36...0.07)
+            meshes[.panel, default: MeshWriter()].block(face, -0.4...(face.width + 0.4), 1.05...1.11, -0.36...0.4)
         }
         let size = Vector(min(shape.width * 0.34, 7), 3, min(shape.depth * 0.36, 5)), centre = Vector(shape.width * 0.05, 1.5, 0)
         meshes[.reveal, default: MeshWriter()].box(centre: centre, size: size)

@@ -16,6 +16,12 @@ All of them come from [Poly Haven](https://polyhaven.com) under [CC0](https://po
 | `parquet_*.jpg` | Laminate Floor 02 | Dario Barresi, Charlotte Baglioni | https://polyhaven.com/a/laminate_floor_02 | CC0 |
 | `linen_*.jpg` | Rough Linen | colormass, Rico Cilliers | https://polyhaven.com/a/rough_linen | CC0 |
 | `veneer_*.jpg` | Oak Veneer 01 | Jenelle van Heerden | https://polyhaven.com/a/oak_veneer_01 | CC0 |
+| `limestone_*.jpg` | Marble 01 | Rob Tuytel | https://polyhaven.com/a/marble_01 | CC0 |
+| `clinker_*.jpg` | Brick Wall 10 | Dimitrios Savva | https://polyhaven.com/a/brick_wall_10 | CC0 |
+| `pavers_*.jpg` | Concrete Pavers 02 | Amal Kumar | https://polyhaven.com/a/concrete_pavers_02 | CC0 |
+| `herringbone_*.jpg` | Herringbone Parquet | Jenelle van Heerden, Sergej Majboroda | https://polyhaven.com/a/herringbone_parquet | CC0 |
+| `tiles_*.jpg` | Long White Tiles | Jenelle van Heerden, Sergej Majboroda | https://polyhaven.com/a/long_white_tiles | CC0 |
+| `bark_*.jpg` | Bark Platanus | Dimitrios Savva | https://polyhaven.com/a/bark_platanus | CC0 |
 | `soil_*.jpg` | Forest Ground 01 | Rob Tuytel | https://polyhaven.com/a/forrest_ground_01 | CC0 |
 
 ## Made for this project

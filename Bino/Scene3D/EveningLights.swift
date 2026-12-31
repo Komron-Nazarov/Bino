@@ -20,20 +20,22 @@ final class EveningLights {
 
         let plot = area.plot
         var spots: [float4x4] = []
-        for (index, share) in [Float(0.14), 0.38, 0.62, 0.86].enumerated() {
+        for share in [Float(0.14), 0.38, 0.62, 0.86] {
             let place = Vector(plot.x.lowerBound + share * (plot.x.upperBound - plot.x.lowerBound), 0.19, plot.z.upperBound - 5)
             spots.append(Transform(translation: place).matrix)
-            // Two real lamps light the facade and the trees, the rest is painted on the ground.
-            guard index == 1 || index == 2 else { continue }
+        }
+        // Warm light under the canopies.
+        let doors = HouseAssembly.isShowpiece(house) ? ShowpieceYard.entrances(house) : [plot.x.lowerBound * 0.3, plot.x.upperBound * 0.3]
+        for door in doors.prefix(3) {
             let lamp = Entity()
-            lamp.components.set(PointLightComponent(color: SceneColors.lamp, intensity: 420_000, attenuationRadius: 30))
-            lamp.position = Vector(plot.x.lowerBound + share * (plot.x.upperBound - plot.x.lowerBound), 3.9, plot.z.upperBound - 5)
+            lamp.components.set(PointLightComponent(color: SceneColors.lamp, intensity: 520_000, attenuationRadius: 18))
+            lamp.position = Vector(door, 2.45, area.house.south + 2.4)
             yard.addChild(lamp)
         }
         if let copies = try Copies(NightPainter.poolMesh(radius: 7), material: materials.lightPool, at: spots) { yard.addChild(copies.entity) }
         // Keeps the ground readable after sunset.
         let sky = fill
-        sky.components.set(DirectionalLightComponent(color: SceneColors.duskLight, intensity: 3_000))
+        sky.components.set(DirectionalLightComponent(color: SceneColors.duskLight, intensity: 2_600))
         sky.look(at: .zero, from: Vector(-40, 90, 60), relativeTo: nil)
         root.addChild(sky)
         root.addChild(facade)
@@ -49,7 +51,7 @@ final class EveningLights {
     private static func spot(from start: Vector, to end: Vector, height: Float) -> Entity {
         let light = Entity()
         light.components.set(SpotLightComponent(
-            color: SceneColors.lamp, intensity: 60_000 + 5_000 * height, innerAngleInDegrees: 35, outerAngleInDegrees: 75,
+            color: SceneColors.lamp, intensity: 150_000 + 11_000 * height, innerAngleInDegrees: 35, outerAngleInDegrees: 75,
             attenuationRadius: height * 1.3 + 14
         ))
         light.look(at: end, from: start, relativeTo: nil)

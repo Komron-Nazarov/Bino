@@ -1,7 +1,7 @@
 import Metal
 import simd
 
-// Lookup table with the look of the picture: soft contrast, warm lights, slightly green shadows.
+// Lookup table with the look of the picture: soft contrast, warm lights, slightly cool shadows.
 enum ColorGrade {
     private static let size = 32
 
@@ -36,8 +36,8 @@ enum ColorGrade {
         let light = simd_dot(c, SIMD3(0.2126, 0.7152, 0.0722))
         c = SIMD3(repeating: light) + (c - light) * (1.12 - 0.10 * light)
         let bright = simd_smoothstep(0.35, 0.95, light), dark = 1 - simd_smoothstep(0, 0.45, light)
-        c *= SIMD3(1 + 0.025 * bright, 1 + 0.004 * bright, 1 - 0.045 * bright)
-        c += SIMD3(0.002, 0.007, 0.004) * dark
+        c *= SIMD3(1 + 0.025 * bright, 1 + 0.004 * bright, 1 - 0.025 * bright)
+        c += SIMD3(0.001, 0.003, 0.007) * dark
         return simd_clamp(c, SIMD3(repeating: 0), SIMD3(repeating: 1))
     }
 }

@@ -63,6 +63,13 @@ final class CameraRig {
         return (camera.position, normalize(camera.orientation.act(Vector(x, y, -1))))
     }
 
+    func screenPoint(_ place: Vector, in size: CGSize) -> CGPoint? {
+        let local = camera.orientation.inverse.act(place - camera.position)
+        guard local.z < -0.05 else { return nil }
+        let slope = tan(camera.camera.fieldOfViewInDegrees / 2 * .pi / 180), x = local.x / -local.z / slope, y = local.y / -local.z / slope
+        return CGPoint(x: (CGFloat(x) * size.height / size.width + 1) / 2 * size.width, y: (1 - CGFloat(y)) / 2 * size.height)
+    }
+
     func fly(to pose: CameraPose, duration: Double) {
         guard duration > 0 else { return set(pose) }
         // Turn the short way round.
@@ -155,7 +162,7 @@ final class CameraRig {
     private(set) var isFirstPerson = false
 
     // Eye level view for the walk and the window. The orbit pose waits untouched.
-    func look(from eye: Vector, along direction: Vector, fieldOfView: Float = 78) {
+    func look(from eye: Vector, along direction: Vector, fieldOfView: Float = 84) {
         isFirstPerson = true
         stop()
         setLens(fieldOfView, near: 0.05)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MainView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model = MainViewModel()
     @State private var apartment = ApartmentViewModel()
     @State private var scene = SceneController()
@@ -12,8 +13,15 @@ struct MainView: View {
             if settings.showsScene {
                 SceneView(controller: scene, input: model.sceneInput(graphics: settings.graphics, apartment: apartment)) { number in
                     if model.mode == .sales { model.selectedNumber = number }
+                } onPart: { part in
+                    apartment.finishPart = part
+                    withAnimation(Motion.interface(reduceMotion: reduceMotion)) { apartment.isChoosingFinish = true }
                 } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() }
                     .ignoresSafeArea()
+                if model.mode == .apartment, apartment.showsRuler, apartment.tab == .walk, scene.isWalking {
+                    RulerOverlay(apartment: apartment, scene: scene).ignoresSafeArea()
+                }
+                if scene.isCrossing { SceneBackdrop().transition(.opacity) }
                 if !scene.isShown {
                     SceneBackdrop()
                     ProgressView(Strings.loading).dynamicTypeSize(...Typography.barLimit)
@@ -47,7 +55,11 @@ struct MainView: View {
         .task(id: model.apartmentKey) { apartment.open(model.selectedUnit?.unit, typeID: model.config.typeID) }
         .task { await settings.watchTemperature() }
         // A finished step needs no hint any more.
-        .onChange(of: model.mode) { old, _ in settings.seenHints.insert(old) }
+        .onChange(of: model.mode) { old, new in
+            settings.seenHints.insert(old)
+            if new == .apartment, model.light.isEvening { apartment.sunMinutes = MainViewModel.lateHour }
+        }
+        .animation(Motion.crossing, value: scene.isCrossing)
         .sheet(item: $model.sheet) { sheet in
             Group {
                 switch sheet {
@@ -66,7 +78,7 @@ struct MainView: View {
     private var apartmentScene: some View {
         if !settings.showsScene || (apartment.tab == .plan && !apartment.showsModel) {
             PlanCard(model: apartment)
-        } else if ![.walk, .sun].contains(apartment.tab) || scene.environment == nil {
+        } else if apartment.tab == .view || apartment.tab == .plan || scene.environment == nil {
             Spacer(minLength: 0)
         } else {
             WalkOverlay(apartment: apartment, scene: scene)

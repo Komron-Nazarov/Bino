@@ -42,9 +42,14 @@ extension Color {
 
 enum Materials {
     static func material(_ id: String) -> SurfaceMaterial {
-        if let known = all.first(where: { $0.id == id }) { return known }
+        if let known = (all + fabrics).first(where: { $0.id == id }) { return known }
         return SurfaceMaterial(id: id, title: "Свой цвет", group: .plaster, roughness: 0.9, metallic: 0)
     }
+
+    // Upholstery, kept as plain colours.
+    static let fabrics: [SurfaceMaterial] = [
+        ("#E4DCCF", "Слоновая кость"), ("#B9B2A7", "Тёплый серый"), ("#8E9A8B", "Шалфей"), ("#5B6B7E", "Синий туман"), ("#A9826A", "Кэмел"), ("#3E4148", "Антрацит")
+    ].map { SurfaceMaterial(id: $0.0, title: $0.1, group: .plaster, roughness: 0.95, metallic: 0) }
 
     static let all: [SurfaceMaterial] = [
         .init(id: "PlasterLimestone", title: "Известняк", group: .plaster, roughness: 0.9, metallic: 0),

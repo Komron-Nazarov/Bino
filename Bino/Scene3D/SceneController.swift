@@ -17,7 +17,13 @@ final class SceneController {
     @ObservationIgnored private var frames = (count: 0, seconds: 0.0)
     #endif
     private(set) var walkPose = WalkPose()
+    private(set) var walkRoom: Int?
     private(set) var isTouring = false
+    private(set) var isWalking = false
+    // Soft cover for the moment when the camera passes the glass.
+    private(set) var isCrossing = false
+    @ObservationIgnored private var entering: (input: SceneInput, elapsed: Double)?
+    @ObservationIgnored private var arrived: Double?
 
     @ObservationIgnored let root = Entity()
     @ObservationIgnored let camera = CameraRig()
@@ -45,7 +51,11 @@ final class SceneController {
     // The same sky with houses under it, mirrored by windows.
     @ObservationIgnored private let mirror = Entity()
     @ObservationIgnored private let stand = Entity()
+    // Sky light for the city seen through a window: eyes adapted to a room see the street brighter.
+    @ObservationIgnored private let street = Entity()
     @ObservationIgnored private var mirrors: [String: EnvironmentResource] = [:]
+    @ObservationIgnored private var isStreetLit = false
+    @ObservationIgnored private var streetSky: EnvironmentResource?
     @ObservationIgnored private var skyKey = ""
     @ObservationIgnored private var isPainting = false
     @ObservationIgnored private var applied: SceneInput?
@@ -56,6 +66,7 @@ final class SceneController {
         root.addChild(sunLight.root)
         root.addChild(mirror)
         root.addChild(stand)
+        root.addChild(street)
     }
 
     func prepare() async {
@@ -79,6 +90,43 @@ final class SceneController {
     func apply(_ input: SceneInput) {
         pending = input
         guard isReady, input != applied else { return }
+        if entering != nil {
+            guard input.interior == nil else {
+                entering?.input = input
+                return
+            }
+            (entering, isCrossing) = (nil, false)
+        }
+        if startEntering(input) { return }
+        show(input)
+    }
+
+    // From outside the camera flies up to the window of the flat and goes in through the glass.
+    private func startEntering(_ input: SceneInput) -> Bool {
+        guard let previous = applied, previous.interior == nil, previous.config == input.config, !reduceMotion, let inside = input.interior, inside.view.isWalk,
+              let house, let window = window(of: inside.unit, house.house), input.progress[.handover] == 1 else { return false }
+        entering = (input, 0)
+        camera.fly(to: CameraPose(target: window.centre, yaw: window.yaw, pitch: 0.02, distance: 2.6), duration: Motion.entryDuration)
+        return true
+    }
+
+    private func finishEntering() {
+        guard let input = entering?.input else { return }
+        entering = nil
+        show(input)
+        walk?.enter(isInstant: reduceMotion)
+        if walk != nil { showWalk() }
+        arrived = 0
+    }
+
+    private func window(of number: Int, _ house: House) -> (centre: Vector, yaw: Float)? {
+        guard let unit = house.units.first(where: { $0.number == number }) else { return nil }
+        let panes = UnitWindows(house: house).panes(of: unit)
+        guard let pane = panes.first else { return nil }
+        return (pane.face.point((pane.u.lowerBound + pane.u.upperBound) / 2, FacadeModule.height / 2), atan2(pane.face.normal.x, pane.face.normal.z))
+    }
+
+    private func show(_ input: SceneInput) {
         let previous = applied
         applied = input
         do {
@@ -111,6 +159,7 @@ final class SceneController {
     }
 
     private func updateEffects(_ input: SceneInput) {
+        if isWalking != isInside { isWalking = isInside }
         showsEffects = canShowEffects && !input.graphics.isDisjoint(with: .post) && environment != nil
         let direction = SunLight.direction(input.sun), isRaining = input.light.weather == .rain, isEvening = input.light.isEvening
         let sky = isEvening ? SceneColors.duskSky : SceneColors.skyTop
@@ -148,26 +197,32 @@ final class SceneController {
               let place = UnitPlace(unit, in: house.house) else {
             interior?.root.removeFromParent()
             (interior, walk, isTouring) = (nil, nil, false)
+            lightStreet(isInside: false)
             return camera.leaveFirstPerson()
         }
         if interior?.place != place || previous?.interior?.unit != room.unit || previous?.config != input.config {
             interior?.root.removeFromParent()
-            let assembly = InteriorAssembly(place: place, materials: materials, sky: roomLight)
+            let assembly = InteriorAssembly(place: place, materials: materials, sky: roomLight, isShowpiece: HouseAssembly.isShowpiece(house.house))
             root.addChild(assembly.root)
             (interior, walk) = (assembly, nil)
         }
+        lightStreet(isInside: true)
         guard let interior else { return }
-        let old = interior.graph
-        try interior.update(room, isEvening: input.light.isEvening)
+        let items = room.plan.levels[min(room.level, room.plan.levels.count - 1)].items
+        try interior.update(room, isEvening: input.light.isEvening, daylight: simd_smoothstep(0, 22, Float(input.sun.elevation)))
         if walk == nil || previous?.interior?.level != room.level {
-            walk = WalkController(interior.graph, items: room.plan.levels[min(room.level, room.plan.levels.count - 1)].items, highlight: interior.highlight)
-        } else if old != interior.graph {
-            walk?.replace(interior.graph)
+            walk = WalkController(interior.graph, items: items)
+            #if DEBUG
+            // -room N opens a room by its place in the row.
+            walk?.visit(UserDefaults.standard.integer(forKey: "room"), isInstant: true)
+            #endif
+        } else if previous?.interior?.plan != room.plan {
+            walk?.replace(interior.graph, items: items)
         }
         switch room.view {
         case .walk: showWalk()
         case .finish(let part):
-            if previous?.interior?.view != room.view { walk?.show(part, in: interior.graph, isInstant: reduceMotion || previous?.interior == nil) }
+            if previous?.interior?.view != room.view { walk?.show(part, isInstant: reduceMotion || previous?.interior == nil) }
             showWalk()
         case .plan:
             let isNew = previous?.interior?.view != .plan || previous?.interior?.unit != room.unit
@@ -192,6 +247,21 @@ final class SceneController {
         if case .window = room.view {} else { interior.root.isEnabled = true }
     }
 
+    private func lightStreet(isInside: Bool) {
+        guard let site, let environment else { return }
+        guard isInside != isStreetLit || streetSky !== environment else { return }
+        if isInside { street.components.set(ImageBasedLightComponent(source: .single(environment), intensityExponent: applied?.light.isEvening == true ? 0.2 : 1.6)) }
+        if isInside != isStreetLit { receive(site.root, isInside: isInside) }
+        (isStreetLit, streetSky) = (isInside, environment)
+    }
+
+    private func receive(_ entity: Entity, isInside: Bool) {
+        if entity.components.has(ModelComponent.self) {
+            if isInside { entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: street)) } else { entity.components.remove(ImageBasedLightReceiverComponent.self) }
+        }
+        for child in entity.children { receive(child, isInside: isInside) }
+    }
+
     private var isAtWindow: Bool { if case .window = applied?.interior?.view { true } else { false } }
     var isInside: Bool { applied?.interior?.view.isWalk ?? false }
 
@@ -199,8 +269,9 @@ final class SceneController {
         guard let interior, let walk else { return }
         let pose = walk.pose
         let direction = Vector(sin(pose.yaw) * cos(pose.pitch), sin(pose.pitch), cos(pose.yaw) * cos(pose.pitch))
-        camera.look(from: interior.world(pose.position, height: Float(WalkMap.eyeHeight)), along: interior.worldDirection(direction))
+        camera.look(from: interior.world(pose.position, height: Float(WalkMap.eyeHeight)), along: interior.worldDirection(direction), fieldOfView: pose.lens)
         if pose != walkPose { walkPose = pose }
+        if walk.room != walkRoom { walkRoom = walk.room }
         if walk.isTouring != isTouring { isTouring = walk.isTouring }
     }
 
@@ -220,6 +291,16 @@ final class SceneController {
         countFrame(seconds)
         #endif
         camera.advance(seconds)
+        if var trip = entering {
+            trip.elapsed += min(seconds, 0.1)
+            entering = trip
+            if !isCrossing, trip.elapsed > Motion.entryDuration - 0.35 { isCrossing = true }
+            if trip.elapsed > Motion.entryDuration { finishEntering() }
+        }
+        if let waited = arrived {
+            arrived = waited + min(seconds, 0.05)
+            if waited > 0.12 { (arrived, isCrossing) = (nil, false) }
+        }
         particles?.advance(seconds)
         if !reduceMotion {
             site?.advance(seconds)
@@ -280,6 +361,33 @@ final class SceneController {
 
     func setStick(_ value: SIMD2<Float>) { walk?.stick = value }
 
+    // Rooms as places in a row, for the arrows under the scene.
+    var roomShapes: [PlanRoom] { walk?.rooms ?? [] }
+
+    // Quick taps add up, even while the visitor is still on the way.
+    func step(_ count: Int) {
+        guard let walk, !walk.rooms.isEmpty else { return }
+        let from = walk.target ?? walk.room ?? 0
+        walk.stopTour()
+        walk.visit((from + count + walk.rooms.count) % walk.rooms.count, isInstant: reduceMotion)
+        showWalk()
+    }
+
+    // A point of the flat on the screen, in points; nil behind the camera.
+    func screenPoint(_ point: Point, height: Double, in size: CGSize) -> CGPoint? {
+        guard let interior else { return nil }
+        return camera.screenPoint(interior.world(point, height: Float(height)), in: size)
+    }
+
+    enum Touched: Equatable { case floor(Point), part(FinishPart) }
+
+    // What a finger points at inside the flat.
+    func touched(at point: CGPoint, in size: CGSize) -> Touched? {
+        guard isInside, let interior, let input = applied?.interior else { return nil }
+        let ray = camera.ray(through: point, in: size)
+        return interior.touched(from: ray.origin, along: ray.direction, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items, ceiling: Float(input.ceiling))
+    }
+
     func toggleTour() {
         guard let walk else { return }
         if walk.isTouring { walk.stopTour() } else { walk.startTour() }
@@ -308,7 +416,9 @@ final class SceneController {
         skyKey = key
         if let known = skies[key] {
             if let city = mirrors[key] { mirror.components.set(ImageBasedLightComponent(source: .single(city), intensityExponent: 0)) }
-            return environment = known
+            environment = known
+            if isStreetLit { lightStreet(isInside: true) }
+            return
         }
         guard !isPainting else { return }
         isPainting = true
@@ -318,6 +428,7 @@ final class SceneController {
                 if skies.count > 16 { (skies, mirrors) = ([:], [:]) }
                 skies[key] = made
                 environment = made
+                if isStreetLit { lightStreet(isInside: true) }
                 if let applied { updateEffects(applied) }
             }
             // The scene is already on screen, reflections follow.
@@ -392,7 +503,7 @@ final class SceneController {
     private func moveCamera(_ input: SceneInput, previous: SceneInput?) {
         guard let house else { return }
         let isNewHouse = previous?.config.typeID != input.config.typeID
-        guard isNewHouse || previous?.focus != input.focus else { return }
+        guard isNewHouse || previous?.focus != input.focus || previous?.interior != nil else { return }
         let area = PlotArea(house: house.house), height = Float(house.house.height)
         let base = CameraRig.framing(width: area.halfWidth * 2, height: height)
         camera.limits = (max(area.halfWidth * 2, height) * 0.25 + 12)...(base.distance * 1.7)

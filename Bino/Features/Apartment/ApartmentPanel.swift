@@ -10,18 +10,21 @@ struct ApartmentPanel: View {
     var body: some View {
         if let item = model.selectedUnit {
             VStack(spacing: Metrics.Space.s) {
-                if isOpen || apartment.tab == .walk || apartment.tab == .plan {
+                switch apartment.tab {
+                case .walk, .finish, .sun:
+                    RoomRow(apartment: apartment, scene: scene)
+                    HourRow(model: model, apartment: apartment)
+                    if isOpen {
+                        PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
+                        SunTools(model: model, apartment: apartment)
+                        WalkTools(apartment: apartment, scene: scene)
+                    }
+                case .plan:
                     HStack(spacing: Metrics.Space.s) {
                         PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
-                        if apartment.tab == .walk { TourButton(scene: scene) }
-                        if apartment.tab == .plan, scene.environment != nil { PlanSwitch(apartment: apartment) }
+                        if scene.environment != nil { PlanSwitch(apartment: apartment) }
                     }
-                }
-                switch apartment.tab {
-                case .walk: if isOpen { WalkTools(apartment: apartment, scene: scene) }
-                case .plan: PlanTools(model: apartment)
-                case .finish: FinishTools(apartment: apartment)
-                case .sun: SunTools(model: model, apartment: apartment)
+                    PlanTools(model: apartment)
                 case .view: ViewTools(model: model, apartment: apartment)
                 }
             }
@@ -29,7 +32,6 @@ struct ApartmentPanel: View {
     }
 
     private func detail(_ item: BoardUnit) -> String {
-        if apartment.tab == .sun { return Strings.Apartment.sunHours(model.sunMinutes(apartment)) }
         if apartment.tab != .plan, !model.isFlatBuilt { return Strings.Apartment.afterHandover }
         let total = apartment.total
         let summary = Strings.Apartment.summary(total.area, total.rooms)

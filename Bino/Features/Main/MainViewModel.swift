@@ -188,7 +188,7 @@ final class MainViewModel {
         let units = units, isInside = mode == .apartment
         let sun = isInside ? sun(apartment) : outsideSun
         var light = light
-        if sun.elevation <= 2 { light.isEvening = true }
+        if isInside { light.isEvening = sun.elevation <= 2 } else if sun.elevation <= 2 { light.isEvening = true }
         return SceneInput(
             config: config, progress: BuildProgress(month: position, schedule: plan.schedule), treeAge: state.treeAge, sun: sun,
             season: date(.timeline).month, light: light, board: mode == .sales ? paint(units) : nil, selected: isInside || mode == .sales ? selectedNumber : nil,
@@ -200,8 +200,7 @@ final class MainViewModel {
     private func interior(_ apartment: ApartmentViewModel) -> InteriorInput? {
         guard let number = selectedNumber, apartment.unit?.number == number else { return nil }
         let view: InteriorInput.View = switch apartment.tab {
-        case .walk, .sun: .walk
-        case .finish: .finish(apartment.finishPart)
+        case .walk, .sun, .finish: apartment.isChoosingFinish ? .finish(apartment.finishPart) : .walk
         case .plan: .plan
         case .view: .window(floor: apartment.viewFloor)
         }
@@ -225,6 +224,8 @@ final class MainViewModel {
     // Lamps are on after sunset and whenever the evening is switched on by hand.
     var isEvening: Bool { light.isEvening || (mode != .apartment && outsideSun.elevation <= 2) }
 
+    static let lateHour = 1_230.0
+
     func toggleEvening() {
         let isOn = isEvening
         light.isEvening = !isOn
@@ -237,6 +238,8 @@ final class MainViewModel {
     }
 
     private func sun(_ apartment: ApartmentViewModel) -> SunPosition { sun(minutes: apartment.sunMinutes, day: apartment.sunDay) }
+
+    func isDark(_ apartment: ApartmentViewModel) -> Bool { sun(apartment).elevation <= 2 }
 
     private func azimuth(_ unit: BinoCore.Unit) -> Double { UnitPlace(unit, in: plan.house)?.azimuth ?? unit.side.azimuth }
 

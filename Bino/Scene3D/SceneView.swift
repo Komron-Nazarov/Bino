@@ -6,6 +6,8 @@ struct SceneView: View {
     let controller: SceneController
     let input: SceneInput
     let onTap: (Int) -> Void
+    // A wall, the ceiling or a sofa was touched.
+    let onPart: (FinishPart) -> Void
     // Furniture dragged over the floor of the open flat.
     let onGrab: (Point) -> Bool
     let onCarry: (Point) -> Void
@@ -30,6 +32,7 @@ struct SceneView: View {
             scene
                 .gesture(taps(in: frame.size))
                 .gesture(drag(in: frame.size).simultaneously(with: zoom))
+                .simultaneousGesture(hold(in: frame.size))
         }
         .accessibilityHidden(true)
     }
@@ -72,9 +75,23 @@ struct SceneView: View {
             })
     }
 
+    // The floor answers a tap with a walk, so its colours open on a long press.
+    private func hold(in size: CGSize) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.4)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .onEnded { value in
+                guard case .second(true, let touch?) = value, hypot(touch.translation.width, touch.translation.height) < 10,
+                      case .floor = controller.touched(at: touch.startLocation, in: size) else { return }
+                onPart(.floor)
+            }
+    }
+
     private func walk(to place: CGPoint, in size: CGSize) {
-        guard let point = controller.floorPoint(at: place, in: size) else { return }
-        controller.walk(to: point)
+        switch controller.touched(at: place, in: size) {
+        case .floor(let point): controller.walk(to: point)
+        case .part(let part): onPart(part)
+        case nil: break
+        }
     }
 
     private func drag(in size: CGSize) -> some Gesture {

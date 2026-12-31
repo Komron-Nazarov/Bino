@@ -1,46 +1,184 @@
 import BinoCore
 import SwiftUI
 
-// Three places to be, plus sun and view as extras of the walk.
+// Inside the flat or its plan; the tools of the walk stand on the right.
 struct ApartmentTabBar: View {
     @Bindable var apartment: ApartmentViewModel
 
     var body: some View {
-        HStack(spacing: Metrics.Space.s) {
-            ChoiceBar(options: [.walk, .plan, .finish], selection: Binding {
-                [.sun, .view].contains(apartment.tab) ? .walk : apartment.tab
-            } set: { apartment.tab = $0 }, title: Strings.Apartment.tab)
+        HStack(alignment: .top, spacing: Metrics.Space.s) {
+            ChoiceBar(options: [.walk, .plan], selection: Binding { apartment.tab == .plan ? .plan : .walk } set: { apartment.tab = $0 }, title: Strings.Apartment.tab)
                 .glassPanel()
             Spacer(minLength: 0)
-            if apartment.tab != .plan, apartment.tab != .finish {
-                extra(.sun, "sun.horizon")
-                extra(.view, "binoculars")
+            if apartment.tab == .view {
+                IconButton(symbol: "xmark", title: Strings.Apartment.back) { apartment.tab = .walk }
             }
         }
         .dynamicTypeSize(...Typography.barLimit)
     }
-
-    private func extra(_ tab: ApartmentTab, _ symbol: String) -> some View {
-        let isOn = apartment.tab == tab
-        return IconButton(symbol: symbol, title: Strings.Apartment.tab(tab), isOn: isOn) { apartment.tab = isOn ? .walk : tab }
-    }
 }
 
-// Joystick and mini-map over the scene while walking.
+// Ruler and colours over the scene; joystick and small plan only for those who switched them on.
 struct WalkOverlay: View {
-    let apartment: ApartmentViewModel
+    @Bindable var apartment: ApartmentViewModel
     let scene: SceneController
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        ZStack {
-            MiniMap(graph: apartment.graph, pose: scene.walkPose) { scene.walk(to: $0) }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            Joystick { scene.setStick($0) }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        VStack(alignment: .trailing, spacing: Metrics.Space.s) {
+            IconButton(symbol: "ruler", title: Strings.Apartment.ruler, isOn: apartment.showsRuler) { apartment.showsRuler.toggle() }
+            IconButton(symbol: "paintbrush", title: Strings.Apartment.brush, isOn: apartment.isChoosingFinish) { apartment.isChoosingFinish.toggle() }
+            if settings.usesJoystick { MiniMap(graph: apartment.graph, pose: scene.walkPose) { scene.walk(to: $0) } }
+            Spacer(minLength: 0)
+            HStack(alignment: .bottom) {
+                if settings.usesJoystick { Joystick { scene.setStick($0) } }
+                Spacer(minLength: 0)
+                if !apartment.isChoosingFinish { TourButton(scene: scene) }
+            }
+            if apartment.isChoosingFinish {
+                FinishTools(apartment: apartment)
+                    .padding(Metrics.Space.m)
+                    .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
+                    .transition(.opacity)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .dynamicTypeSize(...Typography.barLimit)
         .onChange(of: settings.looksWithMotion, initial: true) { _, isOn in scene.followMotion(isOn) }
         .onDisappear { scene.followMotion(false) }
+    }
+}
+
+// < Living room > with a dot for every room. The arrows walk there through the doors.
+struct RoomRow: View {
+    @Environment(\.theme) private var theme
+    let apartment: ApartmentViewModel
+    let scene: SceneController
+
+    var body: some View {
+        let rooms = scene.roomShapes, here = scene.walkRoom ?? 0
+        HStack(spacing: Metrics.Space.s) {
+            arrow("chevron.left", Strings.Apartment.previousRoom) { scene.step(-1) }
+            VStack(spacing: Metrics.Space.xs) {
+                if rooms.indices.contains(here) {
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Space.s) {
+                        Text(name(here, rooms))
+                            .font(Typography.number)
+                        Text(Formats.area(rooms[here].area))
+                            .font(Typography.detail)
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(Typography.minimumScale)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
+                HStack(spacing: Metrics.dot) {
+                    ForEach(rooms.indices, id: \.self) { index in
+                        Circle()
+                            .fill(index == here ? theme.text : theme.textSecondary.opacity(Metrics.roomTint))
+                            .frame(width: Metrics.dot, height: Metrics.dot)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity)
+            arrow("chevron.right", Strings.Apartment.nextRoom) { scene.step(1) }
+        }
+        .disabled(rooms.isEmpty)
+    }
+
+    private func name(_ index: Int, _ rooms: [PlanRoom]) -> String {
+        let all = apartment.graph.rooms(), kinds = rooms.map { apartment.graph.kind(of: $0, among: all) }, kind = kinds[index]
+        let title = Strings.room(kind)
+        // Two bedrooms get numbers.
+        return kinds.count { $0 == kind } > 1 ? "\(title) \(kinds[...index].count { $0 == kind })" : title
+    }
+
+    private func arrow(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(Typography.number)
+                .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+}
+
+// One slider for the hour: sun, shadows and the view change with it.
+struct HourRow: View {
+    @Environment(\.theme) private var theme
+    let model: MainViewModel
+    @Bindable var apartment: ApartmentViewModel
+
+    var body: some View {
+        HStack(spacing: Metrics.Space.m) {
+            Image(systemName: model.isDark(apartment) ? "moon.fill" : "sun.max.fill")
+                .font(Typography.control)
+                .foregroundStyle(theme.textSecondary)
+                .frame(width: Metrics.modeIcon)
+                .accessibilityHidden(true)
+            Slider(value: $apartment.sunMinutes, in: 300...1_320)
+                .accessibilityLabel(Strings.Apartment.time)
+                .accessibilityValue(Formats.clock(Int(apartment.sunMinutes)))
+            Text(Formats.clock(Int(apartment.sunMinutes)))
+                .font(Typography.control.monospacedDigit())
+        }
+    }
+}
+
+// Lengths of the walls of the room around the visitor, drawn along the floor.
+struct RulerOverlay: View {
+    @Environment(\.theme) private var theme
+    let apartment: ApartmentViewModel
+    let scene: SceneController
+
+    var body: some View {
+        GeometryReader { frame in
+            // Every step of the walk redraws the lines.
+            let pose = scene.walkPose
+            if let index = scene.walkRoom, scene.roomShapes.indices.contains(index), case let room = scene.roomShapes[index], pose.position != Point(0, 0) {
+                ForEach(Array(lines(room).enumerated()), id: \.offset) { _, line in
+                    let points = stride(from: 0.0, through: 1, by: 0.04).map { scene.screenPoint(line.from + (line.to - line.from) * $0, height: line.low + (line.high - line.low) * $0, in: frame.size) }
+                    let seen = points.compactMap(\.self).filter { CGRect(origin: .zero, size: frame.size).insetBy(dx: Metrics.Space.xl, dy: 0).contains($0) }
+                    if let first = seen.first, let last = seen.last, hypot(first.x - last.x, first.y - last.y) > Metrics.touchTarget {
+                        Path { path in
+                            path.move(to: first)
+                            path.addLine(to: last)
+                        }
+                        .stroke(theme.surface, style: StrokeStyle(lineWidth: Metrics.chartLine, lineCap: .round))
+                        Text(Formats.length(line.length))
+                            .font(Typography.planLabel)
+                            .padding(.horizontal, Metrics.Space.s)
+                            .padding(.vertical, Metrics.Space.xs)
+                            .background(theme.surface, in: Capsule())
+                            .position(seen[seen.count / 2])
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private typealias Line = (from: Point, to: Point, low: Double, high: Double, length: Double)
+
+    private func lines(_ room: PlanRoom) -> [Line] {
+        // Walls in one line count as one.
+        let all = room.corners, corners = all.indices.filter { index in
+            let a = all[(index + all.count - 1) % all.count], b = all[index], c = all[(index + 1) % all.count]
+            return abs((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)) > 1e-6
+        }.map { all[$0] }
+        guard let first = corners.first else { return [] }
+        func inside(_ point: Point) -> Point { point + (room.label - point) * (0.22 / max(point.distance(to: room.label), 0.3)) }
+        let walls: [Line] = corners.indices.map { index in
+            let a = corners[index], b = corners[(index + 1) % corners.count]
+            return (inside(a), inside(b), 0.02, 0.02, a.distance(to: b))
+        }
+        let far = corners.max { $0.distance(to: scene.walkPose.position) < $1.distance(to: scene.walkPose.position) } ?? first
+        return walls + [(inside(far), inside(far), 0.02, apartment.layout.ceiling - 0.1, apartment.layout.ceiling)]
     }
 }
 
@@ -154,6 +292,8 @@ struct WalkTools: View {
             }
             .buttonStyle(.pill)
             if apartment.plan.levels.count > 1 { LevelMenu(apartment: apartment) }
+            Button(Strings.Apartment.otherFloors) { apartment.tab = .view }
+                .buttonStyle(.pill)
         }
     }
 }
@@ -177,10 +317,13 @@ struct FinishTools: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Space.s) {
-            HStack(spacing: Metrics.Space.s) {
-                ChoiceBar(options: FinishPart.allCases, selection: $apartment.finishPart, title: Strings.Apartment.finish)
-                    .background(theme.muted, in: Capsule())
-                Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                ChoiceBar(options: FinishPart.allCases, selection: $apartment.finishPart, title: Strings.Apartment.finish, isStretched: true)
+                Button { apartment.isChoosingFinish = false } label: {
+                    Image(systemName: "xmark").font(Typography.control).frame(width: Metrics.touchTarget, height: Metrics.touchTarget).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Strings.Apartment.close)
             }
             ScrollView(.horizontal) {
                 HStack(spacing: Metrics.Space.s) {
@@ -226,15 +369,10 @@ struct SunTools: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            HStack(spacing: Metrics.Space.m) {
-                Image(systemName: "sun.max")
-                    .accessibilityHidden(true)
-                Slider(value: $apartment.sunMinutes, in: 240...1_260)
-                    .accessibilityLabel(Strings.Apartment.time)
-                    .accessibilityValue(Formats.clock(Int(apartment.sunMinutes)))
-                Text(Formats.clock(Int(apartment.sunMinutes)))
-                    .font(Typography.control.monospacedDigit())
-            }
+            Text(Strings.Apartment.sunHours(model.sunMinutes(apartment)))
+                .font(Typography.detail)
+                .foregroundStyle(theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

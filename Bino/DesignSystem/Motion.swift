@@ -6,6 +6,8 @@ enum Motion {
     static let sceneDuration = 1.5
     static let openingDuration = 3.2
     static let flightDuration = 26.0
+    static let entryDuration = 2.0
+    static let crossing = Animation.easeInOut(duration: 0.28)
     static let simulationMonth = Duration.seconds(0.55)
     static let simulationFrame = Duration.milliseconds(33)
 

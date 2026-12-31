@@ -244,6 +244,85 @@ def chair(w, d):
     save("chair", {"fabric": fabric, "wood": wood}, angle=60)
 
 
+# Bed with a channelled headboard, a loose duvet and a folded throw.
+def bed(w, d):
+    fabric = [pad((0, 0.24, 0.04), (w - 0.02, 0.20, d - 0.10), 0.04, 0.004, 0.002, 3)]
+    count = 9
+    for i in range(count):
+        x = (i + 0.5) / count * w - w / 2
+        fabric.append(pad((x, 0.62, -d / 2 + 0.07), (w / count - 0.004, 0.86, 0.11), 0.045, 0.012, 0.002, 60 + i))
+    white = [pad((0, 0.41, 0.05), (w - 0.08, 0.17, d - 0.14), 0.05, 0.006, 0.003, 5)]
+    columns, rows = 56, 48
+    points, faces = [], []
+    span, length = w + 0.30, d - 0.62
+    for r in range(rows + 1):
+        for c in range(columns + 1):
+            u, v = c / columns - 0.5, r / rows
+            x, z = u * span, -d / 2 + 0.68 + v * length
+            over, foot = max(0, abs(x) - (w / 2 - 0.05)), max(0, z - (d / 2 - 0.10))
+            fall = min(1, over / 0.06) * (over + 0.10) * 1.15 + min(1, foot / 0.06) * (foot + 0.06) * 1.2
+            drape = 0.018 * math.sin(z * 17 + 2 * math.sin(z * 5)) * min(1, over / 0.08) * (1 if x > 0 else -1)
+            drape_z = 0.016 * math.sin(x * 19) * min(1, foot / 0.06)
+            puff = 0.045 * (1 - (2 * u) ** 6) * (1 - (2 * v - 1) ** 8)
+            fold = 0.030 * noise.noise(Vector((x * 2.6, z * 3.4, 1.7))) + 0.013 * noise.noise(Vector((x * 7 + z * 4, z * 7, 4.1)))
+            squeeze = (w / 2 + 0.02) / (abs(x) + 1e-6) if over > 0.07 else 1
+            points.append((x * min(1, squeeze) + drape, 0.515 + puff + fold - fall, min(z, d / 2 - 0.02 + 0.02 * foot) + drape_z))
+    n = columns + 1
+    faces = [(r * n + c, r * n + c + 1, (r + 1) * n + c + 1, (r + 1) * n + c) for r in range(rows) for c in range(columns)]
+    duvet = new("duvet", points, faces)
+    apply(duvet, "SOLIDIFY", thickness=0.03, offset=-1)
+    linen = [duvet, pad((0, 0.57, -d / 2 + 0.80), (w - 0.06, 0.07, 0.30), 0.034, 0.012, 0.010, 71)]
+    accent = [pad((0, 0.575, d / 2 - 0.50), (w + 0.05, 0.05, 0.46), 0.024, 0.010, 0.012, 77)]
+    for side in (-1, 1):
+        white.append(pad((side * w * 0.235, 0.62, -d / 2 + 0.38), (w * 0.44, 0.16, 0.46), 0.075, 0.05, 0.012, 80 + side, -0.42))
+        linen.append(pad((side * w * 0.215, 0.64, -d / 2 + 0.56), (w * 0.36, 0.14, 0.40), 0.065, 0.05, 0.012, 90 + side, -0.62))
+    accent.append(pad((0, 0.65, -d / 2 + 0.72), (0.46, 0.13, 0.30), 0.06, 0.04, 0.010, 97, -0.60))
+    dark = [block((x * (w / 2 - 0.12), 0.07, z * (d / 2 - 0.16)), (0.05, 0.14, 0.05), 0.006, 2) for x in (-1, 1) for z in (-1, 1)]
+    save("bed", {"fabric": fabric, "white": white, "linen": linen, "accent": accent, "dark": dark}, angle=60)
+
+
+# Strelitzia: long arching stems with broad blades.
+def plant():
+    random.seed(12)
+    stems, blades = [], []
+    for i in range(15):
+        turn, lean = i * 2.4 + random.uniform(-0.2, 0.2), random.uniform(0.10, 0.62)
+        tall, long, wide = random.uniform(0.42, 0.86) * (1.1 - lean * 0.4), random.uniform(0.34, 0.46), random.uniform(0.062, 0.085)
+        side = (math.cos(turn), math.sin(turn))
+        base = (side[0] * 0.05, 0.36, side[1] * 0.05)
+
+        def path(t):
+            out = lean * tall * t * t * 0.75
+            return (base[0] + side[0] * out, base[1] + tall * t, base[2] + side[1] * out)
+
+        points, faces = [], []
+        for s in range(9):
+            p, r = path(s / 8), 0.0075 - 0.003 * s / 8
+            points += [(p[0] + r * math.cos(a), p[1], p[2] + r * math.sin(a)) for a in (k * math.pi / 3 for k in range(6))]
+        for s in range(8):
+            faces += [(s * 6 + k, s * 6 + (k + 1) % 6, s * 6 + 6 + (k + 1) % 6, s * 6 + 6 + k) for k in range(6)]
+        stems.append(new("stem", points, faces))
+        top, across = path(1), (-side[1], side[0])
+        points, rows, cells = [], 14, 6
+        rise = 0.9 - lean * 0.9
+        for s in range(rows + 1):
+            t = s / rows
+            half = wide * (math.sin(math.pi * min(1, t * 0.97 + 0.03) ** 0.8) ** 0.75)
+            out = long * (t * (0.35 + lean * 0.7) + 0.30 * t * t)
+            up = long * (rise * t - (0.35 + 0.8 * lean) * t * t)
+            for c in range(cells + 1):
+                u = c / cells * 2 - 1
+                lift = abs(u) * half * 0.55 + 0.006 * math.sin(t * 24 + u * 3) * abs(u)
+                points.append((top[0] + side[0] * out + across[0] * u * half, top[1] + up + lift, top[2] + side[1] * out + across[1] * u * half))
+        faces = [(s * (cells + 1) + c, s * (cells + 1) + c + 1, (s + 1) * (cells + 1) + c + 1, (s + 1) * (cells + 1) + c) for s in range(rows) for c in range(cells)]
+        blade = new("blade", points, faces)
+        apply(blade, "SOLIDIFY", thickness=0.0015, offset=0)
+        blades.append(blade)
+    pot = [rod((0, 0.18, 0), 0.125, 0.36, "y", 40, 0.165, 0.012)]
+    soil = [rod((0, 0.362, 0), 0.145, 0.01, "y", 24)]
+    save("plant", {"green": blades + stems, "pot": pot, "dark": soil}, angle=70)
+
+
 def save(name, parts, angle):
     total, chunks = 0, []
     for part, items in parts.items():
@@ -284,3 +363,5 @@ car("suv", True)
 sofa(2.1, 0.9)
 armchair(0.85, 0.85)
 chair(0.45, 0.5)
+bed(1.7, 2.1)
+plant()

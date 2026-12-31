@@ -1,0 +1,142 @@
+import BinoCore
+
+// Furniture for the show flats: a kitchen with an island, a sofa on the opposite wall, a bed across the room.
+// Every piece is checked against the plan rules; rooms without a good place keep the standard set.
+struct FlatStager {
+    private enum Side { case west, east, north, south }
+
+    private let graph: PlanGraph
+    private var items: [PlacedItem] = []
+
+    static func furnish(_ graph: PlanGraph) -> [PlacedItem] {
+        var stager = FlatStager(graph: graph)
+        stager.fill()
+        return stager.items
+    }
+
+    private init(graph: PlanGraph) { self.graph = graph }
+
+    private mutating func fill() {
+        let rooms = graph.rooms(), standard = Furnisher.furnish(graph)
+        for room in rooms {
+            let before = items, isDone = switch graph.kind(of: room, among: rooms) {
+            case .kitchenLiving: kitchenLiving(room)
+            case .living: living(room)
+            case .kitchen: kitchen(room)
+            case .bedroom: bedroom(room)
+            default: false
+            }
+            if !isDone {
+                items = before
+                for item in standard where room.contains(item.position) { add(item.kind, item.position, item.rotation) }
+            }
+        }
+    }
+
+    private mutating func kitchenLiving(_ room: PlanRoom) -> Bool {
+        let middle = centre(room)
+        guard let run = stand(.kitchenRun, .west, at: middle.z, room) else { return false }
+        let island = Point(run.position.x + 1.62, run.position.z)
+        guard add(.kitchenIsland, island, 90) else { return false }
+        for shift in [-0.38, 0.38] { add(.barStool, island + Point(0.62, shift), -90) }
+        guard let sofa = stand(.sofa, .east, at: middle.z + 0.25, room) else { return false }
+        lounge(before: sofa, gap: 0.3, room)
+        corner(.plant, .east, room)
+        return true
+    }
+
+    private mutating func living(_ room: PlanRoom) -> Bool {
+        let middle = centre(room)
+        guard let sofa = stand(.sofa, .east, at: middle.z + 0.25, room), stand(.tvStand, .west, at: sofa.position.z, room) != nil else { return false }
+        lounge(before: sofa, gap: 0.4, room)
+        corner(.plant, .west, room)
+        corner(.floorLamp, .east, room)
+        stand(.bookcase, .north, at: middle.x - 1, room)
+        return true
+    }
+
+    private mutating func kitchen(_ room: PlanRoom) -> Bool {
+        let middle = centre(room)
+        guard stand(.kitchenRun, .east, at: middle.z, room) != nil else { return false }
+        let table = Point(box(room).x.lowerBound + 0.75, middle.z + 0.55)
+        if add(.roundTable, table, 0) {
+            add(.chair, table + Point(0, 0.74), 180)
+            add(.chair, table + Point(0, -0.74), 0)
+        }
+        return true
+    }
+
+    private mutating func bedroom(_ room: PlanRoom) -> Bool {
+        let middle = centre(room)
+        for side in [Side.west, .east] {
+            let before = items
+            if let bed = stand(.doubleBed, side, at: middle.z + 0.3, room) {
+                let front: Double = side == .west ? 1 : -1, back = bed.position.x - front * 0.83
+                let tables = [-1.115, 1.115].filter { add(.nightstand, Point(back, bed.position.z + $0), bed.rotation) }
+                if !tables.isEmpty {
+                    add(.rug, bed.position + Point(front * 0.45, 0), 90)
+                    if stand(.wardrobe, .north, at: middle.x + front * 0.8, room) == nil { stand(.wardrobe, side == .west ? .east : .west, at: middle.z - 0.8, room) }
+                    stand(.dresser, side == .west ? .east : .west, at: middle.z + 0.4, room)
+                    corner(.plant, side == .west ? .east : .west, room)
+                    return true
+                }
+            }
+            items = before
+        }
+        return false
+    }
+
+    private mutating func lounge(before sofa: PlacedItem, gap: Double, _ room: PlanRoom) {
+        let front: Double = sofa.rotation == 90 ? 1 : -1
+        add(.rug, sofa.position + Point(front * 0.85, 0), 90)
+        add(.coffeeTable, sofa.position + Point(front * (0.45 + gap + 0.275), 0), sofa.rotation)
+    }
+
+    // MARK: Places
+
+    private func box(_ room: PlanRoom) -> (x: ClosedRange<Double>, z: ClosedRange<Double>) {
+        let x = room.corners.map(\.x), z = room.corners.map(\.z)
+        return ((x.min() ?? 0)...(x.max() ?? 0), (z.min() ?? 0)...(z.max() ?? 0))
+    }
+
+    private func centre(_ room: PlanRoom) -> Point {
+        let box = box(room)
+        return Point((box.x.lowerBound + box.x.upperBound) / 2, (box.z.lowerBound + box.z.upperBound) / 2)
+    }
+
+    // Back to the wall, as close to the wanted place as the rules allow.
+    @discardableResult
+    private mutating func stand(_ kind: FurnitureKind, _ side: Side, at wanted: Double, _ room: PlanRoom) -> PlacedItem? {
+        let box = box(room), away = kind.size.depth / 2
+        for gap in [0.1, 0.19] {
+            for step in 0..<36 {
+                let along = wanted + Double(step / 2 + step % 2) * 0.1 * (step % 2 == 0 ? 1 : -1)
+                let place: (Point, Double) = switch side {
+                case .west: (Point(box.x.lowerBound + gap + away, along), 90)
+                case .east: (Point(box.x.upperBound - gap - away, along), -90)
+                case .north: (Point(along, box.z.lowerBound + gap + away), 0)
+                case .south: (Point(along, box.z.upperBound - gap - away), 180)
+                }
+                if room.contains(place.0), add(kind, place.0, place.1) { return items.last }
+            }
+        }
+        return nil
+    }
+
+    // Beside the window.
+    private mutating func corner(_ kind: FurnitureKind, _ side: Side, _ room: PlanRoom) {
+        let box = box(room)
+        for shift in stride(from: 0.45, through: 1.3, by: 0.1) {
+            let x = side == .east ? box.x.upperBound - shift : box.x.lowerBound + shift
+            if add(kind, Point(x, box.z.upperBound - 0.48), 0) { return }
+        }
+    }
+
+    @discardableResult
+    private mutating func add(_ kind: FurnitureKind, _ point: Point, _ rotation: Double) -> Bool {
+        let item = PlacedItem(id: (items.map(\.id).max() ?? 0) + 1, kind: kind, position: point, rotation: rotation)
+        guard graph.placementIssues(item, among: items).isEmpty else { return false }
+        items.append(item)
+        return true
+    }
+}

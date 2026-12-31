@@ -45,6 +45,7 @@ enum Metrics {
     static let swipe: CGFloat = 16
     static let stepWidth: CGFloat = 40
     static let mapDot: CGFloat = 9
+    static let dot: CGFloat = 5
     static let compass: CGFloat = 36
     static let chart: CGFloat = 220
     static let modeIcon: CGFloat = 20

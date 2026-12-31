@@ -5,7 +5,7 @@ import Observation
 enum ApartmentTab: String, CaseIterable { case walk, plan, finish, sun, view }
 
 enum FinishPart: CaseIterable {
-    case floor, walls, ceiling, tile
+    case floor, walls, ceiling, tile, fabric
 
     var path: WritableKeyPath<Finishes, String> {
         switch self {
@@ -13,17 +13,20 @@ enum FinishPart: CaseIterable {
         case .walls: \.walls
         case .ceiling: \.ceiling
         case .tile: \.tile
+        case .fabric: \.fabric
         }
     }
 
     var materials: [SurfaceMaterial] {
-        let groups: [MaterialGroup] = switch self {
-        case .floor: [.wood, .stone]
-        case .walls: [.plaster, .brick, .wood]
-        case .ceiling: [.plaster, .wood]
-        case .tile: [.stone, .brick]
+        // A short choice that always looks good together.
+        let ids = switch self {
+        case .floor: ["WoodLightOak", "WoodBamboo", "WoodWalnut", "WoodCharred", "StoneTravertine", "StoneGrayLimestone"]
+        case .walls: ["PlasterMilk", "PlasterLimestone", "PlasterWarmGray", "PlasterSage", "PlasterSandstone", "BrickWhite"]
+        case .ceiling: ["PlasterMilk", "PlasterLimestone", "PlasterWarmGray", "WoodLightOak"]
+        case .tile: ["StoneTravertine", "StoneMarble", "StoneGrayLimestone", "StoneBasalt", "CeramicGreenGlaze"]
+        case .fabric: Materials.fabrics.map(\.id)
         }
-        return groups.flatMap { group in Materials.all.filter { $0.group == group } }
+        return ids.map(Materials.material)
     }
 }
 
@@ -38,6 +41,16 @@ struct Finishes: Equatable, Codable {
     var walls = "PlasterMilk"
     var ceiling = "PlasterMilk"
     var tile = "StoneTravertine"
+    // Missing in plans saved by earlier versions.
+    private var cloth: String?
+    var fabric: String {
+        get { cloth ?? Materials.fabrics[0].id }
+        set { cloth = newValue }
+    }
+
+    init(floor: String = "WoodLightOak", walls: String = "PlasterMilk", ceiling: String = "PlasterMilk", tile: String = "StoneTravertine") {
+        (self.floor, self.walls, self.ceiling, self.tile) = (floor, walls, ceiling, tile)
+    }
 
     static let sets: [(title: String, finishes: Finishes)] = [
         ("Светлый дуб", Finishes()),
@@ -66,10 +79,17 @@ struct FlatPlan: Equatable, Codable {
     var levels: [FlatLevel]
     var finishes = Finishes()
 
-    init(layout: Layout) {
+    init(layout: Layout, isStaged: Bool = false) {
         levels = layout.levels.map { level in
             let graph = PlanGraph(level: level)
-            return FlatLevel(graph: graph, items: Furnisher.furnish(graph))
+            return FlatLevel(graph: graph, items: isStaged ? FlatStager.furnish(graph) : Furnisher.furnish(graph))
+        }
+    }
+
+    // Flats saved with the untouched standard set get the new one.
+    mutating func restage() {
+        for index in levels.indices where levels[index].items == Furnisher.furnish(levels[index].graph) {
+            levels[index].items = FlatStager.furnish(levels[index].graph)
         }
     }
 }
@@ -80,10 +100,14 @@ final class ApartmentViewModel {
     var tab: ApartmentTab {
         didSet {
             store.tab = tab
+            isChoosingFinish = false
             tool = .select
         }
     }
     var finishPart = FinishPart.floor
+    // Colours opened by a tap on a surface.
+    var isChoosingFinish = false
+    var showsRuler = false
     var showsModel = true
     var sunDay = SunDay.timeline
     // Local time in minutes, noon light by default.
@@ -103,6 +127,7 @@ final class ApartmentViewModel {
     @ObservationIgnored private let undoManager = UndoManager()
     @ObservationIgnored private let archive = PlanArchive()
     @ObservationIgnored private var key = ""
+    @ObservationIgnored private var isStaged = false
     @ObservationIgnored private var beforeDrag: FlatPlan?
 
     @ObservationIgnored private let store: ProjectStore
@@ -126,11 +151,13 @@ final class ApartmentViewModel {
         self.unit = unit
         viewFloor = unit.floor
         self.layout = layout
+        isStaged = typeID == "sectional"
         level = 0
         selection = nil
         tool = .select
         undoManager.removeAllActions()
-        plan = archive.plan(for: key).flatMap { $0.levels.isEmpty ? nil : $0 } ?? FlatPlan(layout: layout)
+        plan = archive.plan(for: key).flatMap { $0.levels.isEmpty ? nil : $0 } ?? FlatPlan(layout: layout, isStaged: isStaged)
+        if isStaged { plan.restage() }
         refresh()
     }
 
@@ -291,8 +318,8 @@ final class ApartmentViewModel {
     func usePreset(_ layout: Layout) {
         let finishes = plan.finishes
         level = 0
-        change {
-            $0 = FlatPlan(layout: layout)
+        change { [isStaged] in
+            $0 = FlatPlan(layout: layout, isStaged: isStaged)
             $0.finishes = finishes
         }
     }
@@ -319,11 +346,16 @@ final class ApartmentViewModel {
         endDrag()
     }
 
-    func furnish() { change { [level] in $0.levels[level].items = Furnisher.furnish($0.levels[level].graph) } }
+    func furnish() {
+        change { [level, isStaged] in
+            let graph = $0.levels[level].graph
+            $0.levels[level].items = isStaged ? FlatStager.furnish(graph) : Furnisher.furnish(graph)
+        }
+    }
     func clearFurniture() { change { [level] in $0.levels[level].items = [] } }
     func reset() {
         level = 0
-        change { $0 = FlatPlan(layout: layout) }
+        change { [layout, isStaged] in $0 = FlatPlan(layout: layout, isStaged: isStaged) }
     }
 }
 

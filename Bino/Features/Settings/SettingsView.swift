@@ -29,6 +29,7 @@ struct SettingsView: View {
                     }
                     Toggle(Strings.Settings.coolsDown, isOn: $settings.coolsDown)
                     Toggle(Strings.Settings.showsScene, isOn: $settings.showsScene)
+                    Toggle(Strings.Settings.joystick, isOn: $settings.usesJoystick)
                     Toggle(Strings.Settings.motionLook, isOn: $settings.looksWithMotion)
                     Button(Strings.Hints.again) { settings.seenHints = [] }
                         .disabled(settings.seenHints.isEmpty)

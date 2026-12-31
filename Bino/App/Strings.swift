@@ -37,6 +37,7 @@ enum Strings {
         static let coolsDown = "Снижать при нагреве"
         static let effects = "Эффекты"
         static let showsScene = "Показывать 3D"
+        static let joystick = "Джойстик и мини-план в квартире"
         static let motionLook = "Смотреть поворотом телефона"
         static let units = "Единицы"
         static let unitsValue = "метры, сомони"
@@ -443,8 +444,15 @@ enum Strings {
         static let map = "План этажа"
         static let flat = "2D"
         static let model = "3D"
-        static let tour = "Кино"
+        static let tour = "Экскурсия"
         static let stopTour = "Пауза"
+        static let nextRoom = "Следующая комната"
+        static let previousRoom = "Предыдущая комната"
+        static let ruler = "Размеры комнаты"
+        static let brush = "Отделка"
+        static let close = "Закрыть"
+        static let otherFloors = "Вид с других этажей"
+        static let back = "Вернуться в комнату"
         static let rooms = "Комнаты"
         static let date = "Дата"
         static let time = "Время"
@@ -473,6 +481,7 @@ enum Strings {
             case .walls: "Стены"
             case .ceiling: "Потолок"
             case .tile: "Плитка"
+            case .fabric: "Ткань"
             }
         }
 
@@ -487,7 +496,7 @@ enum Strings {
 
         static func tab(_ tab: ApartmentTab) -> String {
             switch tab {
-            case .walk: "Прогулка"
+            case .walk: "Осмотр"
             case .plan: "План"
             case .finish: "Отделка"
             case .sun: "Солнце"

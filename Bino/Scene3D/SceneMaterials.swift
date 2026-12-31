@@ -21,6 +21,18 @@ final class SceneMaterials {
     private(set) lazy var spotShade = NightPainter.spot()
     private(set) lazy var hiddenLight = NightPainter.strip()
     private(set) lazy var lightPool = NightPainter.pool()
+    // Thin curtain, seen from both sides.
+    private(set) lazy var sheer: PhysicallyBasedMaterial = {
+        var material = surface(.linen, tint: SceneColors.porcelain)
+        material.faceCulling = .none
+        material.blending = .transparent(opacity: 0.55)
+        return material
+    }()
+    private(set) lazy var art: PhysicallyBasedMaterial = {
+        var material = plain(.white, roughness: 0.6)
+        if let texture = ArtPainter.texture() { material.baseColor = .init(texture: .init(texture)) }
+        return material
+    }()
     private var leafColor: TextureResource?
     private var leafMask: TextureResource?
     private var occlusions: [CGFloat: TextureResource] = [:]

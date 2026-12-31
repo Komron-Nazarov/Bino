@@ -8,9 +8,9 @@ enum GraphicsQuality: String, CaseIterable {
     var features: GraphicsFeatures {
         switch self {
         case .low: [.smoothEdges]
-        case .high: [.smoothEdges, .district, .shading, .glow, .haze, .particles, .grading, .vignette, .weather]
+        case .high: [.smoothEdges, .district, .shading, .glow, .haze, .particles, .grading, .vignette, .weather, .mirrors]
         case .ultra: [.fullResolution, .smoothEdges, .district, .shading, .glow, .haze, .contactShadows, .reflections, .sunRays, .particles, .denseParticles,
-            .grading, .vignette, .depthOfField, .weather]
+            .grading, .vignette, .depthOfField, .weather, .mirrors]
         }
     }
 }
@@ -38,11 +38,15 @@ struct GraphicsFeatures: OptionSet, Equatable, Sendable {
     // Without it the scene is drawn a little smaller and enlarged; buttons and text stay sharp.
     static let fullResolution = GraphicsFeatures(rawValue: 1 << 14)
 
+    // The room behind the mirror of the bathroom.
+    static let mirrors = GraphicsFeatures(rawValue: 1 << 15)
+
     static let named: [(name: String, feature: GraphicsFeatures)] = [
         ("smoothEdges", .smoothEdges), ("district", .district), ("shading", .shading), ("contactShadows", .contactShadows),
         ("reflections", .reflections), ("glow", .glow), ("haze", .haze), ("sunRays", .sunRays), ("particles", .particles),
         ("denseParticles", .denseParticles), ("grading", .grading), ("vignette", .vignette), ("depthOfField", .depthOfField),
-        ("weather", .weather), ("fullResolution", .fullResolution)
+        ("weather", .weather), ("fullResolution", .fullResolution),
+        ("mirrors", .mirrors)
     ]
 
     // Effects that need to know how far everything is.

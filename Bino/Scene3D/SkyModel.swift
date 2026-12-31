@@ -42,7 +42,7 @@ enum SkyModel {
         let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
             for row in 0..<32 {
                 let share = CGFloat(row) / 31
-                SceneColors.porcelain.mixed(with: SceneColors.fabric, share * 0.75).setFill()
+                UIColor(red: 0.90, green: 0.93, blue: 0.97, alpha: 1).mixed(with: SceneColors.fabric, share * 0.6).setFill()
                 context.fill(CGRect(x: 0, y: CGFloat(row), width: size.width, height: 1))
             }
         }

@@ -224,7 +224,7 @@ final class SceneController {
         lightStreet(isInside: true)
         guard let interior else { return }
         let items = room.plan.levels[min(room.level, room.plan.levels.count - 1)].items
-        try interior.update(room, isEvening: input.light.isEvening, daylight: simd_smoothstep(0, 22, Float(input.sun.elevation)))
+        try interior.update(room, isEvening: input.light.isEvening, daylight: simd_smoothstep(0, 22, Float(input.sun.elevation)), hasMirrors: input.graphics.contains(.mirrors))
         if walk == nil || previous?.interior?.level != room.level {
             walk = WalkController(interior.graph, items: items)
             #if DEBUG

@@ -42,17 +42,20 @@ final class InteriorAssembly {
     private var isEvening: Bool?
 
     private var fabric = ""
+    private let mirrors = Entity()
+    private var mirrorKey: MirrorKey?
+    private var twins: [(light: Entity, twin: Entity)] = []
 
     init(place: UnitPlace, materials: SceneMaterials, sky: EnvironmentResource?) {
         self.sky = sky
         self.place = place
         self.materials = materials
-        for part in [shell, cover, tops, furniture, lights, days] { content.addChild(part) }
+        for part in [shell, cover, tops, furniture, lights, days, mirrors] { content.addChild(part) }
         root.addChild(content)
         root.orientation = simd_quatf(angle: Float(place.rotation) * .pi / 180, axis: Vector(0, 1, 0))
     }
 
-    func update(_ input: InteriorInput, isEvening evening: Bool, daylight: Float = 1) throws {
+    func update(_ input: InteriorInput, isEvening evening: Bool, daylight: Float = 1, hasMirrors: Bool = false) throws {
         let level = input.plan.levels[min(input.level, input.plan.levels.count - 1)]
         if applied?.level != input.level || graph != level.graph || applied?.plan.finishes != input.plan.finishes {
             graph = level.graph
@@ -74,8 +77,8 @@ final class InteriorAssembly {
         // Without the ceiling the lamps hang higher, so the walls get no bright spots.
         let isModel = input.view == .plan
         for lamp in lights.children {
-            lamp.position.y = Float(input.ceiling) + (isModel ? 0.9 : -0.95)
-            lamp.components[PointLightComponent.self]?.intensity = isModel ? 26_000 : Float(lamp.name) ?? 25_000
+            lamp.position.y = Float(input.ceiling) + (isModel ? 0.9 : -1.15)
+            lamp.components[PointLightComponent.self]?.intensity = isModel ? 48_000 : Float(lamp.name) ?? 16_000
         }
         for case let light in days.children {
             guard var beam = light.components[SpotLightComponent.self] else { continue }
@@ -87,12 +90,76 @@ final class InteriorAssembly {
             lights.isEnabled = evening
             days.isEnabled = !evening
             for glow in glows { glow.isEnabled = evening }
-            if let sky { content.components.set(ImageBasedLightComponent(source: .single(sky), intensityExponent: evening ? -0.9 : 1.15)) }
+            if let sky { content.components.set(ImageBasedLightComponent(source: .single(sky), intensityExponent: evening ? -1.55 : 1.15)) }
             lamp?.model?.materials = [evening ? UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.5)) : materials.plain(SceneColors.porcelain)]
         }
         if input.view == .plan { for index in doors.indices { setDoor(index, to: 1) } }
         applied = input
         for part in [shell, cover, furniture] { receiveLight(part) }
+        try showMirrors(hasMirrors && input.view.isWalk ? level.items : [], input: input, isEvening: evening)
+    }
+
+    // MARK: Mirrors
+
+    private struct MirrorKey: Equatable { let plan: FlatPlan, level: Int, isEvening: Bool, isOn: Bool }
+
+    // Behind the glass stands the same flat turned inside out, seen only through the mirror.
+    private func showMirrors(_ items: [PlacedItem], input: InteriorInput, isEvening: Bool) throws {
+        let key = MirrorKey(plan: input.plan, level: input.level, isEvening: isEvening, isOn: !items.isEmpty)
+        if key != mirrorKey {
+            mirrorKey = key
+            mirrors.children.removeAll()
+            twins = []
+            for item in items where item.kind == .sink { try addMirror(item) }
+        }
+        for (light, twin) in twins {
+            if let beam = light.components[SpotLightComponent.self] { twin.components.set(beam) }
+        }
+    }
+
+    private func addMirror(_ item: PlacedItem) throws {
+        let turn = simd_quatf(angle: Float(item.rotation) * .pi / 180, axis: Vector(0, 1, 0)), normal = turn.act(Vector(0, 0, 1))
+        let centre = Vector(Float(item.position.x), 1.55, Float(item.position.z)) + normal * (0.034 - Float(item.kind.size.depth) / 2)
+        let world = Entity(), room = Entity(), light = Entity()
+        world.components.set(WorldComponent())
+        for part in [shell, cover, furniture, lights, days] {
+            let copy = part.clone(recursive: true)
+            room.addChild(copy)
+            if part === days || part === lights { twins += zip(part.children, copy.children).map { ($0, $1) } }
+        }
+        if let source = content.components[ImageBasedLightComponent.self] { light.components.set(source) }
+        world.addChild(light)
+        reflect(room, light: light)
+        let mirrored = matrix_identity_float4x4 - simd_float4x4(rows: [
+            SIMD4(normal * normal.x, 0), SIMD4(normal * normal.y, 0), SIMD4(normal * normal.z, 0), .zero
+        ]) * 2
+        var place = mirrored
+        place.columns.3 = SIMD4(normal * 2 * dot(normal, centre), 1)
+        room.transform.matrix = place
+        world.addChild(room)
+        mirrors.addChild(world)
+
+        var glass = MeshWriter()
+        let size = SIMD2(Float(item.kind.size.width) - 0.06, 0.8) / 2
+        glass.card(centre: .zero, right: Vector(size.x, 0, 0), up: Vector(0, size.y, 0), normal: Vector(0, 0, 1))
+        let pane = ModelEntity(mesh: try glass.mesh(), materials: [PortalMaterial()])
+        pane.components.set(PortalComponent(target: world, clippingPlane: .init(position: .zero, normal: Vector(0, 0, -1))))
+        pane.position = centre
+        pane.orientation = turn
+        mirrors.addChild(pane)
+    }
+
+    private func reflect(_ entity: Entity, light: Entity) {
+        if var model = entity.components[ModelComponent.self] {
+            entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: light))
+            model.materials = model.materials.map { material in
+                guard var body = material as? PhysicallyBasedMaterial else { return material }
+                body.faceCulling = .none
+                return body
+            }
+            entity.components.set(model)
+        }
+        for child in entity.children { reflect(child, light: light) }
     }
 
     private func receiveLight(_ entity: Entity) {
@@ -191,9 +258,9 @@ final class InteriorAssembly {
         let shapes = graph.rooms().sorted { $0.area > $1.area }
         for room in shapes.prefix(4) {
             let light = Entity()
-            light.components.set(PointLightComponent(color: SceneColors.lamp.mixed(with: .white, 0.55), intensity: 25_000, attenuationRadius: 9))
+            light.components.set(PointLightComponent(color: SceneColors.lamp.mixed(with: .white, 0.4), intensity: 16_000, attenuationRadius: 9))
             // A bathroom has pale tiles close to the lamp.
-            light.name = "\(min(25_000, 1_900 * Float(room.area)))"
+            light.name = "\(min(16_000, 1_800 * Float(room.area)))"
             light.position = Vector(Float(room.label.x), Float(input.ceiling) - 0.95, Float(room.label.z))
             lights.addChild(light)
         }
@@ -278,7 +345,7 @@ final class InteriorAssembly {
     private func slabs(_ id: String) -> PhysicallyBasedMaterial {
         let entry = Materials.material(id)
         guard entry.group == .stone else { return materials.material(id) }
-        return materials.surface(.limestone, tint: UIColor(entry.color).mixed(with: SceneColors.porcelain, 0.3), roughness: 0.6)
+        return materials.surface(.limestone, tint: UIColor(entry.color).mixed(with: SceneColors.porcelain, 0.3), roughness: 0.85)
     }
 
     // One smoked oak for all furniture.

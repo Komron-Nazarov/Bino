@@ -12,9 +12,14 @@ final class SceneMaterials {
     }
 
     private var textures: [SurfaceKind: Textures] = [:]
+    private var leafColor: TextureResource?
+    private var leafMask: TextureResource?
     private var occlusions: [CGFloat: TextureResource] = [:]
 
     func load() async {
+        async let color = Self.leafTexture(isMask: false)
+        async let mask = Self.leafTexture(isMask: true)
+        (leafColor, leafMask) = await (color, mask)
         await withTaskGroup(of: (SurfaceKind, Textures?).self) { group in
             for kind in SurfaceKind.allCases {
                 group.addTask {
@@ -36,6 +41,25 @@ final class SceneMaterials {
         if let normal = textures[kind]?.normal { material.normal = .init(texture: sampled(normal)) }
         material.metallic = .init(floatLiteral: metallic)
         material.textureCoordinateTransform = .init(scale: SIMD2(repeating: 1 / kind.tile))
+        return material
+    }
+
+    private nonisolated static func leafTexture(isMask: Bool) async -> TextureResource? {
+        guard let image = LeafPainter.paint(isMask: isMask) else { return nil }
+        return try? await TextureResource(image: image, options: .init(semantic: isMask ? .scalar : .color))
+    }
+
+    // Leaf cards: the mask cuts out the outline, both sides are visible.
+    func foliage(tint: UIColor) -> PhysicallyBasedMaterial {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: tint, texture: leafColor.map { .init($0) })
+        material.roughness = 0.75
+        material.specular = 0.25
+        material.faceCulling = .none
+        if let leafMask {
+            material.blending = .transparent(opacity: .init(scale: 1, texture: .init(leafMask)))
+            material.opacityThreshold = 0.4
+        }
         return material
     }
 

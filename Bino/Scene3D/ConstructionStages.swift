@@ -265,10 +265,10 @@ final class ConstructionStages {
     // Young trees are separate entities because each one grows around its own trunk.
     private func plantTrees() throws {
         let plot = area.plot
-        var trunk = MeshWriter(), crown = MeshWriter()
-        TreeModule(variant: 0).build(trunk: &trunk, crown: &crown)
-        let trunkMesh = try trunk.mesh(), crownMesh = try crown.mesh()
-        let bark = materials.surface(.wood, tint: SceneColors.trunk), leaves = materials.surface(.leaves, tint: SceneColors.leavesLight)
+        var trunk = MeshWriter(), crown = MeshWriter(), cards = MeshWriter()
+        TreeModule(variant: 0).build(trunk: &trunk, crown: &crown, leaves: &cards)
+        let trunkMesh = try trunk.mesh(), crownMesh = try crown.mesh(), leafMesh = try cards.mesh()
+        let bark = materials.surface(.wood, tint: SceneColors.trunk), core = materials.surface(.leaves, tint: SceneColors.leavesLight.mixed(with: .black, 0.35)), leaves = materials.foliage(tint: SceneColors.leavesLight)
         let taken = HouseExtras(house: house).footprint
         let count = max(4, Int((plot.x.upperBound - plot.x.lowerBound) / 9))
         for index in 0..<count {
@@ -276,7 +276,8 @@ final class ConstructionStages {
             for z in [plot.z.lowerBound + 12, plot.z.upperBound - 7] where (abs(x) > 4 || z < 0) && taken?.contains(SIMD2(x, z), margin: 1.5) != true {
                 let tree = Entity()
                 tree.addChild(ModelEntity(mesh: trunkMesh, materials: [bark]))
-                tree.addChild(ModelEntity(mesh: crownMesh, materials: [leaves]))
+                tree.addChild(ModelEntity(mesh: crownMesh, materials: [core]))
+                tree.addChild(ModelEntity(mesh: leafMesh, materials: [leaves]))
                 tree.position = Vector(x, 0, z)
                 tree.orientation = simd_quatf(angle: Float(index) * 1.3, axis: Vector(0, 1, 0))
                 trees.append(tree)

@@ -11,7 +11,7 @@ final class SiteEnvironment {
 
     private var facades: [ModelEntity] = []
     private let distant = Entity()
-    private var ridges: [(entity: ModelEntity, day: UIColor)] = []
+    private var lamps: [(entity: ModelEntity, day: any RealityKit.Material, night: any RealityKit.Material)] = []
 
     private static let roadWidth: Float = 9
     private static let walkWidth: Float = 3
@@ -23,12 +23,13 @@ final class SiteEnvironment {
         let eastRoad = plot.x.upperBound + Self.walkWidth + Self.roadWidth / 2
 
         root.addChild(distant)
-        try addGround(plot: plot)
+        try addGround(plot: plot, roads: (southRoad, plot.z.lowerBound - 12, eastRoad, plot.x.lowerBound - 12))
         try addRoads(alongX: [southRoad, plot.z.lowerBound - 12], alongZ: [eastRoad, plot.x.lowerBound - 12], plot: plot)
         let blocks = try addNeighbours(house: house, plot: plot)
         try addTrees(plot: plot, southRoad: southRoad, eastRoad: eastRoad, blocks: blocks)
         try addCars(southRoad: southRoad, eastRoad: eastRoad, halfX: halfX)
-        try addHills()
+        try addStreet(southRoad: southRoad, eastRoad: eastRoad, plot: plot, blocks: blocks)
+        try addMountains()
     }
 
     // The opening shot looks from the south-east; nothing tall may stand in front of it.
@@ -45,7 +46,7 @@ final class SiteEnvironment {
         root.addChild(entity)
     }
 
-    private func addGround(plot: PlotRect) throws {
+    private func addGround(plot: PlotRect, roads: (south: Float, north: Float, east: Float, west: Float)) throws {
         // The plot itself is left open, the pit goes below the ground.
         let reach: Float = 190
         var near = MeshWriter()
@@ -54,30 +55,54 @@ final class SiteEnvironment {
         near.ground(x: -reach...plot.x.lowerBound, z: plot.z, y: -0.05)
         near.ground(x: plot.x.upperBound...reach, z: plot.z, y: -0.05)
         try add(near, materials.surface(.grass, tint: SceneColors.grass), castsShadow: false)
-        // Wider rings fade into the haze.
-        let radii: [Float] = [reach, 300, 430, 600, 850, 1_400]
+        // Rolling land beyond the last houses. Roads keep a flat corridor.
+        let radii: [Float] = [reach - 5, 300, 430, 600, 800, 1_050]
         for (index, inner) in radii.dropLast().enumerated() {
-            var grass = MeshWriter()
-            grass.ring(inner: inner - 1, outer: radii[index + 1], y: -0.09)
+            let outer = radii[index + 1], rows = index < 2 ? 2 : 8
+            var land = MeshWriter()
+            land.grid(columns: 120, rows: rows) { column, row in
+                let angle = Float(column) / 120 * 2 * .pi, radius = inner + (outer - inner) * Float(row) / Float(rows)
+                let x = sin(angle) * radius, z = -cos(angle) * radius
+                let gap = min(abs(z - roads.south), abs(z - roads.north), abs(x - roads.east), abs(x - roads.west))
+                let rise = simd_smoothstep(Float(540), 900, radius) * simd_smoothstep(Float(12), 110, gap)
+                let wave = sin(x * 0.011 + 1) * cos(z * 0.013) + 0.5 * sin(x * 0.027 - z * 0.019) + 0.25 * cos(x * 0.05 + z * 0.043)
+                return Vector(x, -0.09 + rise * (17 + 12 * wave), z)
+            }
             let tint = SceneColors.grass.mixed(with: SceneColors.hills, Self.haze(at: inner))
-            try add(grass, materials.surface(.grass, tint: tint), castsShadow: false)
+            try add(land, materials.surface(.grass, tint: tint), castsShadow: false)
         }
     }
 
     private func addRoads(alongX: [Float], alongZ: [Float], plot: PlotRect) throws {
-        var asphalt = MeshWriter(), walk = MeshWriter(), marking = MeshWriter()
+        var asphalt = MeshWriter(), walk = MeshWriter(), edge = MeshWriter(), marking = MeshWriter()
         let reach: Float = 700, half = Self.roadWidth / 2
+        // Raised pavement with a kerb, broken at every crossing.
+        func kerb(alongX isAlongX: Bool, road: Float, side: Float, crossings: [Float]) {
+            var start = -reach
+            for stop in crossings.sorted() + [reach + half] {
+                let end = stop - half
+                if end - start > 1 {
+                    for (offset, width, height, isEdge) in [(half + 0.1, Float(0.2), Float(0.15), true), (half + 0.2 + (Self.walkWidth - 0.2) / 2, Self.walkWidth - 0.2, 0.12, false)] {
+                        let along = (start + end) / 2, across = road + side * offset
+                        let centre = isAlongX ? Vector(along, height / 2 - 0.05, across) : Vector(across, height / 2 - 0.05, along)
+                        let size = isAlongX ? Vector(end - start, height + 0.1, width) : Vector(width, height + 0.1, end - start)
+                        if isEdge { edge.box(centre: centre, size: size) } else { walk.box(centre: centre, size: size) }
+                    }
+                }
+                start = stop + half
+            }
+        }
         for z in alongX {
             asphalt.ground(x: -reach...reach, z: (z - half)...(z + half), y: 0)
-            for side in [z - half - Self.walkWidth, z + half] { walk.ground(x: -reach...reach, z: side...(side + Self.walkWidth), y: -0.01) }
-            for x in stride(from: Float(-240), to: 240, by: 9) where !alongZ.contains(where: { abs($0 - x) < half + 5 }) {
+for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: alongZ) }
+            for x in stride(from: Float(-420), to: 420, by: 9) where !alongZ.contains(where: { abs($0 - x) < half + 5 }) {
                 marking.ground(x: x...(x + 4), z: (z - 0.09)...(z + 0.09), y: 0.03)
             }
         }
         for x in alongZ {
             asphalt.ground(x: (x - half)...(x + half), z: -reach...reach, y: 0.005)
-            for side in [x - half - Self.walkWidth, x + half] { walk.ground(x: side...(side + Self.walkWidth), z: -reach...reach, y: -0.015) }
-            for z in stride(from: Float(-240), to: 240, by: 9) where !alongX.contains(where: { abs($0 - z) < half + 5 }) {
+            for side in [Float(-1), 1] { kerb(alongX: false, road: x, side: side, crossings: alongX) }
+            for z in stride(from: Float(-420), to: 420, by: 9) where !alongX.contains(where: { abs($0 - z) < half + 5 }) {
                 marking.ground(x: (x - 0.09)...(x + 0.09), z: z...(z + 4), y: 0.03)
             }
             for z in alongX {
@@ -88,16 +113,23 @@ final class SiteEnvironment {
             }
         }
         try add(asphalt, materials.surface(.asphalt, tint: SceneColors.asphalt), castsShadow: false)
-        try add(walk, materials.surface(.concrete, tint: SceneColors.paving), castsShadow: false)
+        try add(walk, materials.surface(.stone, tint: SceneColors.paving), castsShadow: false)
+        try add(edge, materials.surface(.concrete, tint: SceneColors.concrete), castsShadow: false)
         try add(marking, materials.plain(SceneColors.marking), castsShadow: false)
     }
 
     private func addNeighbours(house: House, plot: PlotRect) throws -> [PlotRect] {
         var areas: [PlotRect] = []
         var walls: [SIMD2<Int>: MeshWriter] = [:]
-        var roofs = MeshWriter()
+        var roofs = MeshWriter(), near: [NeighbourSurface: MeshWriter] = [:]
         func block(x: Float, z: Float, width: Float, depth: Float, floors: Int, tone: Int) {
             let height = Float(floors) * FacadeModule.height
+            areas.append(PlotRect(x: (x - width / 2)...(x + width / 2), z: (z - depth / 2)...(z + depth / 2)))
+            if max(abs(x), abs(z)) < Self.detailReach {
+                return NeighbourModule(
+                    centre: Vector(x, 0, z), width: width, depth: depth, floors: floors, tone: (areas.count + tone) % Self.tones.count, seed: areas.count
+                ).build(into: &near)
+            }
             let ring = Int(max(abs(x), abs(z)) / 140)
             for face in MeshWriter.boxFaces(centre: Vector(x, height / 2, z), size: Vector(width, height, depth)) {
                 walls[SIMD2(tone, ring), default: MeshWriter()].panel(face, 0...face.width, 0...height)
@@ -107,15 +139,14 @@ final class SiteEnvironment {
                 Vector(x + width / 2, height, z - depth / 2), Vector(x - width / 2, height, z - depth / 2)
             ])
             roofs.box(centre: Vector(x, height + 0.9, z), size: Vector(min(width * 0.3, 6), 1.8, min(depth * 0.3, 4)))
-            areas.append(PlotRect(x: (x - width / 2)...(x + width / 2), z: (z - depth / 2)...(z + depth / 2)))
         }
         // The same neighbour that shades southern windows in the sun calculation.
         let neighbourFloors = Int(House.neighbourHeight / House.floorHeight)
         block(x: 0, z: Float(house.neighbourNorthEdge) + 7, width: 54, depth: 14, floors: neighbourFloors, tone: 0)
 
         let spacing: Float = 62
-        for row in -6...6 {
-            for column in -6...6 {
+        for row in -8...8 {
+            for column in -8...8 {
                 let x = Float(column) * spacing + (generator.next() - 0.5) * 12
                 let z = Float(row) * spacing + (generator.next() - 0.5) * 12
                 let width = 20 + generator.next() * 24, depth = 12 + generator.next() * 5
@@ -137,7 +168,35 @@ final class SiteEnvironment {
             root.addChild(facade)
         }
         try add(roofs, materials.surface(.concrete, tint: SceneColors.concrete))
+        for (surface, writer) in near { try addNeighbourPart(surface, writer) }
         return areas
+    }
+
+    private static let detailReach: Float = 165
+    private static let tones: [(material: String, share: CGFloat)] = [
+        ("PlasterMilk", 0), ("PlasterSandstone", 0.1), ("BrickTerracotta", 0), ("PlasterWarmGray", 0), ("PlasterLimestone", 0.16), ("PlasterSandstone", 0.3)
+    ]
+
+    private func addNeighbourPart(_ surface: NeighbourSurface, _ writer: MeshWriter) throws {
+        let material: any RealityKit.Material = switch surface {
+        case .wall(let tone): wall(Self.tones[tone])
+        case .base: materials.surface(.concrete, tint: SceneColors.concrete)
+        case .trim: materials.plain(SceneColors.porcelain, roughness: 0.6)
+        case .glass, .lit: materials.glass(tint: SceneColors.glass)
+        case .rail: materials.material("MetalGraphite")
+        case .roof: materials.surface(.ceramic, tint: SceneColors.soil.mixed(with: SceneColors.safety, 0.18))
+        case .sign: materials.plain(SceneColors.trunk, roughness: 0.4)
+        }
+        let entity = ModelEntity(mesh: try writer.mesh(), materials: [material])
+        if surface == .lit { lamps.append((entity, material, UnlitMaterial(color: SceneColors.lamp.mixed(with: .black, 0.12)))) }
+        if surface == .sign { lamps.append((entity, material, UnlitMaterial(color: SceneColors.lamp.mixed(with: SceneColors.safety, 0.35)))) }
+        if surface == .trim || surface == .glass || surface == .lit { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+        root.addChild(entity)
+    }
+
+    private func wall(_ tone: (material: String, share: CGFloat)) -> PhysicallyBasedMaterial {
+        let entry = Materials.material(tone.material)
+        return materials.surface(entry.surface, tint: UIColor(entry.color).mixed(with: SceneColors.soil, tone.share), roughness: entry.roughness)
     }
 
     // Windows of distant houses are painted, not modelled. One tile holds four by four windows.
@@ -191,11 +250,7 @@ final class SiteEnvironment {
 
     func update(isEvening: Bool, isEconomy: Bool) {
         distant.isEnabled = !isEconomy
-        for (entity, day) in ridges {
-            var material = UnlitMaterial(color: isEvening ? day.mixed(with: SceneColors.night, 0.72) : day)
-            material.faceCulling = .none
-            entity.model?.materials = [material]
-        }
+        for lamp in lamps { lamp.entity.model?.materials = [isEvening ? lamp.night : lamp.day] }
         for facade in facades {
             guard var material = facade.model?.materials.first as? PhysicallyBasedMaterial else { continue }
             let intensity: Float = isEvening ? 0.5 : 0
@@ -226,8 +281,8 @@ final class SiteEnvironment {
             plant(point.x, point.y, 1.05)
         }
         for variant in 0..<3 {
-            var trunk = MeshWriter(), crown = MeshWriter()
-            TreeModule(variant: variant).build(trunk: &trunk, crown: &crown)
+            var trunk = MeshWriter(), crown = MeshWriter(), cards = MeshWriter()
+            TreeModule(variant: variant).build(trunk: &trunk, crown: &crown, leaves: &cards)
             let mine = places.enumerated().filter { $0.offset % 3 == variant }
             func matrices(isNear: Bool) -> [float4x4] {
                 mine.filter { (length($0.element.position) < 120) == isNear }.map { item in
@@ -238,10 +293,12 @@ final class SiteEnvironment {
                 }
             }
             let bark = materials.surface(.wood, tint: SceneColors.trunk)
-            let leaves = materials.surface(.leaves, tint: SceneColors.leaves.mixed(with: SceneColors.leavesLight, CGFloat(variant) * 0.5))
+            let tint = SceneColors.leaves.mixed(with: SceneColors.leavesLight, CGFloat(variant) * 0.5)
+            let core = materials.surface(.leaves, tint: tint.mixed(with: .black, 0.35)), leaves = materials.foliage(tint: tint)
             for isNear in [true, false] {
                 try addInstances(trunk, bark, matrices(isNear: isNear), to: isNear ? root : distant)
-                try addInstances(crown, leaves, matrices(isNear: isNear), to: isNear ? root : distant)
+                try addInstances(crown, core, matrices(isNear: isNear), to: isNear ? root : distant)
+                try addInstances(cards, leaves, matrices(isNear: isNear), to: isNear ? root : distant)
             }
         }
     }
@@ -252,50 +309,119 @@ final class SiteEnvironment {
     }
 
     private func addCars(southRoad: Float, eastRoad: Float, halfX: Float) throws {
-        var body = MeshWriter(), cabin = MeshWriter(), wheels = MeshWriter()
-        body.box(centre: Vector(0, 0.62, 0), size: Vector(4.3, 0.62, 1.78))
-        body.box(centre: Vector(-0.2, 1.38, 0), size: Vector(2.1, 0.06, 1.5))
-        cabin.box(centre: Vector(-0.2, 1.13, 0), size: Vector(2.3, 0.46, 1.6))
-        for x in [Float(-1.35), 1.35] {
-            wheels.box(centre: Vector(x, 0.32, 0), size: Vector(0.62, 0.62, 1.84))
-        }
-        let quarter = simd_quatf(angle: .pi / 2, axis: Vector(0, 1, 0)), straight = simd_quatf(angle: 0, axis: Vector(0, 1, 0))
         var places: [Transform] = []
-        for index in 0..<16 {
-            let along = Float(index) * 23 - 170 + generator.next() * 9
-            let lane: Float = index % 2 == 0 ? 2.2 : -2.2
-            places.append(Transform(rotation: straight, translation: Vector(along, 0, southRoad + lane)))
-            if index % 2 == 0 { places.append(Transform(rotation: quarter, translation: Vector(eastRoad + lane, 0, along))) }
+        for index in 0..<22 {
+            let along = Float(index) * 23 - 240 + generator.next() * 9
+            let isBack = index % 2 == 0, lane: Float = isBack ? 2.2 : -2.2
+            // Traffic keeps to the right.
+            places.append(Transform(rotation: Self.turn(isBack ? 0 : .pi), translation: Vector(along, 0, southRoad + lane)))
+            if index % 3 != 0 { places.append(Transform(rotation: Self.turn(isBack ? .pi / 2 : -.pi / 2), translation: Vector(eastRoad + lane, 0, along))) }
         }
-        let paints = ["PlasterMilk", "MetalSteel", "BrickDarkClinker", "MetalGraphite"]
-        for (index, paint) in paints.enumerated() {
-            let mine = places.enumerated().filter { $0.offset % paints.count == index }.map(\.element.matrix)
-            let color = Materials.all.first { $0.id == paint }.map { UIColor($0.color) } ?? .gray
-            try addInstances(body, materials.plain(color, roughness: 0.3, metallic: 0.2), mine)
-        }
-        try addInstances(cabin, materials.glass(tint: SceneColors.glass), places.map(\.matrix))
-        try addInstances(wheels, materials.plain(SceneColors.asphalt.mixed(with: .black, 0.6)), places.map(\.matrix))
+        try addCars(at: places)
     }
 
-    private func addHills() throws {
-        for (layer, radius) in [Float(1_000), 1_250].enumerated() {
-            var hills = MeshWriter()
-            let steps = 160
-            func top(_ index: Int) -> Vector {
-                let angle = Float(index % steps) / Float(steps) * 2 * .pi
-                let wave = 0.5 + 0.22 * sin(angle * 5 + Float(layer)) + 0.16 * sin(angle * 13 + 2) + 0.09 * sin(angle * 31) + 0.05 * sin(angle * 67)
-                let northern = 0.55 + 0.45 * cos(angle)
-                let height = (60 + Float(layer) * 90) * wave * (0.35 + northern)
-                return Vector(sin(angle) * radius, height, -cos(angle) * radius)
+    private static func turn(_ angle: Float) -> simd_quatf { simd_quatf(angle: angle, axis: Vector(0, 1, 0)) }
+
+    private func addCars(at places: [Transform]) throws {
+        let paints = ["PlasterMilk", "MetalSteel", "BrickDarkClinker", "MetalGraphite", "PlasterSandstone"]
+        for (isVan, share) in [(false, 0), (true, 1)] {
+            let car = StreetModule.car(isVan: isVan)
+            let mine = places.enumerated().filter { ($0.offset % 4 == 3 ? 1 : 0) == share }
+            for (index, paint) in paints.enumerated() {
+                let color = Materials.all.first { $0.id == paint }.map { UIColor($0.color) } ?? .gray
+                try addInstances(car.body, materials.plain(color, roughness: 0.25, metallic: 0.3), mine.filter { $0.offset % paints.count == index }.map(\.element.matrix))
             }
-            for index in 0..<steps {
-                let a = top(index), b = top(index + 1)
-                hills.quad(Vector(a.x, -20, a.z), Vector(b.x, -20, b.z), b, a)
+            let all = mine.map(\.element.matrix)
+            try addInstances(car.glass, materials.glass(tint: SceneColors.glass.mixed(with: .black, 0.5)), all)
+            try addInstances(car.dark, materials.plain(SceneColors.asphalt.mixed(with: .black, 0.7), roughness: 0.9), all)
+            try addLights(car.front, day: SceneColors.porcelain, night: SceneColors.lamp.mixed(with: .white, 0.5), all)
+            try addLights(car.rear, day: SceneColors.soil, night: SceneColors.safety.mixed(with: .red, 0.7), all)
+        }
+    }
+
+    private func addLights(_ writer: MeshWriter, day: UIColor, night: UIColor, _ transforms: [float4x4]) throws {
+        let material = materials.plain(day, roughness: 0.3)
+        guard let copies = try Copies(writer, material: material, at: transforms) else { return }
+        copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false))
+        lamps.append((copies.entity, material, UnlitMaterial(color: night)))
+        root.addChild(copies.entity)
+    }
+
+    // Street lamps, fences, bushes and parked cars.
+    private func addStreet(southRoad: Float, eastRoad: Float, plot: PlotRect, blocks: [PlotRect]) throws {
+        let offset = Self.roadWidth / 2 + 0.7
+        var poles: [float4x4] = [], rails: [float4x4] = [], bushes: [float4x4] = [], parked: [Transform] = []
+        for (index, along) in stride(from: Float(-224), through: 224, by: 28).enumerated() {
+            let side: Float = index % 2 == 0 ? 1 : -1
+            if abs(along - eastRoad) > 9 {
+                poles.append(Transform(rotation: Self.turn(side > 0 ? .pi : 0), translation: Vector(along, 0.1, southRoad + side * offset)).matrix)
             }
-            let ridge = ModelEntity(mesh: try hills.mesh(), materials: [])
-            ridge.components.set(DynamicLightShadowComponent(castsShadow: false))
-            ridges.append((ridge, SceneColors.hills.mixed(with: SceneColors.skyTop, 0.25 + 0.4 * CGFloat(layer))))
-            root.addChild(ridge)
+            if abs(along - southRoad) > 9 {
+                poles.append(Transform(rotation: Self.turn(side > 0 ? -.pi / 2 : .pi / 2), translation: Vector(eastRoad + side * offset, 0.1, along)).matrix)
+            }
+        }
+        let reserve = Self.roadWidth / 2 + Self.walkWidth + 0.5
+        func isFree(_ x: Float, _ z: Float) -> Bool {
+            abs(z - southRoad) > reserve && abs(x - eastRoad) > reserve && abs(z - plot.z.lowerBound + 12) > reserve
+                && abs(x - plot.x.lowerBound + 12) > reserve && !plot.contains(SIMD2(x, z), margin: 1)
+                && !blocks.contains { $0.contains(SIMD2(x, z), margin: 1) }
+        }
+        for (index, block) in blocks.enumerated() {
+            let centre = SIMD2((block.x.lowerBound + block.x.upperBound) / 2, (block.z.lowerBound + block.z.upperBound) / 2)
+            guard max(abs(centre.x), abs(centre.y)) < Self.detailReach else { continue }
+            let (x0, x1) = (block.x.lowerBound - 7, block.x.upperBound + 7), (z0, z1) = (block.z.lowerBound - 7, block.z.upperBound + 7)
+            if index % 3 != 2 {
+                for x in stride(from: x0 + 1.2, through: x1 - 1.2, by: 2.4) where abs(x - centre.x) > 3 {
+                    for z in [z0, z1] where isFree(x, z) { rails.append(Transform(translation: Vector(x, 0, z)).matrix) }
+                }
+                for z in stride(from: z0 + 1.2, through: z1 - 1.2, by: 2.4) {
+                    for x in [x0, x1] where isFree(x, z) { rails.append(Transform(rotation: Self.turn(.pi / 2), translation: Vector(x, 0, z)).matrix) }
+                }
+            }
+            for x in stride(from: x0 + 1, through: x1 - 1, by: 3.4) where abs(x - centre.x) > 3.5 {
+                let z = block.z.upperBound + 1.6, size = 0.8 + generator.next() * 0.6
+                guard generator.next() > 0.3, isFree(x, z) else { continue }
+                bushes.append(Transform(scale: Vector(repeating: size), rotation: Self.turn(generator.next() * 6), translation: Vector(x, 0, z)).matrix)
+            }
+            for slot in 0..<4 where generator.next() > 0.4 {
+                let x = centre.x - 6 + Float(slot) * 2.9, z = block.z.lowerBound - 4
+                if isFree(x, z - 2), isFree(x, z + 2) { parked.append(Transform(rotation: Self.turn(.pi / 2), translation: Vector(x, 0, z))) }
+            }
+        }
+        for x in stride(from: Float(-160), through: 160, by: 5.2) where abs(x - eastRoad) > 12 && generator.next() > 0.35 {
+            let z = southRoad + Self.roadWidth / 2 + Self.walkWidth + 0.9
+            bushes.append(Transform(scale: Vector(repeating: 0.7 + generator.next() * 0.5), rotation: Self.turn(x), translation: Vector(x, 0, z)).matrix)
+        }
+        let lamp = StreetModule.lamp()
+        try addInstances(lamp.pole, materials.material("MetalGraphite"), poles)
+        try addLights(lamp.head, day: SceneColors.porcelain, night: SceneColors.lamp.mixed(with: .white, 0.55), poles)
+        try addInstances(StreetModule.fence(), materials.material("MetalGraphite"), rails)
+        let bush = StreetModule.bush()
+        try addInstances(bush.core, materials.surface(.leaves, tint: SceneColors.leaves.mixed(with: .black, 0.35)), bushes)
+        try addInstances(bush.leaves, materials.foliage(tint: SceneColors.leaves), bushes)
+        try addCars(at: parked)
+    }
+
+    // Three chains, each paler than the one before it.
+    private func addMountains() throws {
+        for (layer, start) in [Float(1_050), 1_380, 1_780].enumerated() {
+            var chain = MeshWriter()
+            let columns = 240, rows = 12, depth: Float = 360, phase = Float(layer) * 2.1
+            chain.grid(columns: columns, rows: rows) { column, row in
+                let angle = Float(column % columns) / Float(columns) * 2 * .pi, share = Float(row) / Float(rows)
+                var ridge: Float = 0, weight: Float = 0.5
+                for (index, frequency) in [Float(4), 9, 19, 41].enumerated() {
+                    let wave = sin(angle * frequency + phase + Float(index) + share * Float(index) * 2.2)
+                    ridge += (1 - abs(wave)) * weight
+                    weight *= 0.52
+                }
+                let north = 0.5 + 0.5 * cos(angle)
+                let height = (70 + Float(layer) * 95) * (0.45 + 0.75 * north) * ridge * sin(min(share * 1.25, 1) * .pi / 2)
+                let radius = start + share * depth
+                return Vector(sin(angle) * radius, height - 6, -cos(angle) * radius)
+            }
+            let tint = SceneColors.hills.mixed(with: SceneColors.haze, 0.18 + 0.2 * CGFloat(layer))
+            try add(chain, materials.plain(tint, roughness: 1), castsShadow: false)
         }
     }
 }

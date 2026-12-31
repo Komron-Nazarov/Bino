@@ -27,6 +27,47 @@ struct MeshWriter {
 
     var isEmpty: Bool { indices.isEmpty }
 
+    mutating func append(_ other: MeshWriter) {
+        let base = UInt32(positions.count)
+        positions += other.positions
+        normals += other.normals
+        uvs += other.uvs
+        indices += other.indices.map { $0 + base }
+    }
+
+    // Flat picture whose light follows a normal of its own.
+    mutating func card(centre: Vector, right: Vector, up: Vector, normal: Vector) {
+        let base = UInt32(positions.count)
+        positions += [centre - right - up, centre + right - up, centre + right + up, centre - right + up]
+        normals += [normal, normal, normal, normal]
+        uvs += [SIMD2(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)]
+        indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+    }
+
+    // Smooth surface over a grid of points; rows go away from the viewer when columns go right.
+    mutating func grid(columns: Int, rows: Int, tile: Float = 1, _ point: (Int, Int) -> Vector) {
+        let base = UInt32(positions.count), stride = columns + 1
+        var points: [Vector] = []
+        points.reserveCapacity(stride * (rows + 1))
+        for row in 0...rows { for column in 0...columns { points.append(point(column, row)) } }
+        for row in 0...rows {
+            for column in 0...columns {
+                let here = row * stride + column
+                let dx = points[row * stride + min(column + 1, columns)] - points[row * stride + max(column - 1, 0)]
+                let dz = points[min(row + 1, rows) * stride + column] - points[max(row - 1, 0) * stride + column]
+                normals.append(normalize(cross(dx, dz)))
+                uvs.append(SIMD2(points[here].x, -points[here].z) * tile)
+            }
+        }
+        positions += points
+        for row in 0..<UInt32(rows) {
+            for column in 0..<UInt32(columns) {
+                let a = base + row * UInt32(stride) + column, b = a + 1, c = b + UInt32(stride), d = a + UInt32(stride)
+                indices += [a, b, c, a, c, d]
+            }
+        }
+    }
+
     // Corners go counterclockwise when seen from the front. Texture coordinates are in metres.
     mutating func quad(_ a: Vector, _ b: Vector, _ c: Vector, _ d: Vector, uv: SIMD2<Float> = .zero) {
         let normal = normalize(cross(b - a, d - a))

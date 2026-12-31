@@ -40,7 +40,7 @@ enum Weather: String, CaseIterable {
         case .cloudy: 0.0008
         case .rain: 0.0016
         case .snow: 0.0034
-        case .fog: 0.012
+        case .fog: 0.0055
         }
     }
 }

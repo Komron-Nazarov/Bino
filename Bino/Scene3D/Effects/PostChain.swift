@@ -98,7 +98,7 @@ final class PostChain {
         settings.sky = SIMD4(frame.sky, 1)
         settings.ground = SIMD4(
             mirrors ? frame.wetness : 0, time, shades && features.contains(.shading) ? (frame.isInside ? 0.38 : 1) : 0,
-            shades && features.contains(.contactShadows) ? min(frame.sun.w, 1) : 0
+            shades && features.contains(.contactShadows) && !frame.isInside ? min(frame.sun.w, 1) : 0
         )
         settings.glow = SIMD4(0.5, glows ? 1.25 : 0, sourceLinear ? 1 : 0, targetLinear ? 1 : 0)
 

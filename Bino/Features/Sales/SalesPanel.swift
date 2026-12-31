@@ -5,10 +5,11 @@ struct SalesPanel: View {
     @Environment(\.theme) private var theme
     @Bindable var model: MainViewModel
     let isOpen: Bool
+    let onEnter: () -> Void
 
     var body: some View {
         if let unit = model.selectedUnit {
-            UnitCard(item: unit, model: model, isOpen: isOpen)
+            UnitCard(item: unit, model: model, isOpen: isOpen, onEnter: onEnter)
         } else {
             overview
         }
@@ -55,6 +56,7 @@ struct UnitCard: View {
     let item: BoardUnit
     let model: MainViewModel
     let isOpen: Bool
+    let onEnter: () -> Void
 
     private var status: String {
         let part = model.plan.house.parts[item.unit.part], built = part.baseFloor + model.state.floorsBuilt[item.unit.part]
@@ -79,7 +81,7 @@ struct UnitCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Strings.Sales.close)
-                Button(Strings.Sales.open) { model.mode = .apartment }
+                Button(Strings.Sales.open, action: onEnter)
                     .buttonStyle(.mainPill)
             }
             if isOpen {

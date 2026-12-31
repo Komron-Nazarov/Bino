@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 struct MountainModule {
     let layer: Int
-    private static let columns = 1_080
+    private static let columns = 720
     private static let starts: [Float] = [1_150, 1_600, 2_150], heights: [Float] = [95, 250, 470]
 
     private var rows: Int { layer == 0 ? 10 : 30 }

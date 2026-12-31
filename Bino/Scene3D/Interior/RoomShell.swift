@@ -138,6 +138,9 @@ struct RoomShell {
         inner[surface, default: MeshWriter()].panel(face, from...max(from, face.width), 0...ceiling)
         addSkirting(face, from...max(from, face.width), isWet: isWet)
         spans.append(from...max(from, face.width))
+        for (item, u) in openings where item.kind != .window {
+            shade(face.point(u.upperBound, ceiling, 0.004), face.point(u.lowerBound, ceiling, 0.004), Vector(0, -0.4, 0))
+        }
         for span in spans where span.upperBound - span.lowerBound > 0.05 {
             shade(face.point(span.lowerBound, 0, 0.014), face.point(span.upperBound, 0, 0.014), Vector(0, 0.45, 0))
             shade(face.point(span.upperBound, ceiling, 0.004), face.point(span.lowerBound, ceiling, 0.004), Vector(0, -0.4, 0))

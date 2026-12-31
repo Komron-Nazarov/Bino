@@ -30,6 +30,8 @@ final class WalkController {
     private(set) var target: Int?
     private var speed = 0.0
     private var waiting = 0.0
+    // Reduced motion: the tour shows one room after another without the walk between them.
+    private var isStepping = false
 
     private static let fast = 2.1
     private static let calm = 1.15
@@ -153,10 +155,10 @@ final class WalkController {
         }
     }
 
-    func startTour() {
+    func startTour(isInstant: Bool) {
         guard !rooms.isEmpty else { return }
-        (isTouring, waiting) = (true, 0)
-        visit(((room ?? -1) + 1) % rooms.count, isInstant: false)
+        (isTouring, waiting, isStepping) = (true, 0, isInstant)
+        visit(((room ?? -1) + 1) % rooms.count, isInstant: isInstant)
     }
 
     func stopTour() { (isTouring, path, goal) = (false, [], nil) }
@@ -169,6 +171,13 @@ final class WalkController {
             let forward = Point(Double(sin(pose.yaw)), Double(cos(pose.yaw))), right = Point(-forward.z, forward.x)
             pose.position = map.move(from: pose.position, by: (forward * Double(stick.y) + right * Double(stick.x)) * (1.7 * seconds))
             return
+        }
+        if isTouring, isStepping {
+            waiting += seconds
+            guard waiting > Self.pause, let here = room else { return }
+            waiting = 0
+            if here == rooms.count - 1 { isTouring = false }
+            return visit((here + 1) % rooms.count, isInstant: true)
         }
         let left = remaining
         // Soft start and stop.

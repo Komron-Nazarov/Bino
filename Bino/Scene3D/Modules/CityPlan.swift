@@ -46,9 +46,14 @@ struct CityPlan {
             width: house.x.upperBound - house.x.lowerBound, depth: house.z.upperBound - house.z.lowerBound, floors: floors, style: .terraced
         ))
         lawns.append(PlotRect(x: (house.x.lowerBound + 3)...(house.x.upperBound - 3), z: (cell.z.lowerBound + 2.5)...(house.z.lowerBound - 6)))
+        // Small squares at both ends of the house.
+        for side in [(cell.x.lowerBound + 3)...max(house.x.lowerBound - 5, cell.x.lowerBound + 3), min(house.x.upperBound + 5, cell.x.upperBound - 3)...(cell.x.upperBound - 3)] {
+            let half = (cell.z.upperBound - cell.z.lowerBound - 11) / 2
+            for low in [cell.z.lowerBound + 3, cell.z.lowerBound + 8 + half] { lawns.append(PlotRect(x: side, z: low...(low + half))) }
+        }
         let back = house.z.upperBound + 7
         guard cell.z.upperBound - back > 12 else { return }
-        lawns.append(PlotRect(x: (cell.x.lowerBound + 16)...(cell.x.upperBound - 16), z: (back + 7)...(cell.z.upperBound - 3)))
+        lawns.append(PlotRect(x: (house.x.lowerBound - 2)...(house.x.upperBound + 2), z: (back + 7)...(cell.z.upperBound - 3)))
         parking.append(PlotRect(x: house.x, z: back...(back + 5)))
     }
 
@@ -80,6 +85,7 @@ struct CityPlan {
             add(x1 - 12, z1 - 12, 22, 22, floors(11, 16), .shifted)
             add(x1 - 15, z0 + 8, 30, 14, floors(4, 5), .office)
             lawns.append(PlotRect(x: (x0 + 2)...(x1 - 28), z: (z0 + 30)...(z1 - 3)))
+            lawns.append(PlotRect(x: (x1 - 25)...(x1 - 1), z: (z0 + 19)...max(z1 - 27, z0 + 21)))
         default:
             // Row of different houses along the street and an office behind.
             let share = w / 3

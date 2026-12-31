@@ -16,7 +16,11 @@ struct BottomPanel: View {
                 switch model.mode {
                 case .project: ProjectPanel(model: model, isOpen: isOpen)
                 case .construction: ConstructionPanel(model: model, isOpen: isOpen)
-                case .sales: SalesPanel(model: model, isOpen: isOpen)
+                case .sales:
+                    SalesPanel(model: model, isOpen: isOpen) {
+                        apartment.tab = .walk
+                        model.mode = .apartment
+                    }
                 case .apartment: ApartmentPanel(model: model, apartment: apartment, scene: scene, isOpen: isOpen)
                 }
             }

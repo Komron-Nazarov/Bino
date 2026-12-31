@@ -10,6 +10,8 @@ final class SiteEnvironment {
     private var generator = NoiseGenerator(state: 77)
 
     private var facades: [ModelEntity] = []
+    // Roughness and evening windows of the painted houses, shared by all distances.
+    private var paintedMaps: [NeighbourModule.Style: (rough: MaterialParameters.Texture?, lit: MaterialParameters.Texture?)] = [:]
     private let distant = Entity()
     private var pools: Entity?
     private var traffic: [(entity: Entity, direction: Vector)] = []
@@ -137,17 +139,38 @@ final class SiteEnvironment {
     }
 
     private func addNeighbours() throws {
-        var walls: [SIMD2<Int>: MeshWriter] = [:], roofs = MeshWriter(), near: [NeighbourSurface: MeshWriter] = [:]
+        var walls: [SIMD3<Int>: MeshWriter] = [:], roofs = MeshWriter(), near: [NeighbourSurface: MeshWriter] = [:]
         func block(_ house: CityPlan.Building) {
             let height = Float(house.floors) * FacadeModule.height, (x, z, width, depth) = (house.x, house.z, house.width, house.depth), far = max(abs(x), abs(z))
             obstacles.append((house.area, height))
             if far < Self.detailReach {
                 return NeighbourModule(centre: Vector(x, 0, z), width: width, depth: depth, floors: house.floors, style: house.style, seed: obstacles.count).build(into: &near)
             }
-            for face in MeshWriter.boxFaces(centre: Vector(x, height / 2, z), size: Vector(width, height, depth)) {
-                walls[SIMD2(house.style.rawValue, Int(far / 140)), default: MeshWriter()].panel(face, 0...face.width, 0...height)
+            var random = NoiseGenerator(state: UInt64(obstacles.count) &* 6_151 &+ 29)
+            _ = random.next()
+            // Every house starts at its own place of the painted tile, so no two look alike.
+            let module = FacadeModule.height, shift = SIMD2(Float(Int(random.next() * 16)), Float(Int(random.next() * 16))) * module
+            let key = SIMD3(house.style.rawValue, far < 280 ? 0 : far < 420 ? 1 : 2, random.next() > 0.5 ? 1 : 0)
+            func volume(_ centre: Vector, _ size: Vector) {
+                for face in MeshWriter.boxFaces(centre: centre, size: size) {
+                    walls[key, default: MeshWriter()].quad(face.point(0, 0), face.point(face.width, 0), face.point(face.width, size.y), face.point(0, size.y), uv: shift)
+                }
+                roofs.box(centre: Vector(centre.x, centre.y + size.y / 2 + 0.3, centre.z), size: Vector(size.x + 0.4, 0.6, size.z + 0.4))
             }
-            roofs.box(centre: Vector(x, height + 0.3, z), size: Vector(width + 0.4, 0.6, depth + 0.4))
+            let isWide = width > depth, long = max(width, depth), short = min(width, depth)
+            // A lower wing, bays that stand out of the wall and a set-back top give the outline some depth.
+            let wing: Float = house.floors > 6 && long > 24 ? long * (0.3 + random.next() * 0.15) : 0, side: Float = random.next() > 0.5 ? 1 : -1
+            let low = (Float(house.floors) * (0.55 + random.next() * 0.25)).rounded() * module
+            func place(_ along: Float, _ across: Float, _ size: Vector) {
+                volume(Vector(x + (isWide ? along : across), size.y / 2, z + (isWide ? across : along)), isWide ? size : Vector(size.z, size.y, size.x))
+            }
+            place(-side * wing / 2, 0, Vector(long - wing, height, short))
+            if wing > 0 { place(side * (long - wing) / 2, 0, Vector(wing, low, short - 1.6)) }
+            let bays = Int((long - wing) / 11)
+            for index in 0..<bays where house.style != .office {
+                let along = -side * wing / 2 + (long - wing) * ((Float(index) + 0.5) / Float(bays) - 0.5)
+                place(along, 0, Vector(module * 1.0, height - module * (index % 2 == 0 ? 1 : 2), short + 2.2))
+            }
             roofs.box(centre: Vector(x, height + 1.7, z), size: Vector(min(width * 0.3, 6), 2.4, min(depth * 0.4, 5)))
         }
         plan.buildings.forEach(block)
@@ -164,8 +187,8 @@ final class SiteEnvironment {
         }
         for (key, writer) in walls {
             let style = NeighbourModule.Style(rawValue: key.x) ?? .loft
-            let facade = ModelEntity(mesh: try writer.mesh(), materials: [try simpleFacade(style, haze: Self.haze(at: Float(key.y) * 140))])
-            if key.y > 1 { facade.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+            let facade = ModelEntity(mesh: try writer.mesh(), materials: [try simpleFacade(style, isPale: key.z == 1, isFar: key.y > 0, haze: Self.haze(at: [200, 340, 560][key.y]))])
+            if key.y > 0 { facade.components.set(DynamicLightShadowComponent(castsShadow: false)) }
             facades.append(facade)
             root.addChild(facade)
         }
@@ -204,8 +227,8 @@ final class SiteEnvironment {
     // Houses further away are painted. One tile holds sixteen storeys of sixteen bays.
     private static let tile = 16
 
-    private func paint(_ style: NeighbourModule.Style, wall: UIColor, frame: UIColor, band: UIColor, glass: (Int) -> UIColor) -> CGImage? {
-        let cell: CGFloat = 64, count = Self.tile
+    private func paint(_ style: NeighbourModule.Style, wall: UIColor, frame: UIColor, band: UIColor, cell: CGFloat = 64, hasShade: Bool = false, glass: (Int) -> UIColor) -> CGImage? {
+        let count = Self.tile
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -230,6 +253,18 @@ final class SiteEnvironment {
                 fill(frame, x + left, y + top, width, height)
                 fill(glass(index), x + left + 0.02, y + top + 0.03, width / 2 - 0.03, height - 0.06)
                 fill(glass(index + 256), x + left + width / 2 + 0.01, y + top + 0.03, width / 2 - 0.03, height - 0.06)
+                if hasShade {
+                    // The lintel and one side throw a shadow into the opening, the sill catches light.
+                    fill(.black.withAlphaComponent(0.42), x + left, y + top, width, 0.13)
+                    fill(.black.withAlphaComponent(0.25), x + left, y + top, 0.06, height)
+                    fill(.white.withAlphaComponent(0.35), x + left - 0.02, y + top + height, width + 0.04, 0.03)
+                    if style == .loft || style == .terraced || style == .shifted, (column + style.rawValue) % 4 < 2, row > 0 {
+                        // Balcony: a pale slab, a glass rail and the shadow below.
+                        fill(SceneColors.cityGlass.withAlphaComponent(0.55), x, y + 0.58, 1, 0.34)
+                        fill(band, x, y + 0.9, 1, 0.08)
+                        fill(.black.withAlphaComponent(0.35), x, y - 0.02, 1, 0.12)
+                    }
+                }
                 switch style {
                 case .ribbon: fill(band, x, y + 0.9, 1, 0.14); fill(band, x, y, 1, 0.05)
                 case .tower: fill(band, x, y, 0.1, 1); fill(band, x + 0.9, y, 0.1, 1)
@@ -241,8 +276,9 @@ final class SiteEnvironment {
         }.cgImage
     }
 
-    private func simpleFacade(_ style: NeighbourModule.Style, haze: CGFloat) throws -> PhysicallyBasedMaterial {
-        let wall = Self.tones[style.rawValue].color.mixed(with: SceneColors.dayHaze, haze), band = SceneColors.porcelain.mixed(with: SceneColors.dayHaze, haze)
+    private func simpleFacade(_ style: NeighbourModule.Style, isPale: Bool, isFar: Bool, haze: CGFloat) throws -> PhysicallyBasedMaterial {
+        let tone = Self.tones[style.rawValue].color.mixed(with: isPale ? .white : .black, isPale ? 0.38 : 0.06)
+        let wall = tone.mixed(with: SceneColors.dayHaze, haze), band = SceneColors.porcelain.mixed(with: SceneColors.dayHaze, haze)
         func picture(_ image: CGImage?, _ semantic: TextureResource.Semantic) throws -> MaterialParameters.Texture? {
             try image.map { .init(try TextureResource(image: $0, options: .init(semantic: semantic))) }
         }
@@ -253,25 +289,30 @@ final class SiteEnvironment {
         }
         var material = materials.plain(.white, roughness: 1)
         // Panes mirror the sky and one another, so they are never the same tone.
-        let color = paint(style, wall: wall, frame: SceneColors.anthracite.mixed(with: SceneColors.dayHaze, haze), band: band) { index in
+        let color = paint(style, wall: wall, frame: SceneColors.anthracite.mixed(with: SceneColors.dayHaze, haze), band: band, cell: isFar ? 32 : 64, hasShade: true) { index in
             SceneColors.cityGlass.mixed(with: .black, 0.18).mixed(with: SceneColors.dayHaze, min(haze + 0.12 + random(index, 5) * 0.4, 0.95))
         }
         if let map = try picture(color, .color) { material.baseColor = .init(texture: map) }
-        let rough = paint(style, wall: .init(white: 0.9, alpha: 1), frame: .init(white: 0.6, alpha: 1), band: .init(white: 0.9, alpha: 1)) { _ in .init(white: 0.18, alpha: 1) }
-        if let map = try picture(rough, .scalar) { material.roughness = .init(texture: map) }
-        let lit = paint(style, wall: .black, frame: .black, band: .black) { index in
-            // A flat is two or three windows in a row with one light in them; offices are lit by the floor.
-            let pane = index % 256, column = pane % Self.tile, row = pane / Self.tile
-            let home = style == .office ? row * 32 + column / 6 : row * 32 + (column + row * 5 % 3) / (2 + (row * 7 + style.rawValue) % 2)
-            let isStairs = style != .office && column == 5 + style.rawValue
-            if isStairs { return SceneColors.porcelain.mixed(with: .black, 0.62) }
-            guard random(home, 9) < (style == .office ? 0.3 : 0.27) else { return .black }
-            let warmth = random(home, 13), tone = warmth > 0.8 ? UIColor(red: 0.80, green: 0.89, blue: 1, alpha: 1) : SceneColors.lamp.mixed(with: .white, 0.15 + warmth * 0.6)
-            // One of the rooms is often dimmer or behind a curtain.
-            let dim = random(home, 21) * 0.55 + (random(index, 25) > 0.6 ? 0.25 : 0)
-            return tone.mixed(with: .black, dim)
-        }
-        if let map = try picture(lit, .color) { material.emissiveColor = .init(texture: map) }
+        let shared = try paintedMaps[style] ?? {
+            let rough = paint(style, wall: .init(white: 0.9, alpha: 1), frame: .init(white: 0.6, alpha: 1), band: .init(white: 0.9, alpha: 1)) { _ in .init(white: 0.18, alpha: 1) }
+            let lit = paint(style, wall: .black, frame: .black, band: .black) { index in
+                // A flat is two or three windows in a row with one light in them; offices are lit by the floor.
+                let pane = index % 256, column = pane % Self.tile, row = pane / Self.tile
+                let home = style == .office ? row * 32 + column / 6 : row * 32 + (column + row * 5 % 3) / (2 + (row * 7 + style.rawValue) % 2)
+                let isStairs = style != .office && column == 5 + style.rawValue
+                if isStairs { return SceneColors.porcelain.mixed(with: .black, 0.62) }
+                guard random(home, 9) < (style == .office ? 0.26 : 0.22) else { return .black }
+                let warmth = random(home, 13), tone = warmth > 0.8 ? UIColor(red: 0.80, green: 0.89, blue: 1, alpha: 1) : SceneColors.lamp.mixed(with: .white, 0.15 + warmth * 0.6)
+                // One of the rooms is often dimmer or behind a curtain.
+                let dim = random(home, 21) * 0.55 + (random(index, 25) > 0.6 ? 0.25 : 0)
+                return tone.mixed(with: .black, dim)
+            }
+            let maps = (rough: try picture(rough, .scalar), lit: try picture(lit, .color))
+            paintedMaps[style] = maps
+            return maps
+        }()
+        if let map = shared.rough { material.roughness = .init(texture: map) }
+        if let map = shared.lit { material.emissiveColor = .init(texture: map) }
         material.emissiveIntensity = 0
         material.textureCoordinateTransform = .init(scale: SIMD2(repeating: 1 / (FacadeModule.height * Float(Self.tile))))
         return material
@@ -318,9 +359,11 @@ final class SiteEnvironment {
     }
 
     // Trees by the house and on the way from the opening camera get real branches.
+    private static let windReach: Float = 48
+
     private static func isClose(_ place: Vector) -> Bool {
         let far = length(place)
-        return far < 90 || (far < 215 && blocksView(place.x, place.z))
+        return far < 72 || (far < 130 && blocksView(place.x, place.z))
     }
 
     // Nothing grows right in front of the opening camera.
@@ -331,7 +374,7 @@ final class SiteEnvironment {
         func plant(_ x: Float, _ z: Float, _ size: Float) { places.append((Vector(x, 0, z), size * (0.75 + generator.next() * 0.5))) }
         func isFree(_ x: Float, _ z: Float) -> Bool {
             !plan.isRoad(x, z, margin: Self.roadWidth / 2 + 1) && !plot.contains(SIMD2(x, z), margin: 1) && !obstacles.contains { $0.area.contains(SIMD2(x, z), margin: 3) }
-                && distance(SIMD2(x, z), Self.openingEye) > 62
+                && distance(SIMD2(x, z), Self.openingEye) > 34
         }
         let offset = Self.roadWidth / 2 + 1.5
         for (index, along) in stride(from: Float(-250), to: 250, by: 12).enumerated() {
@@ -343,11 +386,16 @@ final class SiteEnvironment {
             }
         }
         for (index, lawn) in (plan.lawns + plan.parks).enumerated() {
-            let isPark = index >= plan.lawns.count, count = Int(BlockPlan.width(lawn) * BlockPlan.depth(lawn) / (isPark ? 130 : 95))
-            for _ in 0..<min(count, 42) {
-                let x = lawn.x.lowerBound + 1.6 + generator.next() * max(BlockPlan.width(lawn) - 3.2, 0), z = lawn.z.lowerBound + 1.6 + generator.next() * max(BlockPlan.depth(lawn) - 3.2, 0)
-                guard isFree(x, z), !places.suffix(count).contains(where: { distance($0.position, Vector(x, 0, z)) < 4.5 }) else { continue }
-                plant(x, z, 1.15)
+            // A loose grid: no bare half of a lawn and no trees inside one another.
+            let isPark = index >= plan.lawns.count, middle = SIMD2((lawn.x.lowerBound + lawn.x.upperBound) / 2, (lawn.z.lowerBound + lawn.z.upperBound) / 2)
+            let step: Float = max(abs(middle.x), abs(middle.y)) < 170 ? 8.5 : 11.5
+            for column in 0..<max(1, Int(BlockPlan.width(lawn) / step)) {
+                for row in 0..<max(1, Int(BlockPlan.depth(lawn) / step)) {
+                    let shift = SIMD2(generator.next(), generator.next()) * 0.6 + 0.2, isSkipped = generator.next() < 0.22
+                    let x = lawn.x.lowerBound + (Float(column) + shift.x) * step, z = lawn.z.lowerBound + (Float(row) + shift.y) * step
+                    guard !isSkipped, !isPark || min(abs(x - middle.x), abs(z - middle.y)) > 3, x < lawn.x.upperBound - 1.4, z < lawn.z.upperBound - 1.4, isFree(x, z) else { continue }
+                    plant(x, z, 1.15)
+                }
             }
         }
         for variant in 0..<3 {
@@ -367,9 +415,13 @@ final class SiteEnvironment {
                 var trunk = MeshWriter(), crown = MeshWriter(), cards = MeshWriter()
                 TreeModule(variant: variant).build(trunk: &trunk, crown: &crown, leaves: &cards, isFar: !isNear)
                 if isNear {
-                    // Every near tree stands on its own, so the wind can move it.
-                    let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh()
-                    for matrix in matrices(isNear: true) {
+                    // Trees by the house stand on their own, so the wind can move them; the others share one mesh.
+                    let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh(), all = matrices(isNear: true)
+                    func moves(_ matrix: float4x4) -> Bool { length(SIMD2(matrix.columns.3.x, matrix.columns.3.z)) < Self.windReach }
+                    let still = all.filter { !moves($0) }
+                    try addInstances(trunk, bark, still)
+                    try addInstances(cards, leaves, still)
+                    for matrix in all.filter(moves) {
                         let tree = Entity()
                         tree.addChild(ModelEntity(mesh: trunkMesh, materials: [bark]))
                         tree.addChild(ModelEntity(mesh: leafMesh, materials: [leaves]))
@@ -433,7 +485,7 @@ final class SiteEnvironment {
         for isVan in [false, true] {
             for isNear in [true, false] {
                 let car = isNear ? StreetModule.detailedCar(isVan: isVan) : StreetModule.car(isVan: isVan)
-                let mine = places.enumerated().filter { ($0.offset % 3 == 2) == isVan && (length($0.element.translation) < 95) == isNear }
+                let mine = places.enumerated().filter { ($0.offset % 3 == 2) == isVan && (length($0.element.translation) < 62) == isNear }
                 for index in Self.paints.indices {
                     try addPaint(car.body, index, mine.filter { $0.offset * 7 % 11 % Self.paints.count == index }.map(\.element.matrix), to: root)
                 }
@@ -454,10 +506,11 @@ final class SiteEnvironment {
         try addInstances(body, coat, transforms, to: parent)
     }
 
+    // The body alone throws the shadow: wheels and glass are inside its outline.
     private func addParts(_ car: StreetModule.Car, _ transforms: [float4x4], to parent: Entity) throws {
-        try addInstances(car.glass, materials.glass(tint: SceneColors.glass.mixed(with: .black, 0.6)), transforms, to: parent)
-        try addInstances(car.dark, materials.plain(SceneColors.asphalt.mixed(with: .black, 0.7), roughness: 0.7), transforms, to: parent)
-        try addInstances(car.rim, materials.plain(SceneColors.concrete, roughness: 0.25, metallic: 0.9), transforms, to: parent)
+        try addInstances(car.glass, materials.glass(tint: SceneColors.glass.mixed(with: .black, 0.6)), transforms, to: parent, castsShadow: false)
+        try addInstances(car.dark, materials.plain(SceneColors.asphalt.mixed(with: .black, 0.7), roughness: 0.7), transforms, to: parent, castsShadow: false)
+        try addInstances(car.rim, materials.plain(SceneColors.concrete, roughness: 0.25, metallic: 0.9), transforms, to: parent, castsShadow: false)
         try addLights(car.front, day: SceneColors.porcelain, night: SceneColors.lamp.mixed(with: .white, 0.7), transforms, to: parent)
         try addLights(car.rear, day: SceneColors.safety.mixed(with: .red, 0.7).mixed(with: .black, 0.45), night: SceneColors.safety.mixed(with: .red, 0.7), transforms, to: parent)
     }

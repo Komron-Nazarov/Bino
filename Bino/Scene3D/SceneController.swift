@@ -400,7 +400,7 @@ final class SceneController {
 
     func toggleTour() {
         guard let walk else { return }
-        if walk.isTouring { walk.stopTour() } else { walk.startTour() }
+        if walk.isTouring { walk.stopTour() } else { walk.startTour(isInstant: reduceMotion) }
         showWalk()
     }
 

@@ -384,11 +384,11 @@ enum PostShaders {
         if (centre < skyDistance && s.haze.w > 0) {
             float high = s.cameraToWorld[3].y + way.y * centre;
             // Real fog starts at the doorstep, plain haze only far away.
-            float fog = (1 - exp(-max(centre - mix(70.0, 14.0, smoothstep(0.003, 0.01, s.haze.w)), 0.0) * s.haze.w)) * exp(-max(high, 0.0) / 420);
+            float fog = (1 - exp(-max(centre - mix(70.0, 14.0, smoothstep(0.004, 0.0055, s.haze.w)), 0.0) * s.haze.w)) * exp(-max(high, 0.0) / 420);
             c = mix(c, mix(s.haze.rgb, s.sunHaze.rgb, pow(toSun, 5.0) * 0.8), fog);
         }
         // The sky sinks into the fog as well.
-        if (centre >= skyDistance) c = mix(c, s.haze.rgb, smoothstep(0.003, 0.01, s.haze.w) * exp(-max(way.y, 0.0) * 2.2));
+        if (centre >= skyDistance) c = mix(c, s.haze.rgb, smoothstep(0.004, 0.0055, s.haze.w) * exp(-max(way.y, 0.0) * 2.2));
         if (s.sunHaze.w > 0) {
             float2 texel = 1 / float2(beams.get_width(), beams.get_height());
             float beam = 0;

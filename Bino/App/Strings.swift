@@ -33,6 +33,7 @@ enum Strings {
 
     enum Light {
         static let title = "Свет"
+        static let time = "Время"
         static let evening = "Вечер"
         static let day = "День"
         static let windows = "Свет в окнах"

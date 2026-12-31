@@ -178,9 +178,9 @@ final class MainViewModel {
 
     func sceneInput(isEconomy: Bool, apartment: ApartmentViewModel) -> SceneInput {
         let units = units, isInside = mode == .apartment
-        let sun = isInside ? sun(apartment) : sun(minutes: 11 * 60 + 30)
+        let sun = isInside ? sun(apartment) : outsideSun
         var light = light
-        if isInside, sun.elevation <= 0 { light.isEvening = true }
+        if sun.elevation <= 2 { light.isEvening = true }
         return SceneInput(
             config: config, progress: BuildProgress(month: position, schedule: plan.schedule), treeAge: state.treeAge, sun: sun,
             light: light, board: mode == .sales ? paint(units) : nil, selected: isInside || mode == .sales ? selectedNumber : nil,
@@ -209,6 +209,17 @@ final class MainViewModel {
         case .june: (year, 6, 21)
         case .december: (year, 12, 21)
         }
+    }
+
+    private var outsideSun: SunPosition { sun(minutes: light.minutes) }
+
+    // Lamps are on after sunset and whenever the evening is switched on by hand.
+    var isEvening: Bool { light.isEvening || (mode != .apartment && outsideSun.elevation <= 2) }
+
+    func toggleEvening() {
+        let isOn = isEvening
+        light.isEvening = !isOn
+        if isOn, outsideSun.elevation <= 2 { light.minutes = LightOptions().minutes }
     }
 
     private func sun(minutes: Double, day: SunDay = .timeline) -> SunPosition {

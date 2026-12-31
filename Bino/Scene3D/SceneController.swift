@@ -33,6 +33,7 @@ final class SceneController {
     @ObservationIgnored private var windowHeight: (now: Float, goal: Float)?
     @ObservationIgnored private var skies: [String: EnvironmentResource] = [:]
     @ObservationIgnored private var skyKey = ""
+    @ObservationIgnored private var isPainting = false
     @ObservationIgnored private var applied: SceneInput?
     @ObservationIgnored private var pending: SceneInput?
 
@@ -206,19 +207,24 @@ final class SceneController {
         return UnitWindows(house: house.house).unit(from: ray.origin, along: ray.direction)?.number
     }
 
-    // Outlives the view update that asked for it, the simulation changes the input many times a second.
+    // Outlives the view update that asked for it. Only the latest wish is painted, the slider asks many times a second.
     private func showSky(_ input: SceneInput) {
-        let evening = input.light.isEvening
-        let key = evening ? "evening" : "\(Int(input.sun.azimuth.rounded()))-\(Int(input.sun.elevation.rounded()))"
+        let sun = SkyModel.sunDirection(input.sun, isEvening: input.light.isEvening)
+        let key = "\(Int((sun.x * 45).rounded())) \(Int((sun.y * 60).rounded())) \(Int((sun.z * 45).rounded()))"
         skyKey = key
         if let known = skies[key] { return environment = known }
+        guard !isPainting else { return }
+        isPainting = true
         Task {
-            guard let made = try? await SkyModel.environment(isEvening: evening, sun: input.sun) else { return }
-            if skies.count > 16 { skies.removeAll() }
-            skies[key] = made
-            guard skyKey == key else { return }
-            environment = made
-            glows = canGlow && evening && applied?.isEconomy == false
+            let made = try? await SkyModel.environment(sun: sun)
+            isPainting = false
+            if let made {
+                if skies.count > 16 { skies.removeAll() }
+                skies[key] = made
+                environment = made
+                glows = canGlow && applied?.light.isEvening == true && applied?.isEconomy == false
+            }
+            if skyKey != key, let applied { showSky(applied) }
         }
     }
 

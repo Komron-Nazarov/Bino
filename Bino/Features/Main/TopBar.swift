@@ -10,8 +10,8 @@ struct TopBar: View {
             HStack(spacing: Metrics.Space.s) {
                 roleSwitch
                 Spacer(minLength: 0)
-                iconButton(model.light.isEvening ? "sun.max" : "moon", label: model.light.isEvening ? Strings.Light.day : Strings.Light.evening) {
-                    model.light.isEvening.toggle()
+                iconButton(model.isEvening ? "sun.max" : "moon", label: model.isEvening ? Strings.Light.day : Strings.Light.evening) {
+                    model.toggleEvening()
                 }
                 iconButton("gearshape", label: Strings.Settings.title) { model.sheet = .settings }
             }

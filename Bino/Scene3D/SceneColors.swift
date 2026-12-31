@@ -40,4 +40,12 @@ extension UIColor {
             red: a.0 + (b.0 - a.0) * share, green: a.1 + (b.1 - a.1) * share, blue: a.2 + (b.2 - a.2) * share, alpha: 1
         )
     }
+
+    // Channels as light amounts, for shaders.
+    var linear: SIMD3<Float> {
+        var (r, g, b, a) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+        getRed(&r, green: &g, blue: &b, alpha: &a)
+        let channels = SIMD3(Float(r), Float(g), Float(b))
+        return SIMD3((0..<3).map { channels[$0] <= 0.04045 ? channels[$0] / 12.92 : pow((channels[$0] + 0.055) / 1.055, 2.4) })
+    }
 }

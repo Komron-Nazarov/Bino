@@ -4,6 +4,8 @@ enum WindowLights: String, CaseIterable { case off, random, all, selected }
 
 struct LightOptions: Equatable {
     var isEvening = false
+    // Clock time outside, in minutes after midnight.
+    var minutes = 690.0
     var windows = WindowLights.random
     var facade = true
     var yard = true

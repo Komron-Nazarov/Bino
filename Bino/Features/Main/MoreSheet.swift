@@ -12,7 +12,7 @@ struct MoreSheet: View {
             case .sales: SalesMore(model: model)
             case .apartment: ApartmentMore(model: model, apartment: apartment)
             }
-            if model.mode != .apartment { LightSection(light: $model.light) }
+            if model.mode != .apartment { LightSection(light: $model.light, isEvening: model.isEvening, toggle: model.toggleEvening) }
         }
         .presentationDetents([.medium, .large])
     }
@@ -20,11 +20,21 @@ struct MoreSheet: View {
 
 struct LightSection: View {
     @Binding var light: LightOptions
+    let isEvening: Bool
+    let toggle: () -> Void
 
     var body: some View {
         Section {
-            Toggle(Strings.Light.evening, isOn: $light.isEvening)
-            if light.isEvening {
+            HStack(spacing: Metrics.Space.m) {
+                Text(Strings.Light.time)
+                Slider(value: Binding { light.minutes } set: { light.minutes = $0; light.isEvening = false }, in: 300...1_380)
+                    .accessibilityLabel(Strings.Light.time)
+                    .accessibilityValue(Formats.clock(Int(light.minutes)))
+                Text(Formats.clock(Int(light.minutes)))
+                    .monospacedDigit()
+            }
+            Toggle(Strings.Light.evening, isOn: Binding { isEvening } set: { _ in toggle() })
+            if isEvening {
                 Picker(Strings.Light.windows, selection: $light.windows) {
                     ForEach(WindowLights.allCases, id: \.self) { Text(Strings.Light.windows($0)).tag($0) }
                 }
@@ -34,7 +44,7 @@ struct LightSection: View {
         } header: {
             SectionHeader(text: Strings.Light.title)
         } footer: {
-            if light.isEvening { SectionHeader(text: Strings.Light.footnote) }
+            if isEvening { SectionHeader(text: Strings.Light.footnote) }
         }
     }
 }

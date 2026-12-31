@@ -51,12 +51,12 @@ struct ProjectStore {
         get {
             guard let words = text(.light)?.split(separator: ",").map(String.init) else { return LightOptions() }
             return LightOptions(
-                isEvening: words.contains("evening"), windows: words.lazy.compactMap(WindowLights.init).first ?? .random,
+                isEvening: words.contains("evening"), minutes: words.lazy.compactMap(Double.init).first ?? 690, windows: words.lazy.compactMap(WindowLights.init).first ?? .random,
                 facade: words.contains("facade"), yard: words.contains("yard")
             )
         }
         nonmutating set {
-            let words = [newValue.isEvening ? "evening" : nil, newValue.windows.rawValue, newValue.facade ? "facade" : nil, newValue.yard ? "yard" : nil]
+            let words = [newValue.isEvening ? "evening" : nil, newValue.windows.rawValue, newValue.facade ? "facade" : nil, newValue.yard ? "yard" : nil, String(newValue.minutes)]
             save(words.compactMap(\.self).joined(separator: ","), .light)
         }
     }

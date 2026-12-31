@@ -3,7 +3,9 @@ import SwiftUI
 enum Motion {
     static let splashHold = Duration.seconds(0.8)
     static let interfaceDuration = 0.3
-    static let sceneDuration = 0.8
+    static let sceneDuration = 1.5
+    static let openingDuration = 3.2
+    static let flightDuration = 26.0
     static let simulationMonth = Duration.seconds(0.55)
     static let simulationFrame = Duration.milliseconds(33)
 

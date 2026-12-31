@@ -91,7 +91,7 @@ struct SceneView: View {
                 lastDrag = value.translation
             }
             .onEnded { _ in
-                if isCarrying { onDrop() }
+                if isCarrying { onDrop() } else { controller.endDrag() }
                 (lastDrag, isCarrying) = (.zero, false)
             }
     }

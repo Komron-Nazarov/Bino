@@ -190,7 +190,9 @@ final class SceneController {
         particles?.advance(seconds)
         defer {
             let place = camera.camera.transformMatrix(relativeTo: nil)
-            effects.update { $0.cameraToWorld = place }
+            // Only a close look has soft surroundings; from afar everything is sharp.
+            let near = camera.isFirstPerson ? 0 : 1 - simd_smoothstep(38, 75, camera.pose.distance), focus = SIMD2(camera.pose.distance, near)
+            effects.update { ($0.cameraToWorld, $0.focus) = (place, focus) }
         }
         if isInside, let walk, let interior {
             let step = min(seconds, 0.1)
@@ -226,6 +228,14 @@ final class SceneController {
         } else {
             camera.orbit(yaw: -x, pitch: y)
         }
+    }
+
+    func endDrag() { camera.release() }
+
+    // Slow pass around the house.
+    func startFlight() {
+        guard let house, applied?.interior == nil, !reduceMotion else { return }
+        camera.tour(around: CameraRig.framing(width: PlotArea(house: house.house).halfWidth * 2, height: Float(house.house.height)), duration: Motion.flightDuration)
     }
 
     func followMotion(_ isOn: Bool) { motion.run(isOn) }
@@ -368,7 +378,13 @@ final class SceneController {
             ))
         }
         #endif
-        camera.fly(to: pose, duration: previous == nil || reduceMotion ? 0 : Motion.sceneDuration)
+        camera.isGliding = !reduceMotion
+        guard previous == nil, !reduceMotion else { return camera.fly(to: pose, duration: reduceMotion ? 0 : Motion.sceneDuration) }
+        // The first look starts further away and higher.
+        var start = pose
+        (start.yaw, start.pitch, start.distance) = (pose.yaw - 0.35, pose.pitch + 0.22, pose.distance * 1.35)
+        camera.set(start)
+        camera.fly(to: pose, duration: Motion.openingDuration)
     }
 
     private func shadowReach(_ house: House) -> Float {

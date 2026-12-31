@@ -3,9 +3,20 @@ import SwiftUI
 struct MoreSheet: View {
     @Bindable var model: MainViewModel
     let apartment: ApartmentViewModel
+    let canFly: Bool
+    let fly: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         SheetFrame(title: Strings.mode(model.mode)) {
+            if model.mode != .apartment, canFly, !reduceMotion {
+                Section {
+                    Button(Strings.flight, systemImage: "video") {
+                        model.sheet = nil
+                        fly()
+                    }
+                }
+            }
             switch model.mode {
             case .project: ProjectMore(model: model)
             case .construction: ConstructionMore(model: model)

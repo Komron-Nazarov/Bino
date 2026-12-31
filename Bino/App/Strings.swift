@@ -6,6 +6,7 @@ enum Strings {
     static let more = "Ещё"
     static let done = "Готово"
     static let selected = "Выбрано"
+    static let flight = "Облёт дома"
     static let loading = "Готовим 3D-сцену"
 
     enum Settings {

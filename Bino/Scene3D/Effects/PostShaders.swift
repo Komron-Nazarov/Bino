@@ -3,7 +3,7 @@ enum PostShaders {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Settings { float4x4 cameraToWorld; float4 lens; float4 sun; float4 sky; float4 ground; float4 glow; float4 look; float4 roads; float4 haze; float4 sunHaze; float4 sunPlace; };
+    struct Settings { float4x4 cameraToWorld; float4 lens; float4 sun; float4 sky; float4 ground; float4 glow; float4 look; float4 roads; float4 haze; float4 sunHaze; float4 look2; float4 sunPlace; };
     struct Corner { float4 position [[position]]; float2 uv; };
 
     vertex Corner cover(uint id [[vertex_id]]) {
@@ -256,10 +256,23 @@ enum PostShaders {
 
     fragment float4 shrink(Corner in [[stage_in]], texture2d<float> glow [[texture(0)]]) { return glow.sample(smooth, in.uv); }
 
-    static float3 finish(float3 c, float2 uv, texture2d<float> glow, texture2d<float> wide, constant Settings &s) {
+    fragment float4 shrinkScene(Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], constant Settings &s [[buffer(0)]]) {
+        return float4(encoded(scene.sample(smooth, in.uv).rgb, s.glow.z), 1);
+    }
+
+    static float3 finish(float3 c, float2 uv, texture2d<float> glow, texture2d<float> wide, texture3d<float> lookup, constant Settings &s) {
         if (s.glow.y > 0) {
             float3 light = (glow.sample(smooth, uv).rgb + wide.sample(smooth, uv).rgb * 1.3) * s.glow.y;
             c = 1 - (1 - min(c, 1.0)) * exp(-light);
+        }
+        if (s.look2.x > 0) {
+            float size = lookup.get_width();
+            float3 graded = lookup.sample(smooth, saturate(c) * (size - 1) / size + 0.5 / size).rgb;
+            c = graded + max(c - 1, 0.0);
+        }
+        if (s.look2.y > 0) {
+            float2 p = (uv - 0.5) * float2(0.9, 1.1);
+            c *= 1 - 0.3 * smoothstep(0.14, 0.66, dot(p, p));
         }
         return decoded(c, s.glow.w);
     }
@@ -267,11 +280,16 @@ enum PostShaders {
     fragment float4 screen(
         Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> map [[texture(1)]], texture2d<float> shade [[texture(2)]],
         texture2d<float> mirror [[texture(3)]], texture2d<float> glow [[texture(4)]], depth2d<float> depth [[texture(5)]],
-        texture2d<float> wide [[texture(6)]], texture2d<float> beams [[texture(7)]], constant Settings &s [[buffer(0)]]
+        texture2d<float> wide [[texture(6)]], texture2d<float> beams [[texture(7)]],
+        texture2d<float> soft [[texture(8)]], texture3d<float> lookup [[texture(9)]], constant Settings &s [[buffer(0)]]
     ) {
         float4 source = picture(scene, in.uv, s);
         float3 c = source.rgb;
         float centre = metres(depth.read(min(uint2(in.uv * float2(depth.get_width(), depth.get_height())), uint2(depth.get_width() - 1, depth.get_height() - 1))), s);
+        if (s.look2.w > 0) {
+            float blurred = saturate(abs(centre - s.look2.z) / max(centre, 0.1) * 1.7 - 0.42) * s.look2.w;
+            c = mix(c, soft.sample(smooth, in.uv).rgb, blurred);
+        }
         bool shades = s.ground.z > 0 || s.ground.w > 0, mirrors = s.ground.x > 0;
         if (centre < skyDistance && (shades || mirrors)) {
             // Small textures are read with regard to depth, otherwise they leave halos around edges.
@@ -314,13 +332,13 @@ enum PostShaders {
             float light = dot(s.haze.w > 0 ? s.haze.rgb : s.sky.rgb, float3(0.33));
             c += streaks(in.uv, float(scene.get_width()) / scene.get_height(), s.ground.y) * s.look.y * (0.35 + 0.65 * light);
         }
-        return float4(finish(c, in.uv, glow, wide, s), source.a);
+        return float4(finish(c, in.uv, glow, wide, lookup, s), source.a);
     }
 
     fragment float4 flatScreen(Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> glow [[texture(4)]], texture2d<float> wide [[texture(6)]],
-        constant Settings &s [[buffer(0)]]) {
+        texture3d<float> lookup [[texture(9)]], constant Settings &s [[buffer(0)]]) {
         float4 source = picture(scene, in.uv, s);
-        return float4(finish(source.rgb, in.uv, glow, wide, s), source.a);
+        return float4(finish(source.rgb, in.uv, glow, wide, lookup, s), source.a);
     }
     """
 }

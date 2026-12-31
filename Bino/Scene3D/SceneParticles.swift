@@ -38,7 +38,7 @@ final class SceneParticles {
         dust.root.isEnabled = isOn && isOutside && isBuilding && !isRaining && progress[.excavation] > 0 && progress[.roof] < 1
         smoke.root.isEnabled = isOn && isOutside && isBuilding
         sparks.isEnabled = isOn && isOutside && progress[.foundation] == 1 && progress[.frame] < 1
-        leaves.isEnabled = isOn && isOutside && !isRaining && (9...11).contains(input.season)
+        leaves.isEnabled = isOn && isOutside && !isRaining && !input.light.isEvening && (9...11).contains(input.season)
 
         // The welder moves along the south edge as the floors go up.
         let share = (Float(progress.month) * 0.37).truncatingRemainder(dividingBy: 1)

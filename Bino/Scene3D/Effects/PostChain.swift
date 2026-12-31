@@ -26,12 +26,14 @@ final class PostChain {
         var haze = SIMD4<Float>()
         // The w component is the strength of the rays.
         var sunHaze = SIMD4<Float>()
+        // Colour grading, vignette, distance of the sharp place, blur of the rest.
+        var look2 = SIMD4<Float>()
         // Place of the sun on the screen.
         var sunPlace = SIMD4<Float>()
     }
 
     private struct Work {
-        let distance, shade, softShade, mirror, bright, glow, small, wide, rays: any MTLTexture
+        let distance, shade, softShade, mirror, bright, glow, small, wide, rays, half, soft: any MTLTexture
         let width, height: Int
     }
 
@@ -40,11 +42,14 @@ final class PostChain {
     private let blur: MPSImageGaussianBlur
     private var pipelines: [String: any MTLRenderPipelineState] = [:]
     private var work: Work?
+    private let lookup: any MTLTexture
 
     init?(device: any MTLDevice) {
         guard MPSSupportsMTLDevice(device), let library = try? device.makeLibrary(source: PostShaders.source, options: nil) else { return nil }
         self.device = device
         self.library = library
+        guard let lookup = ColorGrade.texture(device: device) else { return nil }
+        self.lookup = lookup
         blur = MPSImageGaussianBlur(device: device, sigma: Self.glowRadius / Float(Self.scale))
         blur.edgeMode = .clamp
         guard pipeline("bright", .rgba16Float) != nil, pipeline("shade", .rg8Unorm) != nil, pipeline("mirror", .rgba16Float) != nil else { return nil }
@@ -108,6 +113,13 @@ final class PostChain {
         }
         settings.look = SIMD4(features.contains(.smoothEdges) && !features.usesMultisampling ? 1 : 0, frame.rain, frame.isInside ? 1 : 0, 0)
 
+        let focus = features.contains(.depthOfField) && hasDepth ? frame.focus : .zero
+        settings.look2 = SIMD4(features.contains(.grading) ? 1 : 0, features.contains(.vignette) ? 1 : 0, focus.x, focus.y)
+        if focus.y > 0 {
+            draw("shrinkScene", [source], to: work.half, &settings, buffer)
+            blur.encode(commandBuffer: buffer, sourceTexture: work.half, destinationTexture: work.soft)
+        }
+
         if hasDepth { draw("distance", [depth], to: work.distance, &settings, buffer) }
         if shades {
             draw("shade", [work.distance], to: work.shade, &settings, buffer)
@@ -121,7 +133,7 @@ final class PostChain {
             draw("shrink", [work.glow], to: work.small, &settings, buffer)
             blur.encode(commandBuffer: buffer, sourceTexture: work.small, destinationTexture: work.wide)
         }
-        return draw(hasDepth ? "screen" : "flatScreen", [source, work.distance, work.softShade, work.mirror, work.glow, depth, work.wide, work.rays], to: target, &settings, buffer)
+        return draw(hasDepth ? "screen" : "flatScreen", [source, work.distance, work.softShade, work.mirror, work.glow, depth, work.wide, work.rays, work.soft, lookup], to: target, &settings, buffer)
     }
 
     // Kept between frames; the simulator cannot draw into temporary images.
@@ -136,10 +148,11 @@ final class PostChain {
         guard let distance = make(.r32Float, 2), let shade = make(.rg8Unorm, 2), let softShade = make(.rg8Unorm, 2),
               let mirror = make(.rgba16Float, 2), let bright = make(.rgba16Float, Self.scale), let glow = make(.rgba16Float, Self.scale),
               let small = make(.rgba16Float, Self.scale * 4), let wide = make(.rgba16Float, Self.scale * 4),
-              let rays = make(.rg8Unorm, Self.scale) else { return nil }
+              let rays = make(.rg8Unorm, Self.scale),
+              let half = make(.rgba16Float, 2), let soft = make(.rgba16Float, 2) else { return nil }
         work = Work(
             distance: distance, shade: shade, softShade: softShade, mirror: mirror, bright: bright, glow: glow,
-            small: small, wide: wide, rays: rays, width: width, height: height
+            small: small, wide: wide, rays: rays, half: half, soft: soft, width: width, height: height
         )
         return work
     }

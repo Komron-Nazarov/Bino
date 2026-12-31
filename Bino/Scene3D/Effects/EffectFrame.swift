@@ -12,6 +12,8 @@ struct EffectFrame: Sendable {
     // Air far away and air near the sun, as seen on screen; w is how fast things fade in it.
     var haze = SIMD4<Float>()
     var sunHaze = SIMD4<Float>()
+    // Metres to the sharp place and how soft the rest is.
+    var focus = SIMD2<Float>()
     var wetness: Float = 0
     var rain: Float = 0
     // Middle lines of the roads: two along x, then two along z.

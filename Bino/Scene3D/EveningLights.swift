@@ -33,7 +33,7 @@ final class EveningLights {
         if let copies = try Copies(NightPainter.poolMesh(radius: 7), material: materials.lightPool, at: spots) { yard.addChild(copies.entity) }
         // Keeps the ground readable after sunset.
         let sky = fill
-        sky.components.set(DirectionalLightComponent(color: SceneColors.sun.mixed(with: .white, 0.5), intensity: 420))
+        sky.components.set(DirectionalLightComponent(color: SceneColors.sun.mixed(with: .white, 0.5), intensity: 620))
         sky.look(at: .zero, from: Vector(-40, 90, 60), relativeTo: nil)
         root.addChild(sky)
         root.addChild(facade)

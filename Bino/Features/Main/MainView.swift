@@ -46,7 +46,7 @@ struct MainView: View {
         .sheet(item: $model.sheet) { sheet in
             Group {
                 switch sheet {
-                case .more: MoreSheet(model: model, apartment: apartment)
+                case .more: MoreSheet(model: model, apartment: apartment, canFly: settings.showsScene) { scene.startFlight() }
                 case .settings: SettingsView()
                 case .catalog: CatalogSheet(model: model)
                 case .facade: FacadeSheet(model: model)

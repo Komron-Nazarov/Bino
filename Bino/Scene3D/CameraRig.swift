@@ -25,6 +25,10 @@ final class CameraRig {
     let camera = PerspectiveCamera()
     private(set) var pose = CameraPose(target: .zero, yaw: 0.75, pitch: 0.42, distance: 150)
     private var flight: (from: CameraPose, to: CameraPose, elapsed: Double, duration: Double)?
+    private var route: (poses: [CameraPose], elapsed: Double, duration: Double)?
+    private var spin = SIMD2<Float>.zero
+    private var isHeld = false
+    var isGliding = true
     var limits: ClosedRange<Float> = 30...400
 
     init() {
@@ -33,7 +37,7 @@ final class CameraRig {
     }
 
     func set(_ pose: CameraPose) {
-        flight = nil
+        stop()
         self.pose = pose
         apply()
     }
@@ -58,30 +62,88 @@ final class CameraRig {
         // Turn the short way round.
         var goal = pose
         goal.yaw = self.pose.yaw + remainder(pose.yaw - self.pose.yaw, 2 * .pi)
+        stop()
         flight = (self.pose, goal, 0, duration)
     }
 
+    // A slow pass: down to the street, along the facade, up over the roof and back.
+    func tour(around base: CameraPose, duration: Double) {
+        stop()
+        func shot(_ yaw: Float, _ pitch: Float, _ distance: Float, _ lift: Float) -> CameraPose {
+            CameraPose(
+                target: base.target + Vector(0, lift * base.distance, 0), yaw: base.yaw + yaw, pitch: pitch,
+                distance: max(base.distance * distance, min(limits.lowerBound, base.distance))
+            )
+        }
+        var start = pose
+        start.yaw = base.yaw + remainder(pose.yaw - base.yaw, 2 * .pi)
+        route = ([start, shot(-0.3, 0.17, 0.76, 0), shot(-0.05, 0.13, 0.56, -0.02), shot(0.28, 0.16, 0.6, 0.02), shot(0.42, 0.55, 0.88, 0), base], 0, duration)
+    }
+
+    private func stop() { (flight, route, spin) = (nil, nil, .zero) }
+
+    // The finger has left the screen: the turn dies away on its own.
+    func release() { isHeld = false }
+
     func orbit(yaw: Float, pitch: Float) {
-        flight = nil
+        (flight, route, isHeld) = (nil, nil, true)
+        spin = isGliding ? spin * 0.6 + SIMD2(yaw, pitch) * 0.4 * 60 : .zero
+        turn(yaw: yaw, pitch: pitch)
+    }
+
+    private func turn(yaw: Float, pitch: Float) {
         pose.yaw += yaw
         pose.pitch = min(max(pose.pitch + pitch, 0.06), 1.45)
         apply()
     }
 
     func zoom(from start: Float, by factor: Float) {
-        flight = nil
+        stop()
         pose.distance = min(max(start / factor, limits.lowerBound), limits.upperBound)
         apply()
     }
 
     func advance(_ seconds: Double) {
+        if var trip = route {
+            trip.elapsed += seconds
+            let share = min(trip.elapsed / trip.duration, 1), eased = Float(share * share * (3 - 2 * share))
+            pose = Self.along(trip.poses, eased)
+            route = share < 1 ? trip : nil
+            return apply()
+        }
+        if !isHeld, spin != .zero {
+            let step = Float(min(seconds, 0.05))
+            turn(yaw: spin.x * step, pitch: spin.y * step)
+            spin *= exp(-step * 5)
+            if simd_length(spin) < 0.01 { spin = .zero }
+        }
         guard var current = flight else { return }
         current.elapsed += seconds
         let t = min(current.elapsed / current.duration, 1)
-        let eased = Float(t * t * (3 - 2 * t))
+        let eased = Float(t * t * t * (t * (t * 6 - 15) + 10))
         pose = .mix(current.from, current.to, eased)
+        // A turn round the house swings outwards a little.
+        pose.distance *= 1 + sin(eased * .pi) * min(abs(current.to.yaw - current.from.yaw), 2) * 0.05
         flight = t < 1 ? current : nil
         apply()
+    }
+
+    // Smooth curve through all poses.
+    private static func along(_ poses: [CameraPose], _ share: Float) -> CameraPose {
+        let place = share * Float(poses.count - 1), index = min(Int(place), poses.count - 2), t = place - Float(index)
+        let (a, b, c, d) = (poses[max(index - 1, 0)], poses[index], poses[index + 1], poses[min(index + 2, poses.count - 1)])
+        func curve(_ a: Float, _ b: Float, _ c: Float, _ d: Float) -> Float {
+            let first = 2 * b + (c - a) * t, second = (2 * a - 5 * b + 4 * c - d) * t * t, third = (3 * b - a - 3 * c + d) * t * t * t
+            return (first + second + third) / 2
+        }
+        return CameraPose(
+            target: Vector(
+                curve(a.target.x, b.target.x, c.target.x, d.target.x), curve(a.target.y, b.target.y, c.target.y, d.target.y),
+                curve(a.target.z, b.target.z, c.target.z, d.target.z)
+            ),
+            yaw: curve(a.yaw, b.yaw, c.yaw, d.yaw), pitch: max(curve(a.pitch, b.pitch, c.pitch, d.pitch), 0.04),
+            distance: curve(a.distance, b.distance, c.distance, d.distance)
+        )
     }
 
     private(set) var isFirstPerson = false
@@ -89,7 +151,7 @@ final class CameraRig {
     // Eye level view for the walk and the window. The orbit pose waits untouched.
     func look(from eye: Vector, along direction: Vector, fieldOfView: Float = 86) {
         isFirstPerson = true
-        flight = nil
+        stop()
         setLens(fieldOfView, near: 0.05)
         camera.look(at: eye + direction, from: eye, relativeTo: nil)
     }

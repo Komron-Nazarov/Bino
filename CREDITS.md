@@ -1,0 +1,25 @@
+# Credits
+
+## Textures
+
+All of them come from [Poly Haven](https://polyhaven.com) under [CC0](https://polyhaven.com/license). Colours were made neutral so that the app tints them, sizes were reduced. The files are in `Bino/Resources/Textures`.
+
+| Files | Asset | Author | Page | License |
+| --- | --- | --- | --- | --- |
+| `plaster_*.jpg` | White Plaster 02 | Rob Tuytel | https://polyhaven.com/a/white_plaster_02 | CC0 |
+| `brick_*.jpg` | Red Brick 03 | Rob Tuytel | https://polyhaven.com/a/red_brick_03 | CC0 |
+| `concrete_*.jpg` | Concrete Wall 007 | Dario Barresi, Rico Cilliers, Charlotte Baglioni | https://polyhaven.com/a/concrete_wall_007 | CC0 |
+| `asphalt_*.jpg` | Asphalt 02 | Rob Tuytel | https://polyhaven.com/a/asphalt_02 | CC0 |
+| `rust_*.jpg` | Rusty Metal 02 | Rob Tuytel | https://polyhaven.com/a/rusty_metal_02 | CC0 |
+| `grass_*.jpg` | Leafy Grass | Charlotte Baglioni | https://polyhaven.com/a/leafy_grass | CC0 |
+| `flagstone_*.jpg` | Pavement 02 | Dario Barresi, Charlotte Baglioni | https://polyhaven.com/a/pavement_02 | CC0 |
+| `soil_*.jpg` | Forest Ground 01 | Rob Tuytel | https://polyhaven.com/a/forrest_ground_01 | CC0 |
+
+## Made for this project
+
+| What | Where | License |
+| --- | --- | --- |
+| Stone, wood, metal, tile, fabric and leaf textures | `Bino/Scene3D/SurfaceTextures.swift`, `LeafPainter.swift` | Own work |
+| Trees, cars, houses, street, hills | `Bino/Scene3D` | Own work |
+| Rooms, doors, furniture | `Bino/Scene3D/Interior` | Own work |
+| App icon | CoreGraphics script | Own work |

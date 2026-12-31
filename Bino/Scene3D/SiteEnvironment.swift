@@ -196,7 +196,9 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
 
     private func wall(_ tone: (material: String, share: CGFloat)) -> PhysicallyBasedMaterial {
         let entry = Materials.material(tone.material)
-        return materials.surface(entry.surface, tint: UIColor(entry.color).mixed(with: SceneColors.soil, tone.share), roughness: entry.roughness)
+        // Older houses are less clean than the new one.
+        let surface = tone.share > 0 ? .concrete : entry.surface
+        return materials.surface(surface, tint: UIColor(entry.color).mixed(with: SceneColors.soil, tone.share), roughness: entry.roughness)
     }
 
     // Windows of distant houses are painted, not modelled. One tile holds four by four windows.

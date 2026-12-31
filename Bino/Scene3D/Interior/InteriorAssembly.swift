@@ -192,9 +192,8 @@ final class InteriorAssembly {
 
     // Facade plaster is far too coarse for a room; brick and wood keep their relief.
     private func smooth(_ id: String) -> PhysicallyBasedMaterial {
-        var material = materials.material(id)
-        if Materials.material(id).group == .plaster { material.normal = .init() }
-        return material
+        let entry = Materials.material(id)
+        return entry.group == .plaster ? materials.plain(UIColor(entry.color), roughness: 0.95) : materials.material(id)
     }
 
     // MARK: Furniture
@@ -232,9 +231,9 @@ final class InteriorAssembly {
 
     private func material(_ surface: FurnitureSurface) -> any RealityKit.Material {
         let body: PhysicallyBasedMaterial = switch surface {
-        case .fabric: materials.surface(.plaster, tint: SceneColors.fabric)
-        case .accent: materials.surface(.plaster, tint: SceneColors.fabricAccent)
-        case .linen: materials.surface(.plaster, tint: SceneColors.linen)
+        case .fabric: materials.surface(.fabric, tint: SceneColors.fabric)
+        case .accent: materials.surface(.fabric, tint: SceneColors.fabricAccent)
+        case .linen: materials.surface(.fabric, tint: SceneColors.linen)
         case .wood: materials.material("WoodWalnut")
         case .white: materials.plain(SceneColors.porcelain, roughness: 0.35)
         case .metal: materials.plain(SceneColors.concrete, roughness: 0.3, metallic: 0.9)

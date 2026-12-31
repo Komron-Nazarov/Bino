@@ -9,6 +9,7 @@ final class SceneMaterials {
         let color: TextureResource
         let normal: TextureResource
         let roughness: TextureResource
+        var occlusion: TextureResource?
     }
 
     private var textures: [SurfaceKind: Textures] = [:]
@@ -23,6 +24,7 @@ final class SceneMaterials {
         await withTaskGroup(of: (SurfaceKind, Textures?).self) { group in
             for kind in SurfaceKind.allCases {
                 group.addTask {
+                    if kind.isPhoto, let photo = await Self.photo(kind) { return (kind, photo) }
                     guard let images = SurfacePainter(size: kind.pixels).paint(kind) else { return (kind, nil) }
                     async let color = TextureResource(image: images.color, options: .init(semantic: .color))
                     async let normal = TextureResource(image: images.normal, options: .init(semantic: .normal))
@@ -34,11 +36,24 @@ final class SceneMaterials {
         }
     }
 
+    private nonisolated static func photo(_ kind: SurfaceKind) async -> Textures? {
+        func file(_ map: String, _ semantic: TextureResource.Semantic) async throws -> TextureResource {
+            guard let url = Bundle.main.url(forResource: "\(kind.rawValue)_\(map)", withExtension: "jpg") else { throw CocoaError(.fileNoSuchFile) }
+            return try await TextureResource(contentsOf: url, options: .init(semantic: semantic))
+        }
+        async let color = file("color", .color)
+        async let normal = file("normal", .normal)
+        async let roughness = file("roughness", .scalar)
+        async let occlusion = file("occlusion", .scalar)
+        return try? await Textures(color: color, normal: normal, roughness: roughness, occlusion: occlusion)
+    }
+
     func surface(_ kind: SurfaceKind, tint: UIColor, roughness: Float = 1, metallic: Float = 0) -> PhysicallyBasedMaterial {
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: tint, texture: textures[kind].map { sampled($0.color) })
         material.roughness = .init(scale: roughness, texture: textures[kind].map { sampled($0.roughness) })
         if let normal = textures[kind]?.normal { material.normal = .init(texture: sampled(normal)) }
+        if let map = textures[kind]?.occlusion { material.ambientOcclusion = .init(texture: sampled(map)) }
         material.metallic = .init(floatLiteral: metallic)
         material.textureCoordinateTransform = .init(scale: SIMD2(repeating: 1 / kind.tile))
         return material

@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 
 enum SurfaceKind: String, CaseIterable, Sendable {
-    case plaster, brick, stone, wood, metal, ceramic, concrete, asphalt, grass, leaves
+    case plaster, brick, stone, wood, metal, ceramic, concrete, asphalt, grass, leaves, rust, flagstone, soil, fabric
 
     // Patterns with thin joints need the detail, the rest is soft noise.
     var pixels: Int {
@@ -13,13 +13,23 @@ enum SurfaceKind: String, CaseIterable, Sendable {
         }
     }
 
+    // The rest is drawn in code.
+    var isPhoto: Bool {
+        switch self {
+        case .plaster, .brick, .concrete, .asphalt, .grass, .rust, .flagstone, .soil: true
+        default: false
+        }
+    }
+
     // Size of one repeat in metres. Facade tiles divide the 3 m floor evenly.
     var tile: Float {
         switch self {
-        case .plaster, .stone, .wood, .concrete: 3
-        case .brick, .ceramic, .metal: 1.5
+        case .plaster, .stone, .wood, .concrete, .flagstone: 3
+        case .brick: 1
+        case .ceramic, .metal, .rust: 1.5
         case .asphalt: 6
-        case .grass: 9
+        case .grass, .soil: 5
+        case .fabric: 0.24
         case .leaves: 2
         }
     }
@@ -85,6 +95,15 @@ struct SurfacePainter: Sendable {
             height = fractal(periods: [70, 150, 256], seed: 15)
             shade = mix(fractal(periods: [2, 5, 12, 40], seed: 16), height, 0.45, low: 0.62, high: 1.08)
             bump = 2.5
+        case .fabric:
+            let weave = drawn { drawWeave($0) }
+            height = mix(weave, fractal(periods: [64, 128], seed: 19), 0.3, low: 0, high: 1)
+            shade = mix(weave, fractal(periods: [4, 9], seed: 20), 0.4, low: 0.88, high: 1.03)
+            bump = 0.5
+            rough = (1, 0.05)
+        case .rust, .flagstone, .soil:
+            height = fractal(periods: [30, 90], seed: 21)
+            shade = mix(fractal(periods: [4, 12], seed: 22), height, 0.4, low: 0.6, high: 1)
         case .leaves:
             height = fractal(periods: [40, 90, 160], seed: 17)
             shade = mix(height, fractal(periods: [8, 20], seed: 18), 0.3, low: 0.45, high: 1.15)
@@ -178,6 +197,20 @@ struct SurfacePainter: Sendable {
                         x: x + shift + gap / 2, y: Double(row) * height + gap / 2, width: width - gap, height: height - gap
                     ))
                 }
+            }
+        }
+    }
+
+    private func drawWeave(_ context: CGContext) {
+        let count = 48, step = 1 / Double(count)
+        for row in 0..<count {
+            for column in 0..<count {
+                let isOver = (row + column) % 2 == 0
+                context.setFillColor(gray: isOver ? 1 : 0.6, alpha: 1)
+                context.fillEllipse(in: CGRect(
+                    x: (Double(column) + (isOver ? 0 : 0.12)) * step, y: (Double(row) + (isOver ? 0.12 : 0)) * step,
+                    width: step * (isOver ? 1 : 0.76), height: step * (isOver ? 0.76 : 1)
+                ))
             }
         }
     }

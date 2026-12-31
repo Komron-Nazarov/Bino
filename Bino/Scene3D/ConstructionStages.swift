@@ -80,7 +80,7 @@ final class ConstructionStages {
     }
 
     private func buildCrane() throws {
-        let yellow = materials.plain(SceneColors.safety, roughness: 0.5)
+        let yellow = materials.surface(.rust, tint: SceneColors.safety, roughness: 0.9, metallic: 0.2)
         let step = Self.mastStep, half: Float = 0.8, bar: Float = 0.14
         var segment = MeshWriter()
         for x in [-half, half] {
@@ -125,7 +125,7 @@ final class ConstructionStages {
         ground.ground(x: hole.x.upperBound...plot.x.upperBound, z: hole.z, y: -0.03)
         var cover = MeshWriter()
         cover.ground(x: hole.x, z: hole.z, y: -0.03)
-        let grass = materials.surface(.grass, tint: SceneColors.grass), earth = materials.surface(.asphalt, tint: SceneColors.soil)
+        let grass = materials.surface(.grass, tint: SceneColors.grass), earth = materials.surface(.soil, tint: SceneColors.soil)
         for (entity, writer, material) in [(lawn, ground, grass), (soil, ground, earth), (lid, cover, grass), (soilLid, cover, earth)] {
             entity.addChild(flat(try writer.mesh(), material))
         }
@@ -143,14 +143,14 @@ final class ConstructionStages {
             walls.quad(top[index], top[next], bottom[next], bottom[index])
         }
         walls.ground(x: inner.x, z: inner.z, y: y)
-        pit.addChild(ModelEntity(mesh: try walls.mesh(), materials: [materials.surface(.asphalt, tint: SceneColors.soil)]))
+        pit.addChild(ModelEntity(mesh: try walls.mesh(), materials: [materials.surface(.soil, tint: SceneColors.soil)]))
 
         var heap = MeshWriter()
         for (index, share) in [Float(0.15), 0.4, 0.62, 0.88].enumerated() {
             let x = area.plot.x.lowerBound + share * (area.plot.x.upperBound - area.plot.x.lowerBound)
             heap.blob(centre: Vector(x, 0, area.plot.z.lowerBound + 5), radius: Vector(5.5, 3, 3.4), seed: index, rings: 6, segments: 12)
         }
-        heaps.addChild(ModelEntity(mesh: try heap.mesh(), materials: [materials.surface(.asphalt, tint: SceneColors.soil)]))
+        heaps.addChild(ModelEntity(mesh: try heap.mesh(), materials: [materials.surface(.soil, tint: SceneColors.soil)]))
 
         var concrete = MeshWriter(), rods = MeshWriter()
         for part in house.parts where part.baseFloor == 0 {
@@ -171,7 +171,7 @@ final class ConstructionStages {
             }
         }
         slab.addChild(ModelEntity(mesh: try concrete.mesh(), materials: [materials.surface(.concrete, tint: SceneColors.concrete)]))
-        rebar.addChild(ModelEntity(mesh: try rods.mesh(), materials: [materials.material("MetalCopper")]))
+        rebar.addChild(ModelEntity(mesh: try rods.mesh(), materials: [materials.surface(.rust, tint: SceneColors.trunk, metallic: 0.3)]))
     }
 
     private func buildFence() throws {
@@ -206,7 +206,7 @@ final class ConstructionStages {
         }
         fence.addChild(ModelEntity(mesh: try panels.mesh(), materials: [materials.plain(SceneColors.paving, roughness: 0.7)]))
         fence.addChild(ModelEntity(mesh: try posts.mesh(), materials: [materials.material("MetalGraphite")]))
-        fence.addChild(ModelEntity(mesh: try cabins.mesh(), materials: [materials.plain(SceneColors.safety, roughness: 0.6)]))
+        fence.addChild(ModelEntity(mesh: try cabins.mesh(), materials: [materials.surface(.rust, tint: SceneColors.safety, metallic: 0.2)]))
         marking.addChild(ModelEntity(mesh: try stakes.mesh(), materials: [materials.plain(SceneColors.safety)]))
     }
 
@@ -243,8 +243,8 @@ final class ConstructionStages {
             metal.box(centre: play + Vector(x, 1.35, 0), size: Vector(0.04, 1.7, 0.04))
             wood.box(centre: play + Vector(x, 0.5, 0), size: Vector(0.5, 0.06, 0.3))
         }
-        yard.addChild(flat(try paving.mesh(), materials.surface(.stone, tint: SceneColors.paving)))
-        yard.addChild(flat(try sand.mesh(), materials.surface(.asphalt, tint: SceneColors.safety.mixed(with: SceneColors.paving, 0.6))))
+        yard.addChild(flat(try paving.mesh(), materials.surface(.flagstone, tint: SceneColors.paving)))
+        yard.addChild(flat(try sand.mesh(), materials.surface(.soil, tint: SceneColors.safety.mixed(with: SceneColors.paving, 0.6))))
         yard.addChild(ModelEntity(mesh: try wood.mesh(), materials: [materials.material("WoodLarch")]))
         yard.addChild(ModelEntity(mesh: try metal.mesh(), materials: [materials.material("MetalGraphite")]))
         yard.addChild(ModelEntity(mesh: try lamps.mesh(), materials: [UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.3))]))

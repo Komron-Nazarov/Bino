@@ -306,6 +306,15 @@ final class SceneController {
             let yaw = atan2(first.face.normal.x, first.face.normal.z)
             pose = closeUp(of: centre, facing: yaw, house: house.house)
         }
+        #if DEBUG
+        // -camera "yaw,pitch,distance,x,y,z" repeats the same shot for screenshots.
+        let numbers = (UserDefaults.standard.string(forKey: "camera") ?? "").split(separator: ",").compactMap { Float($0) }
+        if numbers.count == 6 {
+            return camera.set(CameraPose(
+                target: Vector(numbers[3], numbers[4], numbers[5]), yaw: numbers[0], pitch: numbers[1], distance: numbers[2]
+            ))
+        }
+        #endif
         camera.fly(to: pose, duration: previous == nil || reduceMotion ? 0 : Motion.sceneDuration)
     }
 

@@ -5,7 +5,7 @@ import UIKit
 // Loads each surface once and builds tinted materials from it.
 @MainActor
 final class SceneMaterials {
-    private struct Textures {
+    private struct Textures: Sendable {
         let color: TextureResource
         let normal: TextureResource
         let roughness: TextureResource
@@ -15,18 +15,17 @@ final class SceneMaterials {
     private var occlusions: [CGFloat: TextureResource] = [:]
 
     func load() async {
-        await withTaskGroup(of: (SurfaceKind, SurfaceImages?).self) { group in
+        await withTaskGroup(of: (SurfaceKind, Textures?).self) { group in
             for kind in SurfaceKind.allCases {
-                group.addTask { (kind, SurfacePainter(size: kind.pixels).paint(kind)) }
+                group.addTask {
+                    guard let images = SurfacePainter(size: kind.pixels).paint(kind) else { return (kind, nil) }
+                    async let color = TextureResource(image: images.color, options: .init(semantic: .color))
+                    async let normal = TextureResource(image: images.normal, options: .init(semantic: .normal))
+                    async let roughness = TextureResource(image: images.roughness, options: .init(semantic: .scalar))
+                    return (kind, try? await Textures(color: color, normal: normal, roughness: roughness))
+                }
             }
-            for await (kind, images) in group {
-                guard let images else { continue }
-                textures[kind] = try? await Textures(
-                    color: TextureResource(image: images.color, options: .init(semantic: .color)),
-                    normal: TextureResource(image: images.normal, options: .init(semantic: .normal)),
-                    roughness: TextureResource(image: images.roughness, options: .init(semantic: .scalar))
-                )
-            }
+            for await (kind, made) in group { textures[kind] = made }
         }
     }
 

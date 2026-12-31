@@ -7,9 +7,9 @@ enum GraphicsQuality: String, CaseIterable {
 
     var features: GraphicsFeatures {
         switch self {
-        case .low: []
+        case .low: [.smoothEdges]
         case .high: [.smoothEdges, .district, .shading, .glow, .haze, .particles, .grading, .vignette, .weather]
-        case .ultra: [.smoothEdges, .district, .shading, .glow, .haze, .contactShadows, .reflections, .sunRays, .particles, .denseParticles,
+        case .ultra: [.fullResolution, .smoothEdges, .district, .shading, .glow, .haze, .contactShadows, .reflections, .sunRays, .particles, .denseParticles,
             .grading, .vignette, .depthOfField, .weather]
         }
     }
@@ -35,21 +35,19 @@ struct GraphicsFeatures: OptionSet, Equatable, Sendable {
     // Lying snow and drops on the glass.
     static let weather = GraphicsFeatures(rawValue: 1 << 13)
 
+    // Without it the scene is drawn a little smaller and enlarged; buttons and text stay sharp.
+    static let fullResolution = GraphicsFeatures(rawValue: 1 << 14)
+
     static let named: [(name: String, feature: GraphicsFeatures)] = [
         ("smoothEdges", .smoothEdges), ("district", .district), ("shading", .shading), ("contactShadows", .contactShadows),
         ("reflections", .reflections), ("glow", .glow), ("haze", .haze), ("sunRays", .sunRays), ("particles", .particles),
         ("denseParticles", .denseParticles), ("grading", .grading), ("vignette", .vignette), ("depthOfField", .depthOfField),
-        ("weather", .weather)
+        ("weather", .weather), ("fullResolution", .fullResolution)
     ]
 
-    // Effects that need the drawn picture.
-    static let post: GraphicsFeatures = [
-        .shading, .contactShadows, .reflections, .glow, .haze, .sunRays, .particles, .grading, .vignette, .depthOfField, .weather
-    ]
-
-    // RealityKit hands over an empty depth texture while multisampling is on, so these effects smooth the edges in a shader.
+    // Effects that need to know how far everything is.
     static let depth: GraphicsFeatures = [.shading, .contactShadows, .reflections, .haze, .sunRays, .depthOfField, .weather]
-    var usesMultisampling: Bool { contains(.smoothEdges) && isDisjoint(with: Self.depth) }
+    var renderScale: Double { contains(.fullResolution) ? 1 : 0.78 }
 
     init(rawValue: Int) { self.rawValue = rawValue }
 

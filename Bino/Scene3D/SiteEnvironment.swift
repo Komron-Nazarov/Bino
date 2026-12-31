@@ -192,7 +192,7 @@ final class SiteEnvironment {
             facades.append(facade)
             root.addChild(facade)
         }
-        try add(roofs, materials.surface(.concrete, tint: SceneColors.concrete))
+        try add(roofs, materials.surface(.concrete, tint: SceneColors.concrete), castsShadow: false)
         for (surface, writer) in near { try addNeighbourPart(surface, writer) }
     }
 
@@ -220,7 +220,7 @@ final class SiteEnvironment {
         let entity = ModelEntity(mesh: try writer.mesh(), materials: [material])
         if surface == .lit { lamps.append((entity, material, materials.litRooms)) }
         if surface == .sign { lamps.append((entity, material, UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.3)))) }
-        if [.frame, .glass, .lit, .railing, .sign].contains(surface) { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+        if [.frame, .glass, .lit, .railing, .sign, .trim, .metal, .green, .base].contains(surface) { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
         root.addChild(entity)
     }
 
@@ -361,9 +361,10 @@ final class SiteEnvironment {
     // Trees by the house and on the way from the opening camera get real branches.
     private static let windReach: Float = 48
 
-    private static func isClose(_ place: Vector) -> Bool {
+    private static func detail(at place: Vector) -> TreeModule.Detail {
         let far = length(place)
-        return far < 72 || (far < 130 && blocksView(place.x, place.z))
+        if far < 72 || (far < 130 && blocksView(place.x, place.z)) { return .near }
+        return far < 190 ? .middle : .far
     }
 
     // Nothing grows right in front of the opening camera.
@@ -400,8 +401,8 @@ final class SiteEnvironment {
         }
         for variant in 0..<3 {
             let mine = places.enumerated().filter { $0.offset % 3 == variant }
-            func matrices(isNear: Bool) -> [float4x4] {
-                mine.filter { (Self.isClose($0.element.position)) == isNear }.map { item in
+            func matrices(_ detail: TreeModule.Detail) -> [float4x4] {
+                mine.filter { Self.detail(at: $0.element.position) == detail }.map { item in
                     Transform(
                         scale: Vector(repeating: item.element.size * 1.05),
                         rotation: simd_quatf(angle: Float(item.offset) * 1.7, axis: Vector(0, 1, 0)), translation: item.element.position
@@ -411,29 +412,34 @@ final class SiteEnvironment {
             let bark = materials.surface(.bark, tint: SceneColors.trunk.mixed(with: SceneColors.concrete, 0.35))
             let tint = SceneColors.leaves.mixed(with: SceneColors.leavesLight, CGFloat(variant) * 0.5)
             let core = materials.surface(.leaves, tint: tint.mixed(with: .black, 0.45)), leaves = materials.foliage(tint: tint)
-            for isNear in [true, false] {
+            for detail in [TreeModule.Detail.near, .middle, .far] {
                 var trunk = MeshWriter(), crown = MeshWriter(), cards = MeshWriter()
-                TreeModule(variant: variant).build(trunk: &trunk, crown: &crown, leaves: &cards, isFar: !isNear)
-                if isNear {
+                TreeModule(variant: variant).build(trunk: &trunk, crown: &crown, leaves: &cards, detail: detail)
+                if detail == .near {
                     // Trees by the house stand on their own, so the wind can move them; the others share one mesh.
-                    let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh(), all = matrices(isNear: true)
+                    let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh(), crownMesh = try crown.mesh(), all = matrices(.near)
                     func moves(_ matrix: float4x4) -> Bool { length(SIMD2(matrix.columns.3.x, matrix.columns.3.z)) < Self.windReach }
                     let still = all.filter { !moves($0) }
                     try addInstances(trunk, bark, still)
-                    try addInstances(cards, leaves, still)
+                    try addInstances(crown, core, still)
+                    try addInstances(cards, leaves, still, castsShadow: false)
                     for matrix in all.filter(moves) {
                         let tree = Entity()
                         tree.addChild(ModelEntity(mesh: trunkMesh, materials: [bark]))
-                        tree.addChild(ModelEntity(mesh: leafMesh, materials: [leaves]))
+                        let crownLeaves = ModelEntity(mesh: leafMesh, materials: [leaves])
+                        crownLeaves.components.set(DynamicLightShadowComponent(castsShadow: false))
+                        tree.addChild(crownLeaves)
+                        tree.addChild(ModelEntity(mesh: crownMesh, materials: [core]))
                         tree.transform = Transform(matrix: matrix)
                         root.addChild(tree)
                         wind.add(tree)
                     }
                     continue
                 }
-                try addInstances(trunk, bark, matrices(isNear: isNear), to: isNear ? root : distant)
-                try addInstances(crown, core, matrices(isNear: isNear), to: isNear ? root : distant)
-                try addInstances(cards, leaves, matrices(isNear: isNear), to: isNear ? root : distant, castsShadow: isNear)
+                let parent = detail == .middle ? root : distant
+                try addInstances(trunk, bark, matrices(detail), to: parent, castsShadow: false)
+                try addInstances(crown, core, matrices(detail), to: parent, castsShadow: detail == .middle)
+                try addInstances(cards, leaves, matrices(detail), to: parent, castsShadow: false)
             }
         }
     }
@@ -547,7 +553,7 @@ final class SiteEnvironment {
             }
         }
         let lamp = StreetModule.lamp()
-        try addInstances(lamp.pole, materials.material("MetalGraphite"), poles)
+        try addInstances(lamp.pole, materials.material("MetalGraphite"), poles, castsShadow: false)
         try addLights(lamp.head, day: SceneColors.porcelain, night: SceneColors.lamp.mixed(with: .white, 0.55), poles)
         // Light on the ground without a real lamp, so dozens of them cost nothing.
         if let copies = try Copies(NightPainter.poolMesh(radius: 11), material: materials.lightPool, at: poles.map { pole in

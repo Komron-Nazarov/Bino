@@ -86,7 +86,7 @@ final class PostChain {
         guard Self.canDraw(from: source, to: target), let sourceLinear = Self.isLinear(source.pixelFormat),
               let targetLinear = Self.isLinear(target.pixelFormat), pipeline("screen", target.pixelFormat) != nil,
               let work = textures(width: source.width, height: source.height) else { return false }
-        let hasDepth = Self.canRead(depth: depth), features = frame.features
+        let features = frame.features, hasDepth = Self.canRead(depth: depth) && !features.isDisjoint(with: GraphicsFeatures.depth)
         let shades = hasDepth && !features.isDisjoint(with: [.shading, .contactShadows])
         let mirrors = hasDepth && features.contains(.reflections) && frame.wetness > 0 && !frame.isInside
         let glows = features.contains(.glow) && frame.isEvening
@@ -114,7 +114,7 @@ final class PostChain {
                 toSun.x / -toSun.z * projection[0][0] * 0.5 + 0.5, 0.5 - toSun.y / -toSun.z * projection[1][1] * 0.5, 0, 0
             )
         }
-        settings.look = SIMD4(features.contains(.smoothEdges) && !features.usesMultisampling ? 1 : 0, frame.rain, frame.isInside ? 1 : 0, 0)
+        settings.look = SIMD4(features.contains(.smoothEdges) ? 1 : 0, frame.rain, frame.isInside ? 1 : 0, 0)
 
         settings.weather = SIMD4(hasDepth ? frame.snow.x : 0, frame.snow.y, 0, 0)
         settings.pane = hasDepth ? frame.pane : .zero

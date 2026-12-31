@@ -13,7 +13,7 @@ final class ConstructionStages {
     private let lawn = Entity(), soil = Entity(), lid = Entity(), soilLid = Entity()
     private let fence = Entity(), marking = Entity(), pit = Entity(), heaps = Entity(), slab = Entity(), rebar = Entity()
     private var wind = Wind()
-    private let crane = Entity(), jib = Entity(), yard = Entity(), saplings = Entity(), entranceLights = Entity()
+    private let crane = Entity(), jib = Entity(), yard = Entity(), saplings = Entity()
     private var mast: Copies?
     private var mastCount = -1
     private var trees: [Entity] = []
@@ -30,14 +30,14 @@ final class ConstructionStages {
         try buildPit()
         try buildCrane()
         try buildYard()
-        for entity in [lawn, soil, lid, soilLid, fence, marking, pit, heaps, slab, rebar, crane, yard, saplings, entranceLights] {
+        for entity in [lawn, soil, lid, soilLid, fence, marking, pit, heaps, slab, rebar, crane, yard, saplings] {
             root.addChild(entity)
         }
     }
 
     func sway(_ time: Double) { wind.advance(time) }
 
-    func update(_ progress: BuildProgress, treeAge: Double, isEvening: Bool) throws {
+    func update(_ progress: BuildProgress, treeAge: Double) throws {
         let started = progress.month > 0, finished = progress[.handover]
         let excavation = Float(progress[.excavation]), foundation = Float(progress[.foundation])
         let isPitOpen = excavation > 0 && foundation < 1
@@ -61,7 +61,6 @@ final class ConstructionStages {
         try updateCrane(progress)
         yard.isEnabled = finished > 0.5
         saplings.isEnabled = finished == 1
-        entranceLights.isEnabled = isEvening && progress[.finishing] > 0
         let growth = 0.45 + 0.55 * Float(treeAge / ProjectPlan.treeGrowthYears)
         for tree in trees { tree.scale = Vector(repeating: growth) }
     }
@@ -128,7 +127,7 @@ final class ConstructionStages {
         ground.ground(x: hole.x.upperBound...plot.x.upperBound, z: hole.z, y: -0.03)
         var cover = MeshWriter()
         cover.ground(x: hole.x, z: hole.z, y: -0.03)
-        let grass = materials.surface(.grass, tint: SceneColors.grass), earth = materials.surface(.soil, tint: SceneColors.soil)
+        let grass = materials.surface(.grass, tint: SceneColors.lawn), earth = materials.surface(.soil, tint: SceneColors.soil)
         for (entity, writer, material) in [(lawn, ground, grass), (soil, ground, earth), (lid, cover, grass), (soilLid, cover, earth)] {
             entity.addChild(flat(try writer.mesh(), material))
         }
@@ -250,23 +249,12 @@ final class ConstructionStages {
             metal.box(centre: play + Vector(x, 1.35, 0), size: Vector(0.04, 1.7, 0.04))
             wood.box(centre: play + Vector(x, 0.5, 0), size: Vector(0.5, 0.06, 0.3))
         }
-        yard.addChild(flat(try paving.mesh(), materials.surface(.flagstone, tint: SceneColors.paving)))
+        yard.addChild(flat(try paving.mesh(), materials.surface(.pavers, tint: SceneColors.pavers.mixed(with: .white, 0.28))))
         yard.addChild(flat(try sand.mesh(), materials.surface(.soil, tint: SceneColors.safety.mixed(with: SceneColors.paving, 0.6))))
         yard.addChild(ModelEntity(mesh: try wood.mesh(), materials: [materials.material("WoodLarch")]))
         yard.addChild(ModelEntity(mesh: try metal.mesh(), materials: [materials.material("MetalGraphite")]))
         yard.addChild(ModelEntity(mesh: try lamps.mesh(), materials: [UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.3))]))
         try plantTrees()
-
-        var glow = MeshWriter()
-        for part in house.parts where part.baseFloor == 0 && !part.sides.isEmpty && !HouseAssembly.isShowpiece(house) {
-            let face = UnitWindows.world(FacadeModule.faces(of: HouseAssembly.outline(part))[0], part: part, floor: 0)
-            let bays = FacadeModule.bayCount(face), width = face.width / Float(bays)
-            for bay in 0..<bays where bay % 6 == bays % 6 / 2 {
-                let centre = (Float(bay) + 0.5) * width
-                glow.panel(face, (centre - 0.6)...(centre + 0.6), 0.1...2.45, depth: -0.22)
-            }
-        }
-        if !glow.isEmpty { entranceLights.addChild(ModelEntity(mesh: try glow.mesh(), materials: [UnlitMaterial(color: SceneColors.lamp)])) }
     }
 
     // Young trees are separate entities because each one grows around its own trunk.
@@ -274,8 +262,8 @@ final class ConstructionStages {
         let plot = area.plot
         var trunk = MeshWriter(), crown = MeshWriter(), cards = MeshWriter()
         TreeModule(variant: 0).build(trunk: &trunk, crown: &crown, leaves: &cards)
-        let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh()
-        let bark = materials.surface(.wood, tint: SceneColors.trunk), leaves = materials.foliage(tint: SceneColors.leavesLight)
+        let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh(), crownMesh = try crown.mesh()
+        let bark = materials.surface(.wood, tint: SceneColors.trunk), leaves = materials.foliage(tint: SceneColors.leavesLight), core = materials.surface(.leaves, tint: SceneColors.leavesLight.mixed(with: .black, 0.45))
         let taken = HouseExtras(house: house).footprint
         let doors = HouseAssembly.isShowpiece(house) ? ShowpieceYard.entrances(house) : []
         let count = max(4, Int((plot.x.upperBound - plot.x.lowerBound) / 9))
@@ -284,7 +272,8 @@ final class ConstructionStages {
             for z in [plot.z.lowerBound + 12, plot.z.upperBound - 7] where (abs(x) > 4 || z < 0 || !doors.isEmpty) && taken?.contains(SIMD2(x, z), margin: 1.5) != true && !doors.contains(where: { abs($0 - x) < 2.8 }) {
                 let tree = Entity()
                 tree.addChild(ModelEntity(mesh: trunkMesh, materials: [bark]))
-                tree.addChild(ModelEntity(mesh: leafMesh, materials: [leaves]))
+                tree.addChild(flat(leafMesh, leaves))
+                tree.addChild(ModelEntity(mesh: crownMesh, materials: [core]))
                 tree.position = Vector(x, 0, z)
                 tree.orientation = simd_quatf(angle: Float(index) * 1.3, axis: Vector(0, 1, 0))
                 trees.append(tree)

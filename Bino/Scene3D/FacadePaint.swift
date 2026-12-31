@@ -12,14 +12,12 @@ final class FacadePaint {
 
     private let litRooms: UnlitMaterial
 
-    private let hasRooms: Bool
     private static let groups = 16
     private var homes: [Entity] = []
     private var clock = 0.0, turn = 0
 
     init(house: House, materials: SceneMaterials) {
-        hasRooms = HouseAssembly.isShowpiece(house)
-        litRooms = hasRooms ? materials.brightRooms : materials.litRooms
+        litRooms = materials.brightRooms
         windows = UnitWindows(house: house)
         units = house.units
     }
@@ -37,10 +35,8 @@ final class FacadePaint {
             guard isLit || isShown || isSelected else { continue }
             let group = isSelected ? Self.groups : unit.number % Self.groups
             for pane in windows.panes(of: unit) {
-                if isLit, hasRooms {
+                if isLit {
                     addRoom(pane, unit: unit.number, to: &light[group])
-                } else if isLit {
-                    light[group].panel(pane.face, pane.u, pane.v, depth: Self.depth)
                 }
                 if isShown, let board {
                     // Different shapes, so the status can be read without colour.
@@ -82,7 +78,6 @@ final class FacadePaint {
         return material
     }
 
-    private static let depth: Float = -0.225
     private static let front: Float = 0.02
 
     private static func frame(_ mesh: inout MeshWriter, _ pane: UnitWindows.Pane, width: Float, depth: Float) {

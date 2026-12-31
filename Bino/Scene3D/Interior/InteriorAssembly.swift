@@ -41,11 +41,9 @@ final class InteriorAssembly {
     private var applied: InteriorInput?
     private var isEvening: Bool?
 
-    private let isShowpiece: Bool
     private var fabric = ""
 
-    init(place: UnitPlace, materials: SceneMaterials, sky: EnvironmentResource?, isShowpiece: Bool = false) {
-        self.isShowpiece = isShowpiece
+    init(place: UnitPlace, materials: SceneMaterials, sky: EnvironmentResource?) {
         self.sky = sky
         self.place = place
         self.materials = materials
@@ -177,7 +175,7 @@ final class InteriorAssembly {
         glows = []
         doors.removeAll()
         lamp = nil
-        let rooms = RoomShell(graph: graph, ceiling: input.ceiling, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items, hasTallWindows: isShowpiece)
+        let rooms = RoomShell(graph: graph, ceiling: input.ceiling, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items)
         let finishes = input.plan.finishes
         for (parent, meshes) in [(shell, rooms.inner), (cover, rooms.cover)] {
             for (surface, writer) in meshes where !writer.isEmpty {

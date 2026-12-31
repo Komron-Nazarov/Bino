@@ -135,7 +135,7 @@ final class SceneController {
             let progress = input.progress, evening = input.light.isEvening
             try house.update(progress)
             house.light(isEvening: evening)
-            try stages.update(progress, treeAge: input.treeAge, isEvening: evening)
+            try stages.update(progress, treeAge: input.treeAge)
             try paint.update(board: input.board, selected: input.selected, lit: litUnits(input), built: input.progress.frameLevel(maxFloors: house.house.maxFloors), theme: statusColors)
             lights?.update(input.light, isFinished: progress[.handover] == 1)
             particles?.update(input, frameLevel: Float(progress.frameLevel(maxFloors: house.house.maxFloors)), isCalm: reduceMotion)
@@ -160,7 +160,7 @@ final class SceneController {
 
     private func updateEffects(_ input: SceneInput) {
         if isWalking != isInside { isWalking = isInside }
-        showsEffects = canShowEffects && !input.graphics.isDisjoint(with: .post) && environment != nil
+        showsEffects = canShowEffects && environment != nil
         let direction = SunLight.direction(input.sun), weather = input.light.weather, isEvening = input.light.isEvening
         let sky = isEvening ? SceneColors.duskSky : SceneColors.skyTop
         let shown = sky.channels, isInside = input.interior.map { $0.view != .plan } ?? false, isModel = input.interior?.view == .plan
@@ -212,7 +212,7 @@ final class SceneController {
         }
         if interior?.place != place || previous?.interior?.unit != room.unit || previous?.config != input.config {
             interior?.root.removeFromParent()
-            let assembly = InteriorAssembly(place: place, materials: materials, sky: roomLight, isShowpiece: HouseAssembly.isShowpiece(house.house))
+            let assembly = InteriorAssembly(place: place, materials: materials, sky: roomLight)
             root.addChild(assembly.root)
             (interior, walk) = (assembly, nil)
         }

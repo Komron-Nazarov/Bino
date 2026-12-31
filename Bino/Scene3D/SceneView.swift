@@ -20,16 +20,19 @@ struct SceneView: View {
 
     @State private var shown = Shown()
 
-    private struct Effects: Equatable { let smoothEdges: Bool, isOn: Bool }
-
-    // Switching effects restarts the renderer, so it happens only on a real change.
-    private final class Shown { var effects: Effects? }
+    // The renderer does not take effects back once they were off, so they stay on and every quality only changes their set.
+    private final class Shown { var hasEffects = false }
 
     private static let turnPerPoint: Float = 0.006
 
     var body: some View {
         GeometryReader { frame in
+            let scale = input.graphics.renderScale
             scene
+                .frame(width: frame.size.width * scale, height: frame.size.height * scale)
+                .scaleEffect(1 / scale)
+                .frame(width: frame.size.width, height: frame.size.height)
+                .contentShape(.rect)
                 .gesture(taps(in: frame.size))
                 .gesture(drag(in: frame.size).simultaneously(with: zoom))
                 .simultaneousGesture(hold(in: frame.size))
@@ -43,11 +46,10 @@ struct SceneView: View {
             content.add(controller.root)
             _ = content.subscribe(to: SceneEvents.Update.self) { [controller] event in controller.advance(event.deltaTime) }
         } update: { content in
-            let effects = Effects(smoothEdges: input.graphics.usesMultisampling, isOn: controller.showsEffects)
-            if effects != shown.effects {
-                shown.effects = effects
-                content.renderingEffects.antialiasing = effects.smoothEdges ? .multisample4X : .none
-                content.renderingEffects.customPostProcessing = effects.isOn
+            if controller.showsEffects != shown.hasEffects {
+                shown.hasEffects = controller.showsEffects
+                content.renderingEffects.antialiasing = shown.hasEffects ? .none : .multisample4X
+                content.renderingEffects.customPostProcessing = shown.hasEffects
                     ? .effect(PostEffect(state: controller.effects) { [controller] in Task { @MainActor in controller.turnEffectsOff() } }) : .none
             }
             if let environment = controller.environment { content.environment = .skybox(environment) }

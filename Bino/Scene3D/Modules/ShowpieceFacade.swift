@@ -1,7 +1,7 @@
 import BinoCore
 import simd
 
-// Detailed storey of the showpiece house: a stone grid two storeys high, floor-to-ceiling glass set deep in it,
+// Detailed storey of a block of flats: a stone grid two storeys high or bands on every floor, floor-to-ceiling glass set deep in it,
 // metal ribs, glazed loggias, open balconies and a transparent ground floor.
 struct ShowpieceFacade {
     let key: StoreyKey
@@ -16,12 +16,20 @@ struct ShowpieceFacade {
 
     static func kind(of index: Int, bays: Int, key: StoreyKey) -> Bay {
         let isLong = bays >= 5
-        if key.finish == .shop || key.finish == .ground { return isLong && index == bays / 2 ? .entrance : .shop }
-        guard isLong, key.finish == .typical, index == 1 || index == bays - 2 else { return .window }
+        if key.finish == .shop || key.finish == .ground {
+            guard key.finish == .ground || key.variant == 0 else { return .window }
+            let isDoor = bays > 8 ? index % 6 == 3 && index < bays - 1 : index == bays / 2
+            let isTownhouse = bays == 2 && key.shape.width < 7
+            return (isLong || key.shape.isOctagon || isTownhouse) && isDoor ? .entrance : .shop
+        }
+        // Curved houses are made of narrow slices with one balcony each.
+        if bays == 2, key.finish == .typical, key.shape.width < 10 { return index == 1 ? (key.balconies == .balcony && key.variant % 2 == 0 ? .balcony : .loggia) : .window }
+        let place = bays > 8 ? index % 6 : (index == bays - 2 ? 4 : index)
+        guard isLong, key.finish == .typical, index < bays - 1, place == 1 || place == 4 else { return .window }
         return switch key.balconies {
         case .none, .ring: .window
         case .loggia: .loggia
-        case .balcony: index == 1 ? .loggia : .balcony
+        case .balcony: place == 1 ? .loggia : .balcony
         }
     }
 
@@ -46,13 +54,52 @@ struct ShowpieceFacade {
         for (number, face) in FacadeModule.faces(of: key.shape).enumerated() {
             let bays = FacadeModule.bayCount(face), width = face.width / Float(bays)
             for index in 0..<bays { addBay(face, number: number, index: index, of: bays, width: width, to: &meshes) }
-            addGrid(face, bays: bays, to: &meshes)
+            if key.isBanded, !isPodium { addBands(face, bays: bays, to: &meshes) } else { addGrid(face, bays: bays, to: &meshes) }
         }
+        if key.balconies == .ring, key.finish == .typical { addRing(to: &meshes) }
         return meshes
     }
 
     private var isPodium: Bool { key.finish != .typical }
     private var isTopOfPair: Bool { key.variant % 2 == 1 }
+
+    // Pale floor bands with dark metal between the windows.
+    private func addBands(_ face: Face, bays: Int, to meshes: inout FacadeMeshes) {
+        let width = face.width / Float(bays), d = Self.pier
+        for index in 0...bays {
+            let middle = Float(index) * width
+            let u = index == 0 ? 0...Self.pierHalf : (index == bays ? (face.width - Self.pierHalf)...face.width : (middle - Self.pierHalf)...(middle + Self.pierHalf))
+            meshes[index == 0 || index == bays ? .wall : .panel, default: MeshWriter()].block(face, u, 0...height, 0...0.07)
+        }
+        guard key.balconies != .ring else { return }
+        meshes[.wall, default: MeshWriter()].block(face, -d...(face.width + d), -0.3...0.14, 0...d)
+        shade(face, 0...face.width, dark: -0.3, clear: -0.9, depth: 0.075, to: &meshes)
+    }
+
+    // Balconies all around: a thick pale slab, clear glass and a wooden deck.
+    private func addRing(to meshes: inout FacadeMeshes) {
+        let depth: Float = 1.5
+        let inner = FacadeModule.outline(of: key.shape, y: 0), outer = FacadeModule.outline(of: key.shape, y: 0, grow: depth)
+        let faces = FacadeModule.faces(of: key.shape)
+        for index in outer.indices {
+            let next = (index + 1) % outer.count, a = outer[index], b = outer[next], right = normalize(b - a)
+            let edge = Face(origin: a, right: right, normal: cross(right, Vector(0, 1, 0)), width: length(b - a))
+            let up = Vector(0, 0.12, 0), down = Vector(0, -0.22, 0)
+            meshes[.wall, default: MeshWriter()].panel(edge, 0...edge.width, -0.22...0.16)
+            meshes[.floor, default: MeshWriter()].quad(a + up, b + up, inner[next] + up, inner[index] + up)
+            meshes[.wall, default: MeshWriter()].quad(inner[index] + down, inner[next] + down, b + down, a + down)
+            meshes[.guardrail, default: MeshWriter()].panel(edge, 0...edge.width, 0.16...1.08, depth: -0.06)
+            meshes[.frame, default: MeshWriter()].block(edge, 0...edge.width, 1.08...1.13, -0.09 ... -0.04)
+            let face = faces[index], middle = face.width / 2
+            shade(face, 0...face.width, dark: -0.22, clear: -1.2, depth: 0.075, to: &meshes)
+            strip(face, (middle - 1.2)...(middle + 1.2), at: -0.225, depth: 0.5...0.56, to: &meshes)
+            // Every other side has a wall between two flats and somebody's furniture.
+            if (index + key.variant) % 2 == 0 {
+                furnish(face, (face.width * 0.08)...(face.width * 0.42), depth: depth, seed: index + key.variant * 3, to: &meshes)
+                meshes[.guardrail, default: MeshWriter()].panel(Face(origin: face.point(middle, 0, 0), right: face.normal, normal: -face.right, width: depth), 0...(depth - 0.1), 0.14...(height - 0.24))
+            }
+        }
+    }
 
     private func addGrid(_ face: Face, bays: Int, to meshes: inout FacadeMeshes) {
         let width = face.width / Float(bays), d = Self.pier, surface: FacadeSurface = isPodium ? .accent : .wall
@@ -65,6 +112,8 @@ struct ShowpieceFacade {
         meshes[surface] = stone
         let whole = -d...(face.width + d)
         switch key.finish {
+        case .shop where key.variant > 0:
+            meshes[.accent, default: MeshWriter()].block(face, whole, -0.3...0.12, 0...(d + 0.02))
         case .ground, .shop:
             meshes[.base, default: MeshWriter()].block(face, whole, -0.05...0.1, 0...(d + 0.03))
             // One thin canopy ties the glazed fronts together.
@@ -91,6 +140,7 @@ struct ShowpieceFacade {
         metal.panel(face, left...right, v.upperBound...height)
         for side in [left...u.lowerBound, u.upperBound...right] where side.upperBound - side.lowerBound > 0.1 {
             metal.panel(face, side, v)
+            if key.isBanded { continue }
             for x in stride(from: side.lowerBound + 0.05, to: side.upperBound - 0.04, by: 0.135) { metal.block(face, x...(x + 0.055), 0.12...(height - 0.2), 0...0.15) }
         }
         meshes[.panel] = metal
@@ -100,7 +150,7 @@ struct ShowpieceFacade {
         addFrame(face, u, v, depth: depth, kind: kind, to: &meshes)
         let wide = left...right
         switch kind {
-        case .window: addRailing(face, u, depth: 0.06, to: &meshes)
+        case .window: if key.balconies != .ring || isPodium { addRailing(face, u, depth: 0.06, to: &meshes) }
         case .loggia: addLoggia(face, wide, seed: index + number * 3, to: &meshes)
         case .balcony: addBalcony(face, wide, seed: index + number * 3, to: &meshes)
         case .entrance: addEntrance(face, u, to: &meshes)

@@ -82,7 +82,7 @@ struct ShowpieceYard {
         try add(paving, materials.surface(.pavers, tint: SceneColors.pavers.mixed(with: .white, 0.28)), castsShadow: false)
         try add(band, materials.surface(.clinker, tint: SceneColors.pavers.mixed(with: .black, 0.42)), castsShadow: false)
         try add(stone, materials.surface(.limestone, tint: SceneColors.facadeStone.mixed(with: SceneColors.concrete, 0.4)))
-        try add(cloth, materials.surface(.linen, tint: SceneColors.linen))
+        try add(cloth, materials.surface(.linen, tint: SceneColors.linen), castsShadow: false)
         try add(garden.grass, materials.surface(.grass, tint: SceneColors.lawn), castsShadow: false)
         try add(garden.soil, materials.surface(.soil, tint: SceneColors.soil.mixed(with: .black, 0.3)), castsShadow: false)
         try add(garden.kerb, materials.surface(.concrete, tint: SceneColors.concrete), castsShadow: false)

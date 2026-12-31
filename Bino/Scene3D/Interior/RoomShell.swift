@@ -13,15 +13,13 @@ struct RoomShell {
     let ceiling: Float
     private let items: [PlacedItem]
     // The show house has glass from floor to ceiling.
-    private let hasTallWindows: Bool
 
     // Parts that would hide the rooms from above are kept apart.
     private(set) var inner: [RoomSurface: MeshWriter] = [:]
     private(set) var cover: [RoomSurface: MeshWriter] = [:]
     private(set) var tops = MeshWriter()
 
-    init(graph: PlanGraph, ceiling: Double, items: [PlacedItem] = [], hasTallWindows: Bool = false) {
-        self.hasTallWindows = hasTallWindows
+    init(graph: PlanGraph, ceiling: Double, items: [PlacedItem] = []) {
         self.items = items
         self.graph = graph
         self.ceiling = Float(ceiling)
@@ -42,12 +40,11 @@ struct RoomShell {
     }
 
     private func sill(_ opening: PlanOpening) -> Float {
-        if opening.kind == .window, hasTallWindows { return 0.1 }
-        return opening.kind == .window ? max(0.05, min(Float(opening.sill), ceiling - Float(opening.height) - 0.12)) : 0
+        opening.kind == .window ? 0.1 : 0
     }
 
     private func head(_ opening: PlanOpening) -> Float {
-        opening.kind == .window && hasTallWindows ? ceiling - 0.14 : min(sill(opening) + Float(opening.height), ceiling - 0.05)
+        opening.kind == .window ? ceiling - 0.14 : min(sill(opening) + Float(opening.height), ceiling - 0.05)
     }
 
     // Where a sofa or a bed stands with its back to the wall.
@@ -254,15 +251,10 @@ struct RoomShell {
         for left in [u.lowerBound, split - bar / 2, u.upperBound - bar] { frame.block(face, left...(left + bar), v, front) }
         for low in [v.lowerBound, v.upperBound - bar] { frame.block(face, u, low...(low + bar), front) }
         frame.block(face, (split + bar)...(split + bar + 0.016), (v.lowerBound + 0.88)...(v.lowerBound + 1.02), front.upperBound...(front.upperBound + 0.035))
-        if hasTallWindows {
-            // Glass rail outside.
-            let out = -depth - 0.03
-            inner[.glass, default: MeshWriter()].panel(face, u, 0.1...1.08, depth: out)
-            frame.block(face, u, 1.08...1.11, (out - 0.015)...(out + 0.015))
-        } else {
-            frame.block(face, max(u.lowerBound - 0.3, 0.02)...min(u.upperBound + 0.3, face.width - 0.02), (ceiling - 0.05)...(ceiling - 0.03), 0.05...0.15)
-            inner[.trim, default: MeshWriter()].block(face, (u.lowerBound - 0.04)...(u.upperBound + 0.04), (v.lowerBound - 0.035)...v.lowerBound, 0...0.1)
-        }
+        // Glass rail outside.
+        let out = -depth - 0.03
+        inner[.glass, default: MeshWriter()].panel(face, u, 0.1...1.08, depth: out)
+        frame.block(face, u, 1.08...1.11, (out - 0.015)...(out + 0.015))
         inner[.frame] = frame
         // Floor-length curtains hang from the ceiling on both sides, a sheer one covers a part of the glass.
         let room = SIMD2(min(u.lowerBound - 0.03, 0.42), min(face.width - u.upperBound - 0.03, 0.42)), over: Float = 0.12

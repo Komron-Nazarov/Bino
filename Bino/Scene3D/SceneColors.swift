@@ -34,6 +34,7 @@ enum SceneColors {
     static let cityGlass = UIColor(red: 0.45, green: 0.50, blue: 0.54, alpha: 1)
     static let facadeStone = UIColor(red: 0.93, green: 0.91, blue: 0.87, alpha: 1)
     static let facadeBrick = UIColor(red: 0.36, green: 0.33, blue: 0.31, alpha: 1)
+    static let townBrick = UIColor(red: 0.55, green: 0.37, blue: 0.30, alpha: 1)
     static let duskLight = UIColor(red: 0.52, green: 0.71, blue: 1, alpha: 1)
     static let duskSky = UIColor(red: 0.20, green: 0.32, blue: 0.54, alpha: 1)
     static let lawn = grass.mixed(with: leaves, 0.62).mixed(with: .black, 0.12)

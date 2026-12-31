@@ -4,7 +4,9 @@ struct TreeModule {
     let variant: Int
 
     // Three habits: broad, tall and airy. Close to the house they are only branches and leaves, far ones have a solid core.
-    func build(trunk: inout MeshWriter, crown: inout MeshWriter, leaves: inout MeshWriter, isFar: Bool = false) {
+    enum Detail { case near, middle, far }
+
+    func build(trunk: inout MeshWriter, crown: inout MeshWriter, leaves: inout MeshWriter, detail: Detail = .near) {
         let habits: [(count: Int, spread: Float, height: Float, low: Float)] = [(9, 1.75, 3, 3.1), (8, 1.05, 4.6, 2.7), (10, 1.5, 3.6, 2.9)]
         let habit = habits[variant % habits.count], middle = Vector(0, habit.low + habit.height * 0.45, 0)
         var random = NoiseGenerator(state: UInt64(variant) &* 7_907 &+ 31)
@@ -14,10 +16,17 @@ struct TreeModule {
             let reach = habit.spread * sin(.pi * (0.16 + share * 0.76)) * (0.55 + 0.5 * random.next())
             let centre = Vector(cos(angle) * reach, habit.low + 0.35 + share * habit.height, sin(angle) * reach)
             let size = (1.25 - share * 0.45) * (0.8 + 0.4 * random.next()), radius = Vector(size, size * 0.85, size)
-            if isFar {
+            if detail == .far {
                 guard index % 2 == 0 else { continue }
                 crown.blob(centre: centre, radius: radius * 1.15, seed: index + variant * 7, rings: 3, segments: 5)
                 Self.cover(centre: centre, radius: radius * 1.1, middle: middle, count: 7, size: 1.6, seed: index + variant * 11, into: &leaves)
+                continue
+            }
+            // Dark inside of the crown. It throws the shadow, because leaves are too many for that.
+            crown.blob(centre: centre, radius: radius * 0.68, seed: index + variant * 7, rings: 3, segments: 6)
+            if detail == .middle {
+                Self.cover(centre: centre, radius: radius, middle: middle, count: 15, size: 0.98, seed: index + variant * 11, into: &leaves)
+                Self.cover(centre: centre, radius: radius * 0.5, middle: middle, count: 5, size: 1, seed: index + variant * 13, into: &leaves)
                 continue
             }
             limb(from: Vector(0, habit.low * (0.72 + 0.3 * share), 0), to: centre, thickness: 0.055, into: &trunk)

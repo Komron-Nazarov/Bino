@@ -79,10 +79,10 @@ struct FlatPlan: Equatable, Codable {
     var levels: [FlatLevel]
     var finishes = Finishes()
 
-    init(layout: Layout, isStaged: Bool = false) {
+    init(layout: Layout) {
         levels = layout.levels.map { level in
             let graph = PlanGraph(level: level)
-            return FlatLevel(graph: graph, items: isStaged ? FlatStager.furnish(graph) : Furnisher.furnish(graph))
+            return FlatLevel(graph: graph, items: FlatStager.furnish(graph))
         }
     }
 
@@ -127,7 +127,6 @@ final class ApartmentViewModel {
     @ObservationIgnored private let undoManager = UndoManager()
     @ObservationIgnored private let archive = PlanArchive()
     @ObservationIgnored private var key = ""
-    @ObservationIgnored private var isStaged = false
     @ObservationIgnored private var beforeDrag: FlatPlan?
 
     @ObservationIgnored private let store: ProjectStore
@@ -151,13 +150,12 @@ final class ApartmentViewModel {
         self.unit = unit
         viewFloor = unit.floor
         self.layout = layout
-        isStaged = typeID == "sectional"
         level = 0
         selection = nil
         tool = .select
         undoManager.removeAllActions()
-        plan = archive.plan(for: key).flatMap { $0.levels.isEmpty ? nil : $0 } ?? FlatPlan(layout: layout, isStaged: isStaged)
-        if isStaged { plan.restage() }
+        plan = archive.plan(for: key).flatMap { $0.levels.isEmpty ? nil : $0 } ?? FlatPlan(layout: layout)
+        plan.restage()
         refresh()
     }
 
@@ -318,8 +316,8 @@ final class ApartmentViewModel {
     func usePreset(_ layout: Layout) {
         let finishes = plan.finishes
         level = 0
-        change { [isStaged] in
-            $0 = FlatPlan(layout: layout, isStaged: isStaged)
+        change {
+            $0 = FlatPlan(layout: layout)
             $0.finishes = finishes
         }
     }
@@ -347,15 +345,15 @@ final class ApartmentViewModel {
     }
 
     func furnish() {
-        change { [level, isStaged] in
+        change { [level] in
             let graph = $0.levels[level].graph
-            $0.levels[level].items = isStaged ? FlatStager.furnish(graph) : Furnisher.furnish(graph)
+            $0.levels[level].items = FlatStager.furnish(graph)
         }
     }
     func clearFurniture() { change { [level] in $0.levels[level].items = [] } }
     func reset() {
         level = 0
-        change { [layout, isStaged] in $0 = FlatPlan(layout: layout, isStaged: isStaged) }
+        change { [layout] in $0 = FlatPlan(layout: layout) }
     }
 }
 

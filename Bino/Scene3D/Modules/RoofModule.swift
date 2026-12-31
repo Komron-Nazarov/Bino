@@ -4,7 +4,6 @@ import simd
 struct RoofModule {
     let shape: StoreyKey.Outline
     let style: RoofStyle
-    var isShowpiece = false
 
     // Local coordinates, zero is the top of the last storey.
     func build() -> FacadeMeshes {
@@ -13,12 +12,12 @@ struct RoofModule {
             addGable(to: &meshes)
             return meshes
         }
-        if isShowpiece, style == .flat {
-            addTechnicalRoof(to: &meshes)
+        if style == .flat {
+            shape.depth < 12 ? addTerraceRoof(to: &meshes) : addTechnicalRoof(to: &meshes)
             return meshes
         }
         let top: Float = 0.02
-        meshes[style == .garden ? .green : .concrete, default: MeshWriter()]
+        meshes[.green, default: MeshWriter()]
             .cap(FacadeModule.outline(of: shape, y: top))
         for face in FacadeModule.faces(of: shape) {
             meshes[.wall, default: MeshWriter()].block(face, 0...face.width, 0...0.95, -0.28...0.02)
@@ -29,8 +28,22 @@ struct RoofModule {
         }
         let x = min(shape.width * 0.16, 3.2), z = min(shape.depth * 0.2, 2.4)
         meshes[.accent, default: MeshWriter()].box(centre: Vector(0, 1.4, 0), size: Vector(2 * x, 2.8, 2 * z))
-        if style == .garden { addGarden(to: &meshes) } else { addEquipment(to: &meshes) }
+        addGarden(to: &meshes)
         return meshes
+    }
+
+    // A private house: gravel, a low parapet and two skylights.
+    private func addTerraceRoof(to meshes: inout FacadeMeshes) {
+        meshes[.base, default: MeshWriter()].cap(FacadeModule.outline(of: shape, y: 0.04))
+        for face in FacadeModule.faces(of: shape) {
+            meshes[.wall, default: MeshWriter()].block(face, -0.34...(face.width + 0.34), -0.28...0.5, -0.3...0.34)
+            meshes[.wall, default: MeshWriter()].quad(face.point(face.width, 0, -0.3), face.point(0, 0, -0.3), face.point(0, 0.5, -0.3), face.point(face.width, 0.5, -0.3))
+            meshes[.frame, default: MeshWriter()].block(face, -0.38...(face.width + 0.38), 0.5...0.55, -0.34...0.38)
+        }
+        for x in [-shape.width * 0.22, shape.width * 0.2] {
+            meshes[.trim, default: MeshWriter()].box(centre: Vector(x, 0.16, -0.6), size: Vector(2.6, 0.3, 1.5))
+            meshes[.glass, default: MeshWriter()].box(centre: Vector(x, 0.33, -0.6), size: Vector(2.4, 0.06, 1.3))
+        }
     }
 
     // Parapet with a coping, a set back lift house, ventilation, cooling units and masts.
@@ -58,15 +71,6 @@ struct RoofModule {
             meshes[.frame, default: MeshWriter()].cylinder(base: Vector(x * 0.62, 1.6, side * shape.depth * 0.28), radius: 0.4, top: 0.1, height: 0.25, sides: 12)
         }
         meshes[.frame, default: MeshWriter()].cylinder(base: centre + Vector(size.x * 0.35, 1.5, 0), radius: 0.05, top: 0.02, height: 3.6, sides: 6)
-    }
-
-    private func addEquipment(to meshes: inout FacadeMeshes) {
-        let step: Float = 3.4
-        for (index, x) in stride(from: -shape.width / 2 + 2.6, through: shape.width / 2 - 2.6, by: step).enumerated()
-        where abs(x) > shape.width * 0.2 {
-            let z = shape.depth * (index % 2 == 0 ? -0.2 : 0.18)
-            meshes[.rail, default: MeshWriter()].box(centre: Vector(x, 0.5, z), size: Vector(1.5, 0.9, 1.1))
-        }
     }
 
     private func addGarden(to meshes: inout FacadeMeshes) {

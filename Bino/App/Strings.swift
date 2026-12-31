@@ -3,7 +3,9 @@ import Foundation
 
 enum Strings {
     static let demoData = "Демо-данные"
-    static let more = "Ещё"
+    static let menu = "Меню"
+    static let role = "Кто вы"
+    static let allTools = "Все инструменты"
     static let done = "Готово"
     static let moreTools = "Показать все инструменты"
     static let lessTools = "Свернуть панель"
@@ -18,10 +20,10 @@ enum Strings {
 
         static func text(_ mode: AppMode) -> String {
             switch mode {
-            case .project: "Шаг 1. Нажмите на название и выберите дом. Панель внизу можно потянуть вверх."
+            case .project: "Шаг 1. Нажмите «Выбор дома» внизу. Панель внизу можно потянуть вверх."
             case .construction: "Шаг 2. Дом растёт по месяцам, шкалу можно двигать пальцем. Потом «К квартирам»."
             case .sales: "Шаг 3. Нажмите на окно дома, чтобы выбрать квартиру. «Подобрать» найдёт свободную."
-            case .apartment: "Шаг 4. Нажмите на пол, чтобы подойти. Палец по экрану поворачивает взгляд."
+            case .apartment: "Шаг 4. Стрелки ведут по комнатам. Нажмите на стену или диван, чтобы сменить отделку."
             }
         }
     }
@@ -225,6 +227,7 @@ enum Strings {
     }
 
     enum Project {
+        static let choose = "Выбор дома"
         static let catalog = "Каталог домов"
         static let house = "Дом"
         static let floors = "Этажи"
@@ -254,6 +257,7 @@ enum Strings {
     enum Construction {
         static let disclaimer = "Упрощённая модель, вымышленные цены"
         static let simulate = "Построить"
+        static let schedule = "Этапы"
         static let chooseFlat = "К квартирам"
         static let stop = "Пауза"
         static let risks = "Риски"

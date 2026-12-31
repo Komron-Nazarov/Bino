@@ -11,7 +11,7 @@ struct ProjectPanel: View {
             HStack(spacing: Metrics.Space.s) {
                 Button { model.sheet = .catalog } label: {
                     PanelTitle(
-                        title: model.type.name,
+                        title: Strings.Project.choose,
                         detail: "\(Strings.Project.facts(model.plan.house)) · \(Strings.Project.term(model.plan.schedule.handoverMonth))", opensList: true
                     )
                     .contentShape(Rectangle())

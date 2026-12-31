@@ -196,6 +196,10 @@ final class CameraRig {
         pose.target + Vector(sin(pose.yaw) * cos(pitch), sin(pitch), cos(pose.yaw) * cos(pitch)) * pose.distance
     }
 
+    func isBlocked(_ point: Vector, margin: Float) -> Bool {
+        obstacles.contains { point.y < $0.height + margin && $0.area.contains(SIMD2(point.x, point.z), margin: margin) }
+    }
+
     // The camera rises smoothly over neighbours instead of flying through them, and stays above the ground.
     private func clearance(_ eye: Vector) -> Float {
         var height: Float = 1.6

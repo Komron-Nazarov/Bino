@@ -176,7 +176,7 @@ final class MainViewModel {
 
     // Nothing is chosen on the first launch: a free flat above the neighbours has the best view.
     func selectFirstFree() {
-        let height = Double(plan.house.maxFloors) * 0.7, free = units.filter { $0.status == .free }
+        let height = Double(plan.house.maxFloors) * 0.64, free = units.filter { $0.status == .free }
         selectedNumber = (free.isEmpty ? units : free).min { abs(Double($0.unit.floor) - height) < abs(Double($1.unit.floor) - height) }?.unit.number
     }
 

@@ -43,7 +43,7 @@ struct ChoiceBar<Value: Hashable>: View {
                     Text(title(option))
                         .font(Typography.control)
                         .lineLimit(1)
-                        .minimumScaleFactor(Typography.minimumScale)
+                        .minimumScaleFactor(isStretched ? Typography.tightScale : Typography.minimumScale)
                         .foregroundStyle(isSelected ? theme.text : theme.textSecondary)
                         .padding(.horizontal, isStretched ? Metrics.Space.s : Metrics.Space.m)
                         .frame(maxWidth: isStretched ? .infinity : nil, minHeight: Metrics.touchTarget)

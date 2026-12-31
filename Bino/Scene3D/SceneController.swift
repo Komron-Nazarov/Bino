@@ -479,15 +479,36 @@ final class SceneController {
     // The first clear line to the flat; in an inner corner the camera has to look from above.
     private func closeUp(of centre: Vector, facing yaw: Float, house: House) -> CameraPose {
         var best = CameraPose(target: centre, yaw: yaw, pitch: 1, distance: 8)
-        for pitch in [Float(0.1), 0.6, 0.95] {
+        for pitch in [Float(0.1), 0.3, 0.6, 0.95] {
             for turn in [Float(0.3), -0.3, 0.7, -0.7] {
                 let direction = Vector(sin(yaw + turn) * cos(pitch), sin(pitch), cos(yaw + turn) * cos(pitch))
-                let blocked = stride(from: Float(3), through: 49, by: 1).first { Self.isInside(centre + direction * $0, house: house) }
+                let blocked = stride(from: Float(3), through: 49, by: 1).first { Self.isInside(centre + direction * $0, house: house) || camera.isBlocked(centre + direction * $0, margin: 5) }
                 let distance = blocked.map { $0 - 3 } ?? 46
                 guard distance > best.distance else { continue }
                 best = CameraPose(target: centre - Vector(0, distance * 0.04, 0), yaw: yaw + turn, pitch: pitch, distance: distance)
             }
             if best.distance >= 40 { break }
+        }
+        return best
+    }
+
+    // Turns and lifts the look at the house until no neighbour stands in front of it.
+    private func unhidden(_ pose: CameraPose, house: House) -> CameraPose {
+        let area = PlotArea(house: house), half = area.halfWidth * 0.8, height = Float(house.height)
+        let marks = [Float(0.15), 0.5, 0.95].flatMap { y in [Float(-1), 0, 1].map { Vector($0 * half, y * height, 0) } }
+        var best = pose, least = Float.infinity
+        for lift in [Float(0), 0.1, 0.2, 0.32] {
+            for turn in [Float(0), 0.2, -0.2, 0.4, -0.4, 0.65, -0.65] {
+                var next = pose
+                (next.yaw, next.pitch) = (pose.yaw + turn, pose.pitch + lift)
+                let eye = next.target + Vector(sin(next.yaw) * cos(next.pitch), sin(next.pitch), cos(next.yaw) * cos(next.pitch)) * next.distance
+                let hidden = marks.count { mark in
+                    stride(from: Float(0.04), through: 0.96, by: 0.02).contains { camera.isBlocked(simd_mix(mark, eye, Vector(repeating: $0)), margin: 0) }
+                }
+                // The lift that keeps the camera out of roofs spoils the picture as well.
+                let cost = Float(hidden) * 1.5 + (camera.isBlocked(eye, margin: 12) ? 4 : 0) + abs(turn) * 1.2 + lift * 3
+                if cost < least { (least, best) = (cost, next) }
+            }
         }
         return best
     }
@@ -527,6 +548,7 @@ final class SceneController {
             let yaw = atan2(first.face.normal.x, first.face.normal.z)
             pose = closeUp(of: centre, facing: yaw, house: house.house)
         }
+        if case .unit = input.focus {} else { pose = unhidden(pose, house: house.house) }
         #if DEBUG
         // -camera "yaw,pitch,distance,x,y,z" repeats the same shot for screenshots.
         let numbers = (UserDefaults.standard.string(forKey: "camera") ?? "").split(separator: ",").compactMap { Float($0) }

@@ -11,8 +11,8 @@ struct ConstructionPanel: View {
         let state = model.state
         VStack(spacing: Metrics.Space.s) {
             HStack(spacing: Metrics.Space.s) {
-                PanelTitle(title: Strings.Construction.ready(state.readiness), detail: isOpen ? facts(state) : model.phaseText)
-                if isOpen {
+                PanelTitle(title: Strings.Construction.ready(state.readiness), detail: isOpen && model.role == .developer ? facts(state) : model.phaseText)
+                if isOpen, model.role == .developer {
                     MiniCashChart(cash: model.plan.cash, month: model.month)
                         .frame(width: Metrics.miniChartWidth)
                 } else if model.isFlatBuilt, !model.isSimulating {
@@ -22,7 +22,8 @@ struct ConstructionPanel: View {
                     simulate
                 }
             }
-            if isOpen {
+            // Money and risks are for the developer.
+            if isOpen, model.role == .developer {
                 HStack(spacing: Metrics.Space.s) {
                     simulate
                     riskMenu
@@ -74,6 +75,21 @@ struct ConstructionMore: View {
     @Bindable var model: MainViewModel
 
     var body: some View {
+        if model.role == .developer { money } else { stages }
+    }
+
+    private var stages: some View {
+        Section {
+            ForEach(model.plan.schedule.estimate(budget: model.plan.cash.budget).filter { $0.stage != nil }, id: \.stage) { line in
+                InfoRow(title: line.stage.map(Strings.stage) ?? "", value: Strings.Construction.months(line.months))
+            }
+        } header: {
+            SectionHeader(text: Strings.Construction.schedule)
+        }
+    }
+
+    @ViewBuilder
+    private var money: some View {
         let cash = model.plan.cash
         Section {
             CashChart(cash: cash, month: model.month)

@@ -1,5 +1,6 @@
 import SwiftUI
 
+// Four sections with names at the bottom of the panel, in reach of a thumb.
 struct ModeBar: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -12,29 +13,25 @@ struct ModeBar: View {
                 Button {
                     withAnimation(Motion.interface(reduceMotion: reduceMotion)) { model.mode = mode }
                 } label: {
-                    HStack(spacing: Metrics.Space.xs) {
+                    VStack(spacing: Metrics.Space.xs) {
                         Image(systemName: mode.symbol)
-                        if isSelected {
-                            Text(Strings.mode(mode))
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
+                            .symbolVariant(isSelected ? .fill : .none)
+                            .font(Typography.body)
+                            .frame(height: Metrics.modeIcon)
+                        Text(Strings.mode(mode))
+                            .font(isSelected ? Typography.caption.weight(.semibold) : Typography.caption)
+                            .lineLimit(1)
+                            .minimumScaleFactor(Typography.minimumScale)
                     }
-                    .font(Typography.control)
-                    .foregroundStyle(isSelected ? theme.onAccent : theme.text)
-                    .padding(.horizontal, isSelected ? Metrics.Space.m : 0)
-                    .frame(minWidth: Metrics.stepWidth, maxWidth: isSelected ? nil : .infinity, minHeight: Metrics.touchTarget)
-                    .background(isSelected ? theme.accentText : .clear, in: Capsule())
+                    .foregroundStyle(isSelected ? theme.text : theme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: Metrics.touchTarget)
                     .contentShape(Rectangle())
-                    .fixedSize(horizontal: isSelected, vertical: false)
                 }
                 .buttonStyle(.plain)
-                .layoutPriority(isSelected ? 1 : 0)
                 .accessibilityLabel(Strings.mode(mode))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityShowsLargeContentViewer()
             }
         }
-        .glassPanel()
     }
 }

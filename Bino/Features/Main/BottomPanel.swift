@@ -10,7 +10,7 @@ struct BottomPanel: View {
     @State private var isOpen = false
 
     var body: some View {
-        VStack(spacing: Metrics.Space.s) {
+        VStack(spacing: Metrics.Space.xs) {
             handle
             Group {
                 switch model.mode {
@@ -21,20 +21,13 @@ struct BottomPanel: View {
                 }
             }
             .transition(.opacity)
-            if isOpen || model.mode != .apartment { TimelineBar(model: model, isSlim: !isOpen) }
-            if isOpen {
-                Divider().overlay(theme.line)
-                HStack(spacing: Metrics.Space.s) {
-                    ChoiceBar(options: Role.allCases, selection: Bindable(model).role, title: Strings.role)
-                        .background(theme.muted, in: Capsule())
-                    Spacer(minLength: 0)
-                    Button(Strings.more) { model.sheet = .more }
-                        .buttonStyle(.pill)
-                }
-            }
+            // Months matter while building; elsewhere they wait in the open panel.
+            if isOpen || model.mode == .construction { TimelineBar(model: model, isSlim: !isOpen) }
+            Divider().overlay(theme.line)
+            ModeBar(model: model)
         }
         .padding(.horizontal, Metrics.Space.l)
-        .padding(.bottom, Metrics.Space.m)
+        .padding(.bottom, Metrics.Space.s)
         .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
         .dynamicTypeSize(...Typography.barLimit)
         .simultaneousGesture(

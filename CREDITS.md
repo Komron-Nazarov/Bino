@@ -13,6 +13,9 @@ All of them come from [Poly Haven](https://polyhaven.com) under [CC0](https://po
 | `rust_*.jpg` | Rusty Metal 02 | Rob Tuytel | https://polyhaven.com/a/rusty_metal_02 | CC0 |
 | `grass_*.jpg` | Leafy Grass | Charlotte Baglioni | https://polyhaven.com/a/leafy_grass | CC0 |
 | `flagstone_*.jpg` | Pavement 02 | Dario Barresi, Charlotte Baglioni | https://polyhaven.com/a/pavement_02 | CC0 |
+| `parquet_*.jpg` | Laminate Floor 02 | Dario Barresi, Charlotte Baglioni | https://polyhaven.com/a/laminate_floor_02 | CC0 |
+| `linen_*.jpg` | Rough Linen | colormass, Rico Cilliers | https://polyhaven.com/a/rough_linen | CC0 |
+| `veneer_*.jpg` | Oak Veneer 01 | Jenelle van Heerden | https://polyhaven.com/a/oak_veneer_01 | CC0 |
 | `soil_*.jpg` | Forest Ground 01 | Rob Tuytel | https://polyhaven.com/a/forrest_ground_01 | CC0 |
 
 ## Made for this project

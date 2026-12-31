@@ -4,10 +4,11 @@ import SwiftUI
 struct SalesPanel: View {
     @Environment(\.theme) private var theme
     @Bindable var model: MainViewModel
+    let isOpen: Bool
 
     var body: some View {
         if let unit = model.selectedUnit {
-            UnitCard(item: unit, model: model)
+            UnitCard(item: unit, model: model, isOpen: isOpen)
         } else {
             overview
         }
@@ -15,19 +16,26 @@ struct SalesPanel: View {
 
     private var overview: some View {
         VStack(spacing: Metrics.Space.m) {
-            PanelTitle(title: Strings.Sales.sold(model.state.soldUnits, of: model.plan.house.units.count), detail: facts)
             HStack(spacing: Metrics.Space.s) {
-                ChoiceBar(options: BoardStyle.allCases, selection: $model.boardStyle) {
-                    $0 == .house ? Strings.Sales.onHouse : Strings.Sales.grid
+                PanelTitle(title: Strings.Sales.sold(model.state.soldUnits, of: model.plan.house.units.count), detail: isOpen ? facts : short)
+                Button(Strings.Sales.showFree) { model.selectFirstFree() }
+                    .buttonStyle(.mainPill)
+            }
+            if isOpen {
+                HStack(spacing: Metrics.Space.s) {
+                    ChoiceBar(options: BoardStyle.allCases, selection: $model.boardStyle) {
+                        $0 == .house ? Strings.Sales.onHouse : Strings.Sales.grid
+                    }
+                    .background(theme.muted, in: Capsule())
+                    Button(Strings.Sales.filters) { model.sheet = .filters }
+                        .buttonStyle(.pill)
+                    Spacer(minLength: 0)
                 }
-                .background(theme.muted, in: Capsule())
-                Button(Strings.Sales.filters) { model.sheet = .filters }
-                    .buttonStyle(.pill)
-                MoreButton(model: model)
-                Spacer(minLength: 0)
             }
         }
     }
+
+    private var short: String { model.boardStyle == .house && model.state.floorsBuilt.contains { $0 > 0 } && model.filter == UnitFilter() ? Strings.Sales.hint : facts }
 
     private var facts: String {
         if model.boardStyle == .house, model.state.floorsBuilt.allSatisfy({ $0 == 0 }) { return Strings.Sales.notBuilt }
@@ -46,6 +54,7 @@ struct UnitCard: View {
     @Environment(\.theme) private var theme
     let item: BoardUnit
     let model: MainViewModel
+    let isOpen: Bool
 
     private var status: String {
         let part = model.plan.house.parts[item.unit.part], built = part.baseFloor + model.state.floorsBuilt[item.unit.part]
@@ -54,10 +63,10 @@ struct UnitCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Space.m) {
-            HStack(alignment: .top) {
+            HStack(spacing: Metrics.Space.s) {
                 PanelTitle(
                     title: Strings.Sales.title(item.unit.number),
-                    detail: "\(item.unit.floor) этаж · \(Strings.rooms(item.rooms)) · \(Formats.area(item.area)) · \(Strings.side(item.unit.side))"
+                    detail: "\(Formats.shortMoney(item.price)) · \(item.unit.floor) этаж · \(Formats.area(item.area))"
                 )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Strings.Sales.spoken(item))
@@ -70,18 +79,17 @@ struct UnitCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Strings.Sales.close)
-            }
-            HStack(spacing: Metrics.Space.s) {
-                VStack(alignment: .leading, spacing: Metrics.Space.xs) {
-                    Text(Formats.money(item.price))
-                        .font(Typography.number)
-                    Label(status, systemImage: item.status.symbol)
-                        .font(Typography.detail)
-                        .foregroundStyle(theme.textSecondary)
-                }
-                Spacer()
                 Button(Strings.Sales.open) { model.mode = .apartment }
                     .buttonStyle(.mainPill)
+            }
+            if isOpen {
+                Text(Formats.money(item.price))
+                    .font(Typography.number)
+                Text("\(Strings.rooms(item.rooms)) · \(Strings.side(item.unit.side))")
+                    .font(Typography.detail)
+                Label(status, systemImage: item.status.symbol)
+                    .font(Typography.detail)
+                    .foregroundStyle(theme.textSecondary)
             }
         }
     }

@@ -29,8 +29,8 @@ final class FacadePaint {
         var sold = MeshWriter(), reserved = MeshWriter(), free = MeshWriter(), light = MeshWriter(), mark = MeshWriter()
         for unit in units {
             guard unit.floor <= built else { continue }
-            let isLit = lit.contains(unit.number), isSelected = unit.number == selected
-            let isShown = board?.shown.contains(unit.number) ?? false && (selected == nil || isSelected)
+            let isSelected = unit.number == selected, isLit = lit.contains(unit.number) || isSelected
+            let isShown = board?.shown.contains(unit.number) ?? false && selected == nil
             guard isLit || isShown || isSelected else { continue }
             for pane in windows.panes(of: unit) {
                 if isLit, hasRooms {
@@ -49,14 +49,14 @@ final class FacadePaint {
                         Self.frame(&free, pane, width: 0.16, depth: Self.front)
                     }
                 }
-                if isSelected { Self.frame(&mark, pane, width: -0.16, depth: 0.1) }
+                if isSelected { Self.frame(&mark, pane, width: -0.1, depth: 0.1) }
             }
         }
-        try add(sold, UnlitMaterial(color: theme.sold))
-        try add(reserved, UnlitMaterial(color: theme.reserved))
+        try add(sold, Self.film(theme.sold))
+        try add(reserved, Self.film(theme.reserved))
         try add(free, UnlitMaterial(color: theme.free))
         try add(light, litRooms)
-        try add(mark, UnlitMaterial(color: theme.free))
+        try add(mark, UnlitMaterial(color: theme.reserved))
     }
 
     // Slightly inside the dark room of the same window, so it hides it.
@@ -68,6 +68,13 @@ final class FacadePaint {
             face: room.face, u: (room.u.lowerBound + 0.03)...(room.u.upperBound - 0.03), v: (room.v.lowerBound + 0.03)...(room.v.upperBound - 0.03),
             front: room.front, depth: room.depth - 0.06, kind: room.kind, curtain: room.curtain
         ).add(to: &mesh, window: pane.u)
+    }
+
+    // The room behind stays visible.
+    private static func film(_ color: UIColor) -> UnlitMaterial {
+        var material = UnlitMaterial(color: color)
+        material.blending = .transparent(opacity: .init(floatLiteral: 0.55))
+        return material
     }
 
     private static let depth: Float = -0.225

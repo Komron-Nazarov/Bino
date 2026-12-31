@@ -132,6 +132,13 @@ final class MainViewModel {
 
     // MARK: Construction
 
+    // From an empty plot to the finished house.
+    func build(reduceMotion: Bool) {
+        mode = .construction
+        show(month: 0)
+        if !isSimulating { toggleSimulation(reduceMotion: reduceMotion) }
+    }
+
     func toggle(_ risk: Risk) { risks.formSymmetricDifference([risk]) }
 
     func toggleSimulation(reduceMotion: Bool) {
@@ -167,9 +174,10 @@ final class MainViewModel {
     var units: [BoardUnit] { plan.units(at: month) }
     var selectedUnit: BoardUnit? { units.first { $0.unit.number == selectedNumber } }
 
-    // Nothing is chosen on the first launch, so the flat screen opens the first free one.
-    private func selectFirstFree() {
-        selectedNumber = (units.first { $0.status == .free } ?? units.first)?.unit.number
+    // Nothing is chosen on the first launch: a free flat above the neighbours has the best view.
+    func selectFirstFree() {
+        let height = Double(plan.house.maxFloors) * 0.7, free = units.filter { $0.status == .free }
+        selectedNumber = (free.isEmpty ? units : free).min { abs(Double($0.unit.floor) - height) < abs(Double($1.unit.floor) - height) }?.unit.number
     }
 
     var apartmentKey: String { "\(config.typeID)-\(selectedNumber ?? 0)" }
@@ -192,7 +200,8 @@ final class MainViewModel {
     private func interior(_ apartment: ApartmentViewModel) -> InteriorInput? {
         guard let number = selectedNumber, apartment.unit?.number == number else { return nil }
         let view: InteriorInput.View = switch apartment.tab {
-        case .walk, .finish, .sun: .walk
+        case .walk, .sun: .walk
+        case .finish: .finish(apartment.finishPart)
         case .plan: .plan
         case .view: .window(floor: apartment.viewFloor)
         }

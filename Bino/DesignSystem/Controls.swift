@@ -76,6 +76,30 @@ struct ButtonRow<Content: View>: View {
     }
 }
 
+// Round glass button over the scene.
+struct IconButton: View {
+    @Environment(\.theme) private var theme
+    let symbol: String
+    let title: String
+    var isOn = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(Typography.control)
+                .foregroundStyle(isOn ? theme.onAccent : theme.text)
+                .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
+                .background(isOn ? theme.accentText : .clear, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassPanel(in: Circle())
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 struct StepPill: View {
     @Environment(\.theme) private var theme
     let title: String

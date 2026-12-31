@@ -16,6 +16,10 @@ struct FurnitureModel {
     }
 
     private mutating func box(_ surface: FurnitureSurface, _ x: Float, _ y: Float, _ z: Float, _ size: Vector, bevel: Float = 0.015) {
+        if bevel >= 0.03, [.fabric, .accent, .linen, .white].contains(surface) {
+            let puff = surface == .white ? 0 : size.min() * 0.09
+            return meshes[surface, default: MeshWriter()].cushion(centre: Vector(x, y, z), size: size, radius: bevel, puff: puff)
+        }
         meshes[surface, default: MeshWriter()].soft(centre: Vector(x, y, z), size: size, bevel: bevel)
     }
 
@@ -63,6 +67,10 @@ struct FurnitureModel {
             box(.wood, 0, h - 0.02, 0, Vector(w, 0.04, d))
             box(.wood, 0, 0.14, 0, Vector(w - 0.14, 0.02, d - 0.12))
             legs(.dark, height: h - 0.04)
+            box(.linen, -w * 0.18, h + 0.012, 0.03, Vector(0.26, 0.024, 0.19), bevel: 0.004)
+            box(.accent, -w * 0.17, h + 0.034, 0.035, Vector(0.22, 0.02, 0.16), bevel: 0.004)
+            rod(.white, w * 0.22, h, -0.02, radius: 0.05, height: 0.17, top: 0.035, sides: 18)
+            TreeModule.cover(centre: Vector(w * 0.22, h + 0.27, -0.02), radius: Vector(0.08, 0.1, 0.08), middle: Vector(w * 0.22, h, -0.02), count: 8, size: 0.15, seed: 9, into: &meshes[.leaf, default: MeshWriter()])
         case .tvStand:
             box(.wood, 0, 0.27, 0, Vector(w, 0.34, d))
             for x in [-w / 3, 0, w / 3] { box(.white, x, 0.27, d / 2, Vector(w / 3 - 0.02, 0.29, 0.02), bevel: 0.005) }
@@ -93,8 +101,8 @@ struct FurnitureModel {
         case .plant:
             rod(.linen, 0, 0, 0, radius: 0.13, height: 0.32, top: 0.17, sides: 20)
             rod(.wood, 0, 0.3, 0, radius: 0.015, height: 0.4)
-            for (index, spot) in [Vector(0, 0.95, 0), Vector(0.11, 0.78, 0.06), Vector(-0.1, 0.74, 0.05), Vector(0.02, 0.7, -0.12)].enumerated() {
-                meshes[.leaf, default: MeshWriter()].blob(centre: spot, radius: Vector(0.15, 0.22, 0.15), seed: index, rings: 7, segments: 9)
+            for (index, spot) in [Vector(0, 1.02, 0), Vector(0.12, 0.8, 0.06), Vector(-0.11, 0.76, 0.05), Vector(0.02, 0.7, -0.13)].enumerated() {
+                TreeModule.cover(centre: spot, radius: Vector(0.14, 0.2, 0.14), middle: Vector(0, 0.7, 0), count: 14, size: 0.3, seed: index + 40, into: &meshes[.leaf, default: MeshWriter()])
             }
         case .doubleBed, .singleBed: bed(pillows: kind == .doubleBed ? 2 : 1)
         case .crib:

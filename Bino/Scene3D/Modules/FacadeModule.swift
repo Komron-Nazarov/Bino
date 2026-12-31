@@ -3,7 +3,7 @@ import simd
 
 enum FacadeSurface: CaseIterable {
     case wall, accent, frame, glass, concrete, rail, green, water
-    case base, trim, panel, reveal, pane, frosted, room, lobby, lamp, shade
+    case base, trim, panel, reveal, pane, frosted, room, lobby, lamp, shade, inner
 }
 
 typealias FacadeMeshes = [FacadeSurface: MeshWriter]
@@ -223,10 +223,19 @@ struct FacadeModule {
                 mesh.block(face, (centre - 0.2)...(centre + 0.2), 0...(Self.height - thickness), -0.75 ... -0.3)
             }
         }
-        mesh.cap(Self.outline(of: key.shape, y: Self.height))
-        mesh.cap(Self.outline(of: key.shape, y: Self.height - thickness), facingUp: false)
+        // Floors lie in deep shade; block walls stand between them.
+        var inner = MeshWriter()
+        inner.cap(Self.outline(of: key.shape, y: Self.height))
+        inner.cap(Self.outline(of: key.shape, y: Self.height - thickness), facingUp: false)
+        let halfWidth = key.shape.width / 2, count = max(2, Int(key.shape.width / 6.5))
+        for index in 1..<count where !key.shape.isOctagon {
+            let x = -halfWidth + Float(index) / Float(count) * key.shape.width
+            inner.box(centre: Vector(x, (Self.height - thickness) / 2, index % 2 == 0 ? 1 : -1), size: Vector(0.2, Self.height - thickness, key.shape.depth * 0.62))
+        }
+        if !key.shape.isOctagon { inner.box(centre: Vector(0, (Self.height - thickness) / 2, 0.8), size: Vector(key.shape.width * 0.86, Self.height - thickness, 0.2)) }
         let core = Vector(min(key.shape.width * 0.3, 6), Self.height - thickness, min(key.shape.depth * 0.35, 5))
         mesh.box(centre: Vector(0, core.y / 2, 0), size: core)
         meshes[.concrete] = mesh
+        meshes[.inner] = inner
     }
 }

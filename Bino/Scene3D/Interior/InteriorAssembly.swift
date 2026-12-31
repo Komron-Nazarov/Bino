@@ -3,7 +3,16 @@ import RealityKit
 import UIKit
 
 struct InteriorInput: Equatable {
-    enum View: Equatable { case walk, plan, window(floor: Int) }
+    enum View: Equatable {
+        case walk, finish(FinishPart), plan, window(floor: Int)
+
+        var isWalk: Bool {
+            switch self {
+            case .walk, .finish: true
+            case .plan, .window: false
+            }
+        }
+    }
 
     var unit: Int
     var plan: FlatPlan
@@ -22,8 +31,10 @@ final class InteriorAssembly {
 
     private let materials: SceneMaterials
     private let sky: EnvironmentResource?
+    private let days = Entity()
     private let content = Entity(), shell = Entity(), cover = Entity(), tops = Entity(), furniture = Entity(), lights = Entity(), marks = Entity()
     private var lamp: ModelEntity?
+    private var glows: [Entity] = []
     private var doors: [(entity: Entity, centre: Point, closed: Float, share: Float)] = []
     private var pieces: [Int: (kind: FurnitureKind, entity: Entity)] = [:]
     private var models: [FurnitureKind: Entity] = [:]
@@ -34,12 +45,14 @@ final class InteriorAssembly {
         self.sky = sky
         self.place = place
         self.materials = materials
-        for part in [shell, cover, tops, furniture, lights, marks] { content.addChild(part) }
+        for part in [shell, cover, tops, furniture, lights, days, marks] { content.addChild(part) }
         root.addChild(content)
         root.orientation = simd_quatf(angle: Float(place.rotation) * .pi / 180, axis: Vector(0, 1, 0))
     }
 
-    func update(_ input: InteriorInput, isEvening evening: Bool) throws {
+    func update(_ input: InteriorInput, isEvening isDark: Bool) throws {
+        // The model without a ceiling is always lit from inside.
+        let evening = isDark || input.view == .plan
         let level = input.plan.levels[min(input.level, input.plan.levels.count - 1)]
         if applied?.level != input.level || graph != level.graph || applied?.plan.finishes != input.plan.finishes {
             graph = level.graph
@@ -58,7 +71,9 @@ final class InteriorAssembly {
         if isEvening != evening {
             isEvening = evening
             lights.isEnabled = evening
-            if let sky { content.components.set(ImageBasedLightComponent(source: .single(sky), intensityExponent: evening ? -1.6 : 0.75)) }
+            days.isEnabled = !evening
+            for glow in glows { glow.isEnabled = evening }
+            if let sky { content.components.set(ImageBasedLightComponent(source: .single(sky), intensityExponent: evening ? -2 : 0.6)) }
             lamp?.model?.materials = [evening ? UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.5)) : materials.plain(SceneColors.porcelain)]
         }
         if input.view == .plan { for index in doors.indices { setDoor(index, to: 1) } }
@@ -115,16 +130,18 @@ final class InteriorAssembly {
     // MARK: Building
 
     private func rebuild(_ input: InteriorInput) throws {
-        for part in [shell, cover, tops, lights, marks] { part.children.removeAll() }
+        for part in [shell, cover, tops, lights, days, marks] { part.children.removeAll() }
+        glows = []
         doors.removeAll()
         lamp = nil
-        let rooms = RoomShell(graph: graph, ceiling: input.ceiling)
+        let rooms = RoomShell(graph: graph, ceiling: input.ceiling, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items)
         let finishes = input.plan.finishes
         for (parent, meshes) in [(shell, rooms.inner), (cover, rooms.cover)] {
             for (surface, writer) in meshes where !writer.isEmpty {
                 let entity = ModelEntity(mesh: try writer.mesh(), materials: [material(surface, finishes)])
-                if surface == .glass || surface == .lamp { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+                if [.glass, .lamp, .shade, .glow].contains(surface) { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
                 if surface == .lamp { lamp = entity }
+                if surface == .glow { glows.append(entity) }
                 parent.addChild(entity)
             }
         }
@@ -147,9 +164,22 @@ final class InteriorAssembly {
         let shapes = graph.rooms().sorted { $0.area > $1.area }
         for room in shapes.prefix(4) {
             let light = Entity()
-            light.components.set(PointLightComponent(color: SceneColors.lamp.mixed(with: .white, 0.35), intensity: 11_000, attenuationRadius: 10))
+            light.components.set(PointLightComponent(color: SceneColors.lamp.mixed(with: .white, 0.3), intensity: 48_000, attenuationRadius: 9))
             light.position = Vector(Float(room.label.x), Float(input.ceiling) - 0.95, Float(room.label.z))
             lights.addChild(light)
+        }
+        // Daylight comes in from the windows, so the far end of a room is darker.
+        for window in graph.openings.filter({ $0.kind == .window }).prefix(4) {
+            guard let wall = graph.wall(window.wall), let centre = graph.centre(of: window) else { continue }
+            let line = graph.segment(wall), side = Point(-line.direction.z, line.direction.x)
+            let inwards = shapes.contains { $0.contains(centre + side * 0.4) } ? side : side * -1
+            let light = Entity(), from = centre + inwards * 0.12
+            light.components.set(SpotLightComponent(
+                color: SceneColors.duskLight.mixed(with: .white, 0.72), intensity: 42_000 * Float(window.width), innerAngleInDegrees: 60, outerAngleInDegrees: 88, attenuationRadius: 9
+            ))
+            let start = Vector(Float(from.x), Float(input.ceiling) * 0.62, Float(from.z)), aim = centre + inwards * 3
+            light.look(at: Vector(Float(aim.x), 0.7, Float(aim.z)), from: start, relativeTo: nil)
+            days.addChild(light)
         }
     }
 
@@ -177,17 +207,27 @@ final class InteriorAssembly {
 
     private func material(_ surface: RoomSurface, _ finishes: Finishes) -> any RealityKit.Material {
         switch surface {
-        case .floor: materials.indoor(materials.material(finishes.floor), light: 0.8)
+        case .floor: materials.indoor(floor(finishes.floor), light: 0.85)
         case .tile: materials.indoor(materials.material(finishes.tile), light: 0.85)
         case .walls: materials.indoor(smooth(finishes.walls), light: 0.9)
         case .ceiling: materials.indoor(smooth(finishes.ceiling), light: 1)
         case .trim: materials.indoor(materials.plain(SceneColors.porcelain, roughness: 0.45))
-        case .leaf: materials.indoor(materials.material("WoodLightOak"))
-        case .curtain: materials.indoor(materials.plain(SceneColors.linen, roughness: 1), light: 0.75)
+        case .leaf: materials.indoor(materials.surface(.veneer, tint: UIColor(Materials.material("WoodLightOak").color).mixed(with: SceneColors.porcelain, 0.35), roughness: 0.8))
+        case .slats: materials.indoor(materials.surface(.veneer, tint: UIColor(Materials.material("WoodWalnut").color).mixed(with: SceneColors.lamp, 0.22), roughness: 0.8))
+        case .backing: materials.plain(SceneColors.screen, roughness: 0.9)
+        case .shade: materials.roomShade
+        case .glow: materials.hiddenLight
+        case .curtain: materials.indoor(materials.surface(.linen, tint: SceneColors.linen), light: 0.85)
         case .glass: materials.windowPane()
         case .lamp: materials.plain(SceneColors.porcelain)
         case .outside: materials.plain(SceneColors.concrete)
         }
+    }
+
+    private func floor(_ id: String) -> PhysicallyBasedMaterial {
+        let entry = Materials.material(id)
+        guard entry.group == .wood else { return materials.material(id) }
+        return materials.surface(.parquet, tint: UIColor(entry.color).mixed(with: SceneColors.linen, 0.12), roughness: 0.75)
     }
 
     // Facade plaster is far too coarse for a room; brick and wood keep their relief.
@@ -225,20 +265,28 @@ final class InteriorAssembly {
         for (surface, writer) in FurnitureModel(kind).meshes {
             entity.addChild(ModelEntity(mesh: try writer.mesh(), materials: [material(surface)]))
         }
+        if kind != .rug, kind != .coatRack {
+            var shadow = MeshWriter()
+            let half = SIMD2(Float(kind.size.width), Float(kind.size.depth)) / 2 + 0.13
+            shadow.card(centre: Vector(0, 0.019, 0), right: Vector(half.x, 0, 0), up: Vector(0, 0, -half.y), normal: Vector(0, 1, 0))
+            let spot = ModelEntity(mesh: try shadow.mesh(), materials: [materials.spotShade])
+            spot.components.set(DynamicLightShadowComponent(castsShadow: false))
+            entity.addChild(spot)
+        }
         models[kind] = entity
         return entity
     }
 
     private func material(_ surface: FurnitureSurface) -> any RealityKit.Material {
         let body: PhysicallyBasedMaterial = switch surface {
-        case .fabric: materials.surface(.fabric, tint: SceneColors.fabric)
-        case .accent: materials.surface(.fabric, tint: SceneColors.fabricAccent)
-        case .linen: materials.surface(.fabric, tint: SceneColors.linen)
-        case .wood: materials.material("WoodWalnut")
+        case .fabric: materials.surface(.linen, tint: SceneColors.fabric)
+        case .accent: materials.surface(.linen, tint: SceneColors.fabricAccent)
+        case .linen: materials.surface(.linen, tint: SceneColors.linen)
+        case .wood: materials.surface(.veneer, tint: UIColor(Materials.material("WoodWalnut").color).mixed(with: SceneColors.lamp, 0.12), roughness: 0.7)
         case .white: materials.plain(SceneColors.porcelain, roughness: 0.35)
         case .metal: materials.plain(SceneColors.concrete, roughness: 0.3, metallic: 0.9)
         case .dark: materials.plain(SceneColors.night, roughness: 0.5)
-        case .leaf: materials.surface(.leaves, tint: SceneColors.leavesLight)
+        case .leaf: materials.foliage(tint: SceneColors.leaves)
         case .screen: materials.plain(SceneColors.screen, roughness: 0.12)
         case .lamp: materials.plain(SceneColors.lamp.mixed(with: .white, 0.6), roughness: 1)
         }

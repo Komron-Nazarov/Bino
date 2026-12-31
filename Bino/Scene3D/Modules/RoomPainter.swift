@@ -127,7 +127,7 @@ enum RoomPainter {
     private static func light(row: Int, kind: Int, look: Look, isLit: Bool, in context: CGContext) {
         let side = CGFloat(cell), whole = CGRect(x: 0, y: 0, width: side, height: side)
         context.setBlendMode(.multiply)
-        let tone = isLit ? look.lamp.mixed(with: .black, 1 - look.level) : UIColor(red: 0.20, green: 0.23, blue: 0.26, alpha: 1)
+        let tone = isLit ? look.lamp.mixed(with: .white, 0.22).mixed(with: .black, (1 - look.level) * 0.55) : UIColor(red: 0.20, green: 0.23, blue: 0.26, alpha: 1)
         context.setFillColor(tone.cgColor)
         context.fill(whole)
         func fade(_ from: CGPoint, _ to: CGPoint, _ start: CGFloat, _ end: CGFloat) {
@@ -138,8 +138,8 @@ enum RoomPainter {
         let (top, bottom, right) = (CGPoint.zero, CGPoint(x: 0, y: side), CGPoint(x: side, y: 0))
         if isLit {
             switch row {
-            case 0, 1: fade(top, bottom, 1, 0.66)
-            case 3: fade(top, right, 0.62, 0.5)
+            case 0, 1: fade(top, bottom, 1, 0.8)
+            case 3: fade(top, right, 0.8, 0.66)
             case 4: fade(top, bottom, 0.95, 0.62)
             default: break
             }

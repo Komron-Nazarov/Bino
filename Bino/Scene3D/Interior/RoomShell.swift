@@ -2,7 +2,7 @@ import BinoCore
 import simd
 
 enum RoomSurface: Hashable {
-    case floor, tile, walls, ceiling, trim, glass, leaf, curtain, lamp, outside
+    case floor, tile, walls, ceiling, trim, glass, leaf, curtain, lamp, outside, slats, backing, shade, glow
 }
 
 // Walls, floors and ceilings of one level in plan coordinates, y starts at the floor.
@@ -11,13 +11,15 @@ struct RoomShell {
 
     let graph: PlanGraph
     let ceiling: Float
+    private let items: [PlacedItem]
 
     // Parts that would hide the rooms from above are kept apart.
     private(set) var inner: [RoomSurface: MeshWriter] = [:]
     private(set) var cover: [RoomSurface: MeshWriter] = [:]
     private(set) var tops = MeshWriter()
 
-    init(graph: PlanGraph, ceiling: Double) {
+    init(graph: PlanGraph, ceiling: Double, items: [PlacedItem] = []) {
+        self.items = items
         self.graph = graph
         self.ceiling = Float(ceiling)
         let rooms = graph.rooms()
@@ -60,19 +62,28 @@ struct RoomShell {
         let outline = Array(corners.map { Self.vector($0) }.reversed())
         inner[isWet ? .tile : .floor, default: MeshWriter()].polygon(outline)
         cover[.ceiling, default: MeshWriter()].polygon(outline.map { $0 + Vector(0, ceiling, 0) }, facingUp: false)
+        let isMain = kind == .kitchenLiving || kind == .living
+        var clear: (face: Face, u: ClosedRange<Float>)?
         for index in corners.indices {
             guard let wall = edges[index].wall else { continue }
             let start = inside[index], end = inside[(index + 1) % count]
             let face = Face(origin: start, right: edges[index].direction, normal: edges[index].normal, width: dot(end - start, edges[index].direction))
             guard face.width > 0.02 else { continue }
-            addWall(wall, face: face, isWet: isWet)
+            let spans = addWall(wall, face: face, isWet: isWet)
+            addSoftEdges(face)
+            for span in spans where !isWet && span.upperBound - span.lowerBound > (clear.map { $0.u.upperBound - $0.u.lowerBound } ?? 1.1) && isClear(face, span) {
+                clear = (face, span)
+            }
         }
+        if let clear { if isMain { addSlats(clear.face, clear.u) } else if kind != .storage, kind != .stairs { addPictures(clear.face, clear.u) } }
+        if count == 4, !isWet, kind != .storage, kind != .stairs, room.area > 7, addFloatingCeiling(inside) { return }
         let label = Self.vector(room.label, ceiling - 0.05)
         if kind != .storage { cover[.lamp, default: MeshWriter()].cylinder(base: label - Vector(0, 0.05, 0), radius: 0.17, height: 0.08, sides: 20) }
         if kind == .stairs { addStairs(inside) }
     }
 
-    private mutating func addWall(_ wall: PlanWall, face: Face, isWet: Bool) {
+    // Returns the stretches without doors and windows.
+    private mutating func addWall(_ wall: PlanWall, face: Face, isWet: Bool) -> [ClosedRange<Float>] {
         let surface: RoomSurface = isWet ? .tile : .walls
         let openings = graph.openings.filter { $0.wall == wall.id }.compactMap { item -> (item: PlanOpening, u: ClosedRange<Float>)? in
             guard let centre = graph.centre(of: item) else { return nil }
@@ -82,8 +93,9 @@ struct RoomShell {
         }.sorted { $0.u.lowerBound < $1.u.lowerBound }
 
         let half = Float(wall.thickness) / 2
-        var from: Float = 0
+        var from: Float = 0, spans: [ClosedRange<Float>] = []
         for (item, u) in openings {
+            spans.append(from...max(from, u.lowerBound))
             let v = sill(item)...min(sill(item) + Float(item.height), ceiling - 0.05)
             inner[surface, default: MeshWriter()].panel(face, from...max(from, u.lowerBound), 0...ceiling)
             inner[surface, default: MeshWriter()].panel(face, u, 0...v.lowerBound)
@@ -102,6 +114,79 @@ struct RoomShell {
         }
         inner[surface, default: MeshWriter()].panel(face, from...max(from, face.width), 0...ceiling)
         addSkirting(face, from...max(from, face.width), isWet: isWet)
+        spans.append(from...max(from, face.width))
+        for span in spans where span.upperBound - span.lowerBound > 0.05 {
+            shade(face.point(span.lowerBound, 0, 0.014), face.point(span.upperBound, 0, 0.014), Vector(0, 0.45, 0))
+            shade(face.point(span.upperBound, ceiling, 0.004), face.point(span.lowerBound, ceiling, 0.004), Vector(0, -0.4, 0))
+            if span.lowerBound == 0 { shade(face.point(0, ceiling, 0.005), face.point(0, 0, 0.005), face.right * min(0.45, span.upperBound)) }
+            if span.upperBound == face.width { shade(face.point(face.width, 0, 0.005), face.point(face.width, ceiling, 0.005), face.right * -min(0.45, face.width - span.lowerBound)) }
+        }
+        return spans
+    }
+
+    // Soft shadow between two points, fading along `out`.
+    private mutating func shade(_ a: Vector, _ b: Vector, _ out: Vector, as surface: RoomSurface = .shade) {
+        inner[surface, default: MeshWriter()].picture(a, b, b + out, a + out, uv: [SIMD2(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)])
+    }
+
+    private mutating func addSoftEdges(_ face: Face) {
+        let reach: Float = min(0.6, face.width / 2)
+        for (y, isFloor) in [(Float(0.004), true), (ceiling - 0.004, false)] {
+            let a = face.point(isFloor ? 0 : face.width, y), b = face.point(isFloor ? face.width : 0, y), inwards = face.normal * reach, along = normalize(b - a) * reach
+            let corners = [a, b, b + inwards - along, a + inwards + along], uv = [SIMD2<Float>(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)]
+            if isFloor { inner[.shade, default: MeshWriter()].picture(corners[0], corners[1], corners[2], corners[3], uv: uv) } else { cover[.shade, default: MeshWriter()].picture(corners[0], corners[1], corners[2], corners[3], uv: uv) }
+        }
+    }
+
+    // Tall furniture must not stand in front of the stretch.
+    private func isClear(_ face: Face, _ span: ClosedRange<Float>) -> Bool {
+        !items.contains { item in
+            let offset = Self.vector(item.position) - face.origin, away = dot(offset, face.normal), u = dot(offset, face.right)
+            return away > -0.1 && away < 0.75 && u > span.lowerBound - 0.3 && u < span.upperBound + 0.3 && item.kind.size.height > 1.3
+        }
+    }
+
+    // Vertical oak slats on a dark board with a light line on each side.
+    private mutating func addSlats(_ face: Face, _ span: ClosedRange<Float>) {
+        let middle = (span.lowerBound + span.upperBound) / 2, half = min((span.upperBound - span.lowerBound) / 2 - 0.12, 1.5), high = ceiling - 0.14
+        guard half > 0.4 else { return }
+        inner[.backing, default: MeshWriter()].block(face, (middle - half)...(middle + half), 0.07...high, 0...0.012)
+        for u in stride(from: middle - half, through: middle + half - 0.035, by: 0.066) {
+            inner[.slats, default: MeshWriter()].block(face, u...(u + 0.036), 0.07...high, 0.012...0.042)
+        }
+        shade(face.point(middle - half, high, 0.006), face.point(middle - half, 0.07, 0.006), face.right * -0.5, as: .glow)
+        shade(face.point(middle + half, 0.07, 0.006), face.point(middle + half, high, 0.006), face.right * 0.5, as: .glow)
+    }
+
+    private mutating func addPictures(_ face: Face, _ span: ClosedRange<Float>) {
+        let middle = (span.lowerBound + span.upperBound) / 2
+        for offset in [Float(-0.32), 0.32] {
+            let u = (middle + offset - 0.25)...(middle + offset + 0.25)
+            inner[.backing, default: MeshWriter()].block(face, u, 1.25...1.95, 0...0.025)
+            inner[.curtain, default: MeshWriter()].panel(face, (u.lowerBound + 0.015)...(u.upperBound - 0.015), 1.265...1.935, depth: 0.027)
+            inner[.slats, default: MeshWriter()].panel(face, (u.lowerBound + 0.11)...(u.upperBound - 0.11), (offset < 0 ? 1.4 : 1.52)...(offset < 0 ? 1.68 : 1.8), depth: 0.029)
+        }
+    }
+
+    // Lowered panel with a hidden light around it and small spots.
+    private mutating func addFloatingCeiling(_ inside: [Vector]) -> Bool {
+        let x = inside.map(\.x), z = inside.map(\.z), gap: Float = 0.42
+        guard let west = x.min(), let east = x.max(), let north = z.min(), let south = z.max(), east - west > 2, south - north > 2 else { return false }
+        let centre = Vector((west + east) / 2, ceiling - 0.085, (north + south) / 2), size = Vector(east - west - 2 * gap, 0.09, south - north - 2 * gap)
+        cover[.trim, default: MeshWriter()].box(centre: centre, size: size)
+        let h = size / 2, y = ceiling - 0.006, corners = [Vector(-h.x, 0, -h.z), Vector(h.x, 0, -h.z), Vector(h.x, 0, h.z), Vector(-h.x, 0, h.z)].map { Vector(centre.x, y, centre.z) + $0 }
+        for index in corners.indices {
+            let a = corners[index], b = corners[(index + 1) % 4], along = normalize(b - a), out = Vector(along.z, 0, -along.x) * gap
+            cover[.glow, default: MeshWriter()].picture(b, a, a + out - along * gap, b + out + along * gap, uv: [SIMD2(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)])
+        }
+        let columns = max(2, Int((size.x / 1.3).rounded())), rows = max(2, Int((size.z / 1.3).rounded()))
+        for column in 0..<columns {
+            for row in 0..<rows {
+                let place = Vector((Float(column) + 0.5) / Float(columns) - 0.5, 0, (Float(row) + 0.5) / Float(rows) - 0.5) * size
+                cover[.lamp, default: MeshWriter()].box(centre: centre + place - Vector(0, 0.046, 0), size: Vector(0.075, 0.006, 0.075))
+            }
+        }
+        return true
     }
 
     private mutating func addSkirting(_ face: Face, _ u: ClosedRange<Float>, isWet: Bool) {
@@ -140,10 +225,11 @@ struct RoomShell {
         frame.block(face, max(u.lowerBound - 0.3, 0.02)...min(u.upperBound + 0.3, face.width - 0.02), (ceiling - 0.09)...(ceiling - 0.05), 0.03...0.17)
         inner[.trim] = frame
         // Gathered curtains on both sides when the wall leaves room for them.
-        for (edge, isFree) in [(u.lowerBound - 0.26, u.lowerBound > 0.3), (u.upperBound + 0.02, face.width - u.upperBound > 0.3)] where isFree {
-            for fold in 0..<6 {
-                let left = edge + Float(fold) * 0.04
-                inner[.curtain, default: MeshWriter()].block(face, left...(left + 0.04), 0.03...(ceiling - 0.09), 0.05...(fold % 2 == 0 ? 0.14 : 0.1))
+        for (edge, isFree) in [(u.lowerBound - 0.34, u.lowerBound > 0.36), (u.upperBound - 0.06, face.width - u.upperBound > 0.36)] where isFree {
+            let folds = 7, steps = folds * 8
+            inner[.curtain, default: MeshWriter()].grid(columns: steps, rows: 1) { column, row in
+                let share = Float(column) / Float(steps), wave = sin(share * Float(folds) * 2 * .pi)
+                return face.point(edge + share * 0.4, row == 0 ? 0.02 : ceiling - 0.09, 0.11 + 0.042 * wave)
             }
         }
     }

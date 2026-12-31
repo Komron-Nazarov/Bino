@@ -14,6 +14,8 @@ final class SiteEnvironment {
     private var pools: Entity?
     private var lamps: [(entity: ModelEntity, day: any RealityKit.Material, night: any RealityKit.Material)] = []
 
+    private(set) var obstacles: [(area: PlotRect, height: Float)] = []
+
     // Middle lines: two along x, then two along z.
     let roads: SIMD4<Float>
     private static let roadWidth: Float = 9
@@ -130,6 +132,7 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
         func block(x: Float, z: Float, width: Float, depth: Float, floors: Int, tone: Int) {
             let height = Float(floors) * FacadeModule.height
             areas.append(PlotRect(x: (x - width / 2)...(x + width / 2), z: (z - depth / 2)...(z + depth / 2)))
+            if let area = areas.last, max(abs(x), abs(z)) < 420 { obstacles.append((area, height)) }
             if max(abs(x), abs(z)) < Self.detailReach {
                 return NeighbourModule(
                     centre: Vector(x, 0, z), width: width, depth: depth, floors: floors, tone: (areas.count + tone) % Self.tones.count, seed: areas.count

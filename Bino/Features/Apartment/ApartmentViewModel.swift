@@ -84,6 +84,7 @@ final class ApartmentViewModel {
         }
     }
     var finishPart = FinishPart.floor
+    var showsModel = true
     var sunDay = SunDay.timeline
     // Local time in minutes, noon light by default.
     var sunMinutes: Double

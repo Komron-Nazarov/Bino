@@ -30,6 +30,10 @@ final class AppSettings {
         didSet { defaults.set(looksWithMotion, forKey: Self.motionKey) }
     }
 
+    var seenHints: Set<AppMode> {
+        didSet { defaults.set(seenHints.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.hintsKey) }
+    }
+
     private(set) var isHot = false
     var graphics: GraphicsFeatures { (coolsDown && isHot ? quality.lower : quality).features.subtracting(disabled) }
 
@@ -41,6 +45,7 @@ final class AppSettings {
     private static let disabledKey = "off"
     private static let flatKey = "flat"
     private static let motionKey = "motionLook"
+    private static let hintsKey = "hints"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -49,6 +54,7 @@ final class AppSettings {
         quality = defaults.string(forKey: Self.qualityKey).flatMap(GraphicsQuality.init) ?? (old == "economy" ? .low : .high)
         coolsDown = defaults.object(forKey: Self.steadyKey) == nil ? old != "high" : !defaults.bool(forKey: Self.steadyKey)
         disabled = GraphicsFeatures(names: defaults.string(forKey: Self.disabledKey) ?? "")
+        seenHints = Set((defaults.string(forKey: Self.hintsKey) ?? "").split(separator: ",").compactMap { AppMode(rawValue: String($0)) })
         looksWithMotion = defaults.bool(forKey: Self.motionKey)
         showsScene = !defaults.bool(forKey: Self.flatKey)
         themeID = defaults.string(forKey: Self.themeKey).flatMap(ThemeID.init) ?? .limestone

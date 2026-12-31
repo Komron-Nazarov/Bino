@@ -34,6 +34,7 @@ struct MainView: View {
                             .frame(maxHeight: Metrics.sketch)
                     }
                 }
+                HintCard(mode: model.mode)
                 BottomPanel(model: model, apartment: apartment, scene: scene)
                     .layoutPriority(1)
             }
@@ -59,12 +60,9 @@ struct MainView: View {
 
     @ViewBuilder
     private var apartmentScene: some View {
-        if apartment.tab == .plan || !settings.showsScene {
-            GeometryReader { frame in
-                PlanCard(model: apartment)
-                    .frame(height: frame.size.height * (settings.showsScene ? Metrics.planShare : 1))
-            }
-        } else if apartment.tab == .view || scene.environment == nil {
+        if !settings.showsScene || (apartment.tab == .plan && !apartment.showsModel) {
+            PlanCard(model: apartment)
+        } else if ![.walk, .sun].contains(apartment.tab) || scene.environment == nil {
             Spacer(minLength: 0)
         } else {
             WalkOverlay(apartment: apartment, scene: scene)

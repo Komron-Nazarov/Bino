@@ -38,19 +38,64 @@ enum NightPainter {
     }
 
     // Black that fades out towards v = 1.
-    static func shade() -> UnlitMaterial {
+    static func shade(_ strength: CGFloat = 0.5) -> UnlitMaterial {
         var material = UnlitMaterial(color: .black)
         material.writesDepth = false
         let image = draw(size: 64) { context in
             for row in 0..<64 {
                 let share = CGFloat(row) / 63
-                context.setFillColor(gray: 0.5 * share * share, alpha: 1)
+                context.setFillColor(gray: strength * share * share, alpha: 1)
                 context.fill(CGRect(x: 0, y: row, width: 64, height: 1))
             }
         }
         if let image, let texture = try? TextureResource(image: image, options: .init(semantic: .raw)) {
             material.blending = .transparent(opacity: .init(scale: 1, texture: .init(texture)))
         }
+        return material
+    }
+
+    // Dark table with a soft glow in the middle, the flat stands on it as a model.
+    static func stand() -> UnlitMaterial {
+        let image = draw(size: 512) { context in
+            let edge = SceneColors.screen.mixed(with: .black, 0.45), middle = SceneColors.screen.mixed(with: SceneColors.lamp, 0.24)
+            context.setFillColor(edge.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
+            for step in 0..<48 {
+                let share = CGFloat(step + 1) / 48, radius = 58 * (1 - share) + 6
+                context.setFillColor(edge.mixed(with: middle, share * share).cgColor)
+                context.fillEllipse(in: CGRect(x: 256 - radius, y: 256 - radius, width: 2 * radius, height: 2 * radius))
+            }
+        }
+        guard let image, let texture = try? TextureResource(image: image, options: .init(semantic: .color)) else { return UnlitMaterial(color: .black) }
+        var material = UnlitMaterial(color: .white)
+        material.color = .init(texture: .init(texture))
+        return material
+    }
+
+    // Dark spot under furniture.
+    static func spot() -> UnlitMaterial {
+        var material = UnlitMaterial(color: .black)
+        material.writesDepth = false
+        let image = draw(size: 128) { context in
+            context.setFillColor(gray: 0, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+            for step in 0..<20 {
+                context.setFillColor(gray: CGFloat(step + 1) / 20 * 0.42, alpha: 1)
+                let inset = CGFloat(step) * 1.1, rect = CGRect(x: inset, y: inset, width: 128 - 2 * inset, height: 128 - 2 * inset)
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: 24, cornerHeight: 24, transform: nil))
+                context.fillPath()
+            }
+        }
+        if let image, let texture = try? TextureResource(image: image, options: .init(semantic: .raw)) {
+            material.blending = .transparent(opacity: .init(scale: 1, texture: .init(texture)))
+        }
+        return material
+    }
+
+    // Warm light of a hidden strip, fades out towards v = 1.
+    static func strip() -> UnlitMaterial {
+        var material = shade(0.85)
+        material.color = .init(tint: SceneColors.lamp.mixed(with: .white, 0.25))
         return material
     }
 

@@ -6,34 +6,35 @@ struct ModeBar: View {
     let model: MainViewModel
 
     var body: some View {
-        HStack(spacing: Metrics.Space.xs) {
+        HStack(spacing: 0) {
             ForEach(AppMode.allCases) { mode in
                 let isSelected = model.mode == mode
                 Button {
                     withAnimation(Motion.interface(reduceMotion: reduceMotion)) { model.mode = mode }
                 } label: {
-                    VStack(spacing: Metrics.Space.xs) {
+                    HStack(spacing: Metrics.Space.xs) {
                         Image(systemName: mode.symbol)
-                            .font(Typography.control)
-                            .frame(height: Metrics.modeIcon)
-                        Text(Strings.mode(mode))
-                            .font(Typography.caption)
-                            .lineLimit(1)
-                            .minimumScaleFactor(Typography.minimumScale)
+                        if isSelected {
+                            Text(Strings.mode(mode))
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
                     }
-                    .foregroundStyle(isSelected ? theme.accentText : theme.textSecondary)
-                    .frame(maxWidth: .infinity, minHeight: Metrics.touchTarget)
-                    .padding(.vertical, Metrics.Space.xs)
-                    .background(
-                        isSelected ? theme.muted : .clear,
-                        in: RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous)
-                    )
+                    .font(Typography.control)
+                    .foregroundStyle(isSelected ? theme.onAccent : theme.text)
+                    .padding(.horizontal, isSelected ? Metrics.Space.m : 0)
+                    .frame(minWidth: Metrics.stepWidth, maxWidth: isSelected ? nil : .infinity, minHeight: Metrics.touchTarget)
+                    .background(isSelected ? theme.accentText : .clear, in: Capsule())
                     .contentShape(Rectangle())
+                    .fixedSize(horizontal: isSelected, vertical: false)
                 }
                 .buttonStyle(.plain)
+                .layoutPriority(isSelected ? 1 : 0)
+                .accessibilityLabel(Strings.mode(mode))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityShowsLargeContentViewer()
             }
         }
+        .glassPanel()
     }
 }

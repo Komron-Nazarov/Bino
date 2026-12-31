@@ -168,7 +168,8 @@ final class HouseAssembly {
             .room: materials.darkRooms,
             .lobby: materials.brightRooms,
             .lamp: UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.45)),
-            .shade: materials.softShade
+            .shade: materials.softShade,
+            .inner: materials.indoor(materials.surface(.concrete, tint: SceneColors.concrete.mixed(with: SceneColors.soil, 0.45)), light: 0.45)
         ]
     }
 }

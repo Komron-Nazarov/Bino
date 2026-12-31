@@ -18,6 +18,7 @@ final class WalkController {
 
     private var path: [Point] = []
     private var tour = false
+    private var glance: (yaw: Float, pitch: Float)?
 
     private static let speed = 1.7
     private static let glide = 3.2
@@ -29,11 +30,39 @@ final class WalkController {
         let index = kinds.firstIndex(of: .kitchenLiving) ?? kinds.firstIndex(of: .living) ?? kinds.firstIndex(of: .bedroom) ?? 0
         guard map.rooms.indices.contains(index) else { return }
         let room = map.rooms[index]
-        // Start in the doorway of the main room, facing the window.
-        let start = map.entry(of: room).flatMap { map.isFree($0) ? $0 : nil } ?? room.label
-        let window = graph.windows(of: room).first.flatMap { graph.centre(of: $0) } ?? room.label
-        let offset = window - start
-        pose = WalkPose(position: start, yaw: Float(atan2(offset.x, offset.z)), pitch: -0.26)
+        pose = opening(of: room, graph)
+    }
+
+    // The free corner farthest from the window, looking across the room.
+    private func opening(of room: PlanRoom, _ graph: PlanGraph) -> WalkPose {
+        let window = graph.windows(of: room).first.flatMap { graph.centre(of: $0) } ?? map.entry(of: room) ?? room.label
+        let spots = room.corners.compactMap { corner -> Point? in
+            let offset = room.label - corner, size = max(offset.distance(to: Point(0, 0)), 0.1)
+            return stride(from: 0.7, through: min(1.5, size), by: 0.2).lazy.map { corner + offset * ($0 / size) }.first { self.map.isFree($0) }
+        }
+        let start = spots.max { $0.distance(to: window) < $1.distance(to: window) } ?? room.label
+        let offset = window + (room.label - window) * 0.3 - start
+        return WalkPose(position: start, yaw: Float(atan2(offset.x, offset.z)), pitch: -0.13)
+    }
+
+    // Turns to the surface that is being chosen.
+    func show(_ part: FinishPart, in graph: PlanGraph, isInstant: Bool) {
+        let kinds = map.rooms.map { graph.kind(of: $0, among: map.rooms) }
+        let main = kinds.firstIndex(of: .kitchenLiving) ?? kinds.firstIndex(of: .living) ?? kinds.firstIndex(of: .bedroom)
+        guard let index = part == .tile ? kinds.firstIndex(of: .bathroom) : main else { return }
+        let room = map.rooms[index]
+        var goal = opening(of: room, graph)
+        let middle = room.label - goal.position
+        switch part {
+        case .floor: (goal.yaw, goal.pitch) = (Float(atan2(middle.x, middle.z)), -0.62)
+        case .walls: goal.pitch = -0.02
+        case .ceiling: (goal.yaw, goal.pitch) = (Float(atan2(middle.x, middle.z)), 0.45)
+        case .tile: (goal.yaw, goal.pitch) = (Float(atan2(middle.x, middle.z)), -0.3)
+        }
+        stopTour()
+        guard !isInstant, let route = map.route(from: pose.position, to: goal.position) else { return pose = goal }
+        path = Array(route.dropFirst())
+        glance = (goal.yaw, goal.pitch)
     }
 
     // Walls can move while somebody stands in the flat.
@@ -47,25 +76,34 @@ final class WalkController {
     }
 
     func look(yaw: Float, pitch: Float) {
-        tour = false
+        (tour, glance) = (false, nil)
         pose.yaw += yaw
         pose.pitch = min(max(pose.pitch + pitch, -1.3), 1.2)
     }
 
     func go(to point: Point, isInstant: Bool) {
-        guard map.isFree(point), let route = map.route(from: pose.position, to: point) else { return }
-        tour = false
+        guard let point = free(near: point), let route = map.route(from: pose.position, to: point) else { return }
+        (tour, glance) = (false, nil)
         if isInstant { pose.position = point } else { path = Array(route.dropFirst()) }
     }
 
-    func room(at point: Point) -> PlanRoom? { map.rooms.first { $0.label.distance(to: point) < 0.45 } }
+    // A tap on a sofa leads to the floor beside it.
+    private func free(near point: Point) -> Point? {
+        if map.isFree(point) { return point }
+        for radius in stride(from: 0.2, through: 1.2, by: 0.2) {
+            let ring = (0..<16).map { point + Point(sin(Double($0) / 8 * .pi), cos(Double($0) / 8 * .pi)) * radius }
+            if let found = ring.filter({ map.isFree($0) }).min(by: { $0.distance(to: pose.position) < $1.distance(to: pose.position) }) { return found }
+        }
+        return nil
+    }
 
     func startTour() {
+        glance = nil
         path = Array(map.tour(from: pose.position).dropFirst())
         tour = !path.isEmpty
     }
 
-    func stopTour() { (tour, path) = (false, []) }
+    func stopTour() { (tour, path, glance) = (false, [], nil) }
 
     func advance(_ seconds: Double) {
         if length(stick) > 0.05 {
@@ -74,6 +112,12 @@ final class WalkController {
             let offset = (forward * Double(stick.y) + right * Double(stick.x)) * (Self.speed * seconds)
             pose.position = map.move(from: pose.position, by: offset)
             return
+        }
+        if let glance {
+            let share = 1 - exp(-Float(seconds) * 3.2), left = remainder(glance.yaw - pose.yaw, 2 * .pi)
+            pose.yaw += left * share
+            pose.pitch += (glance.pitch - pose.pitch) * share
+            if path.isEmpty, abs(left) < 0.004, abs(glance.pitch - pose.pitch) < 0.004 { self.glance = nil }
         }
         guard let next = path.first else { return tour = false }
         let distance = pose.position.distance(to: next), step = (tour ? Self.tourSpeed : Self.glide) * seconds

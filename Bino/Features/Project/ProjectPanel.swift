@@ -2,26 +2,36 @@ import BinoCore
 import SwiftUI
 
 struct ProjectPanel: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var model: MainViewModel
+    let isOpen: Bool
 
     var body: some View {
         VStack(spacing: Metrics.Space.m) {
             HStack(spacing: Metrics.Space.s) {
-                PanelTitle(
-                    title: model.type.name,
-                    detail: "\(Strings.Project.facts(model.plan.house)) · \(Strings.Project.term(model.plan.schedule.handoverMonth))"
-                )
-                MoreButton(model: model)
-            }
-            ButtonRow {
-                Button(Strings.Project.house) { model.sheet = .catalog }
-                    .buttonStyle(.mainPill)
-                    .layoutPriority(1)
-                if let range = model.floorRange {
-                    StepPill(title: Strings.Project.floors, value: $model.floors, range: range)
+                Button { model.sheet = .catalog } label: {
+                    PanelTitle(
+                        title: model.type.name,
+                        detail: "\(Strings.Project.facts(model.plan.house)) · \(Strings.Project.term(model.plan.schedule.handoverMonth))", opensList: true
+                    )
+                    .contentShape(Rectangle())
                 }
-                Button(Strings.Project.facade) { model.sheet = .facade }
-                    .buttonStyle(.pill)
+                .buttonStyle(.plain)
+                .accessibilityHint(Strings.Project.catalog)
+                Button(Strings.Project.build) { model.build(reduceMotion: reduceMotion) }
+                    .buttonStyle(.mainPill)
+            }
+            if isOpen {
+                ButtonRow {
+                    Button(Strings.Project.house) { model.sheet = .catalog }
+                        .buttonStyle(.pill)
+                        .layoutPriority(1)
+                    if let range = model.floorRange {
+                        StepPill(title: Strings.Project.floors, value: $model.floors, range: range)
+                    }
+                    Button(Strings.Project.facade) { model.sheet = .facade }
+                        .buttonStyle(.pill)
+                }
             }
         }
     }

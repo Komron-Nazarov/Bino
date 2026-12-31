@@ -1,24 +1,28 @@
 import BinoCore
 import SwiftUI
 
+// Three places to be, plus sun and view as extras of the walk.
 struct ApartmentTabBar: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Bindable var apartment: ApartmentViewModel
 
     var body: some View {
-        Group {
-            if typeSize > .large {
-                ScrollView(.horizontal) { ChoiceBar(options: ApartmentTab.allCases, selection: $apartment.tab, title: Strings.Apartment.tab) }
-                    .scrollIndicators(.hidden)
-                    .clipShape(Capsule())
-            } else {
-                HStack(spacing: 0) {
-                    ChoiceBar(options: ApartmentTab.allCases, selection: $apartment.tab, title: Strings.Apartment.tab, isStretched: true)
-                }
+        HStack(spacing: Metrics.Space.s) {
+            ChoiceBar(options: [.walk, .plan, .finish], selection: Binding {
+                [.sun, .view].contains(apartment.tab) ? .walk : apartment.tab
+            } set: { apartment.tab = $0 }, title: Strings.Apartment.tab)
+                .glassPanel()
+            Spacer(minLength: 0)
+            if apartment.tab != .plan, apartment.tab != .finish {
+                extra(.sun, "sun.horizon")
+                extra(.view, "binoculars")
             }
         }
-        .glassPanel()
         .dynamicTypeSize(...Typography.barLimit)
+    }
+
+    private func extra(_ tab: ApartmentTab, _ symbol: String) -> some View {
+        let isOn = apartment.tab == tab
+        return IconButton(symbol: symbol, title: Strings.Apartment.tab(tab), isOn: isOn) { apartment.tab = isOn ? .walk : tab }
     }
 }
 
@@ -124,18 +128,25 @@ struct MiniMap: View {
     }
 }
 
+struct TourButton: View {
+    let scene: SceneController
+
+    var body: some View {
+        Button { scene.toggleTour() } label: {
+            Label(
+                scene.isTouring ? Strings.Apartment.stopTour : Strings.Apartment.tour, systemImage: scene.isTouring ? "pause.fill" : "play.fill"
+            )
+        }
+        .buttonStyle(.mainPill)
+    }
+}
+
 struct WalkTools: View {
     let apartment: ApartmentViewModel
     let scene: SceneController
 
     var body: some View {
         ButtonRow {
-            Button { scene.toggleTour() } label: {
-                Label(
-                    scene.isTouring ? Strings.Apartment.stopTour : Strings.Apartment.tour, systemImage: scene.isTouring ? "pause.fill" : "play.fill"
-                )
-            }
-            .buttonStyle(.mainPill)
             Menu(Strings.Apartment.rooms) {
                 ForEach(Array(apartment.report.rooms.enumerated()), id: \.offset) { _, room in
                     Button("\(Strings.room(room.kind)), \(Formats.area(room.shape.area))") { scene.walk(to: room.shape.label) }

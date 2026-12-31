@@ -5,16 +5,20 @@ struct ApartmentPanel: View {
     let model: MainViewModel
     let apartment: ApartmentViewModel
     let scene: SceneController
+    let isOpen: Bool
 
     var body: some View {
         if let item = model.selectedUnit {
-            VStack(spacing: Metrics.Space.m) {
-                HStack {
-                    PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
-                    MoreButton(model: model)
+            VStack(spacing: Metrics.Space.s) {
+                if isOpen || apartment.tab == .walk || apartment.tab == .plan {
+                    HStack(spacing: Metrics.Space.s) {
+                        PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
+                        if apartment.tab == .walk { TourButton(scene: scene) }
+                        if apartment.tab == .plan, scene.environment != nil { PlanSwitch(apartment: apartment) }
+                    }
                 }
                 switch apartment.tab {
-                case .walk: WalkTools(apartment: apartment, scene: scene)
+                case .walk: if isOpen { WalkTools(apartment: apartment, scene: scene) }
                 case .plan: PlanTools(model: apartment)
                 case .finish: FinishTools(apartment: apartment)
                 case .sun: SunTools(model: model, apartment: apartment)
@@ -31,6 +35,17 @@ struct ApartmentPanel: View {
         let summary = Strings.Apartment.summary(total.area, total.rooms)
         let count = apartment.issueCount
         return "\(item.unit.floor) этаж · \(summary)" + (count > 0 ? " · \(Strings.Apartment.issues(count))" : "")
+    }
+}
+
+// The drawing or the model without a ceiling, never both.
+struct PlanSwitch: View {
+    @Environment(\.theme) private var theme
+    @Bindable var apartment: ApartmentViewModel
+
+    var body: some View {
+        ChoiceBar(options: [false, true], selection: $apartment.showsModel) { $0 ? Strings.Apartment.model : Strings.Apartment.flat }
+            .background(theme.muted, in: Capsule())
     }
 }
 

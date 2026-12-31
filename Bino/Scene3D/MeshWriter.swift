@@ -235,6 +235,46 @@ struct MeshWriter {
         } } }
     }
 
+    // Upholstery: a box with round edges and slightly swollen sides.
+    mutating func cushion(centre: Vector, size: Vector, radius: Float, puff: Float) {
+        let h = size / 2, r = min(radius, h.min() * 0.92), inner = h - r
+        let bend: [Float] = [0, 0.268, 0.577, 1]
+        let steps = (0..<3).map { axis -> [Float] in
+            let round = bend.map { inner[axis] + r * $0 }
+            return round.reversed().map { -$0 } + [-0.5, 0, 0.5].map { $0 * inner[axis] } + round
+        }
+        for axis in 0..<3 {
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3), count = UInt32(steps[v].count)
+            for side in [Float(-1), 1] {
+                let base = UInt32(positions.count)
+                for a in steps[u] {
+                    for b in steps[v] {
+                        var point = Vector.zero
+                        (point[axis], point[u], point[v]) = (side * h[axis], a, b)
+                        let core = simd_clamp(point, -inner, inner), normal = normalize(point - core)
+                        let (x, y) = (min(abs(a) / max(inner[u], 0.01), 1), min(abs(b) / max(inner[v], 0.01), 1))
+                        var place = core + normal * r
+                        place[axis] += side * puff * (1 - x * x) * (1 - y * y)
+                        var tilt = normal
+                        if x < 1, y < 1 {
+                            tilt[u] += 2 * puff * a / max(inner[u] * inner[u], 0.01) * (1 - y * y)
+                            tilt[v] += 2 * puff * b / max(inner[v] * inner[v], 0.01) * (1 - x * x)
+                        }
+                        positions.append(centre + place)
+                        normals.append(normalize(tilt))
+                        uvs.append(axis == 1 ? SIMD2(place.x, -place.z) : (axis == 0 ? SIMD2(place.z, place.y) : SIMD2(place.x, place.y)))
+                    }
+                }
+                for column in 0..<UInt32(steps[u].count - 1) {
+                    for row in 0..<count - 1 {
+                        let a = base + column * count + row, b = a + count
+                        indices += side > 0 ? [a, b, b + 1, a, b + 1, a + 1] : [a, b + 1, b, a, a + 1, b + 1]
+                    }
+                }
+            }
+        }
+    }
+
     // Convex polygon with its own normals; the winding follows them.
     private mutating func smooth(_ points: [(position: Vector, normal: Vector)]) {
         let facing = points.reduce(Vector.zero) { $0 + $1.normal }

@@ -30,6 +30,10 @@ final class CameraRig {
     private var isHeld = false
     var isGliding = true
     var limits: ClosedRange<Float> = 30...400
+    var lowestPitch: Float = 0.06
+    var obstacles: [(area: PlotRect, height: Float)] = []
+    // Where a double tap brings the camera back to.
+    var home: CameraPose?
 
     init() {
         camera.camera = PerspectiveCameraComponent(near: 0.5, far: 5_000, fieldOfViewInDegrees: Self.fieldOfView)
@@ -42,11 +46,11 @@ final class CameraRig {
         apply()
     }
 
-    // The panel covers the lower part of a portrait screen, so the aim point sits below the middle of the house.
+    // The closed panel is a little taller than the bar on top.
     static func framing(width: Float, height: Float) -> CameraPose {
-        let distance = max(width * 2.3, height * 2.75) + 55
+        let distance = max(width * 2.3, height * 2.75) + 40
         return CameraPose(
-            target: Vector(0, height * 0.5 - distance * 0.12, 0), yaw: openingYaw, pitch: height < 26 ? 0.34 : 0.2, distance: distance
+            target: Vector(0, height * 0.5 - distance * 0.03, 0), yaw: openingYaw, pitch: height < 26 ? 0.34 : 0.2, distance: distance
         )
     }
 
@@ -93,7 +97,7 @@ final class CameraRig {
 
     private func turn(yaw: Float, pitch: Float) {
         pose.yaw += yaw
-        pose.pitch = min(max(pose.pitch + pitch, 0.06), 1.45)
+        pose.pitch = min(max(pose.pitch + pitch, lowestPitch), 1.45)
         apply()
     }
 
@@ -149,7 +153,7 @@ final class CameraRig {
     private(set) var isFirstPerson = false
 
     // Eye level view for the walk and the window. The orbit pose waits untouched.
-    func look(from eye: Vector, along direction: Vector, fieldOfView: Float = 86) {
+    func look(from eye: Vector, along direction: Vector, fieldOfView: Float = 78) {
         isFirstPerson = true
         stop()
         setLens(fieldOfView, near: 0.05)
@@ -169,7 +173,33 @@ final class CameraRig {
     }
 
     private func apply() {
-        let direction = Vector(sin(pose.yaw) * cos(pose.pitch), sin(pose.pitch), cos(pose.yaw) * cos(pose.pitch))
-        camera.look(at: pose.target, from: pose.target + direction * pose.distance, relativeTo: nil)
+        var pitch = pose.pitch, eye = place(pitch)
+        for _ in 0..<3 {
+            let lowest = clearance(eye)
+            guard eye.y < lowest else { break }
+            pitch = max(pitch, asin(min((lowest - pose.target.y) / pose.distance, 0.99)))
+            eye = place(pitch)
+        }
+        camera.look(at: pose.target, from: eye, relativeTo: nil)
+    }
+
+    private func place(_ pitch: Float) -> Vector {
+        pose.target + Vector(sin(pose.yaw) * cos(pitch), sin(pitch), cos(pose.yaw) * cos(pitch)) * pose.distance
+    }
+
+    // The camera rises smoothly over neighbours instead of flying through them, and stays above the ground.
+    private func clearance(_ eye: Vector) -> Float {
+        var height: Float = 1.6
+        for (area, roof) in obstacles {
+            let x = max(area.x.lowerBound - eye.x, eye.x - area.x.upperBound, 0), z = max(area.z.lowerBound - eye.z, eye.z - area.z.upperBound, 0)
+            guard x < 16, z < 16 else { continue }
+            height = max(height, (roof + 4) * (1 - simd_smoothstep(3, 16, hypot(x, z))))
+        }
+        return height
+    }
+
+    func goHome() {
+        guard let home else { return }
+        fly(to: home, duration: isGliding ? Motion.sceneDuration * 0.6 : 0)
     }
 }

@@ -57,21 +57,24 @@ struct SceneView: View {
         }
     }
 
-    // Inside a flat a double tap walks to that spot; a single tap picks a flat on the facade or a room mark.
+    // Inside, a tap on the floor walks there. Outside it picks a flat, and two taps bring the camera back.
     private func taps(in size: CGSize) -> some Gesture {
         SpatialTapGesture(count: 2)
             .onEnded { tap in
-                guard controller.isInside, let point = controller.floorPoint(at: tap.location, in: size) else { return }
-                controller.walk(to: point)
+                if controller.isInside { walk(to: tap.location, in: size) } else { controller.camera.goHome() }
             }
             .exclusively(before: SpatialTapGesture().onEnded { tap in
                 if controller.isInside {
-                    guard let point = controller.floorPoint(at: tap.location, in: size), let room = controller.walk?.room(at: point) else { return }
-                    controller.walk(to: room.label)
+                    walk(to: tap.location, in: size)
                 } else if input.interior == nil, let number = controller.unit(at: tap.location, in: size) {
                     onTap(number)
                 }
             })
+    }
+
+    private func walk(to place: CGPoint, in size: CGSize) {
+        guard let point = controller.floorPoint(at: place, in: size) else { return }
+        controller.walk(to: point)
     }
 
     private func drag(in size: CGSize) -> some Gesture {

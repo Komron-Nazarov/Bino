@@ -17,6 +17,9 @@ final class SceneMaterials {
     private(set) lazy var darkRooms = RoomPainter.material(isLit: false)
     private(set) lazy var brightRooms = RoomPainter.material(isLit: true)
     private(set) lazy var softShade = NightPainter.shade()
+    private(set) lazy var roomShade = NightPainter.shade(0.34)
+    private(set) lazy var spotShade = NightPainter.spot()
+    private(set) lazy var hiddenLight = NightPainter.strip()
     private(set) lazy var lightPool = NightPainter.pool()
     private var leafColor: TextureResource?
     private var leafMask: TextureResource?

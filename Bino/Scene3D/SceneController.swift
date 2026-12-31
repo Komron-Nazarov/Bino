@@ -40,6 +40,7 @@ final class SceneController {
     @ObservationIgnored private var skies: [String: EnvironmentResource] = [:]
     // The same sky with houses under it, mirrored by windows.
     @ObservationIgnored private let mirror = Entity()
+    @ObservationIgnored private let stand = Entity()
     @ObservationIgnored private var mirrors: [String: EnvironmentResource] = [:]
     @ObservationIgnored private var skyKey = ""
     @ObservationIgnored private var isPainting = false
@@ -50,12 +51,20 @@ final class SceneController {
         root.addChild(camera.camera)
         root.addChild(sunLight.root)
         root.addChild(mirror)
+        root.addChild(stand)
     }
 
     func prepare() async {
         guard !isReady else { return }
         await materials.load()
         roomLight = try? await SkyModel.roomLight()
+        var disc = MeshWriter()
+        disc.card(centre: .zero, right: Vector(160, 0, 0), up: Vector(0, 0, -160), normal: Vector(0, 1, 0))
+        if let mesh = try? disc.mesh() {
+            let plate = ModelEntity(mesh: mesh, materials: [NightPainter.stand()])
+            plate.components.set(DynamicLightShadowComponent(castsShadow: false))
+            stand.addChild(plate)
+        }
         isReady = true
         if let pending { apply(pending) }
     }
@@ -81,9 +90,10 @@ final class SceneController {
             try applyInterior(input, previous: previous)
             if input.interior == nil { moveCamera(input, previous: previous) }
             let isMoved = previous?.interior?.unit != input.interior?.unit || previous?.interior?.level != input.interior?.level
-            if isMoved || previous?.sun != input.sun || previous?.config != input.config || previous?.light.isEvening != evening || previous?.light.weather != input.light.weather {
+            let isModel = input.interior?.view == .plan
+            if isMoved || isModel != (previous?.interior?.view == .plan) || previous?.sun != input.sun || previous?.config != input.config || previous?.light.isEvening != evening || previous?.light.weather != input.light.weather {
                 sunLight.update(
-                    input.sun, reach: interior == nil ? shadowReach(house.house) : Self.indoorReach, isEvening: evening,
+                    input.sun, reach: interior == nil ? shadowReach(house.house) : Self.indoorReach, isEvening: evening || isModel,
                     isCloudy: input.light.weather == .rain, target: interior?.centre ?? .zero
                 )
                 showSky(input)
@@ -98,7 +108,7 @@ final class SceneController {
         showsEffects = canShowEffects && !input.graphics.isDisjoint(with: .post) && environment != nil
         let direction = SunLight.direction(input.sun), isRaining = input.light.weather == .rain, isEvening = input.light.isEvening
         let sky = isEvening ? SceneColors.duskSky : SceneColors.skyTop
-        let shown = sky.channels, isInside = input.interior.map { $0.view != .plan } ?? false
+        let shown = sky.channels, isInside = input.interior.map { $0.view != .plan } ?? false, isModel = input.interior?.view == .plan
         let sun = isEvening || isRaining ? 0 : min(max(Float(input.sun.elevation) / 10, 0), 1)
         let roads = site?.roads ?? SIMD4(repeating: 1e6)
         let air = SkyModel.air(sun: SkyModel.sunDirection(input.sun, isEvening: isEvening), isCloudy: isRaining, isInside: isInside)
@@ -112,7 +122,7 @@ final class SceneController {
             $0.wetness = isRaining ? 1 : 0
             $0.rain = rain
             $0.isInside = isInside
-            $0.isEvening = isEvening
+            $0.isEvening = isEvening || isModel
         }
     }
 
@@ -123,6 +133,11 @@ final class SceneController {
     private func applyInterior(_ input: SceneInput, previous: SceneInput?) throws {
         guard let house else { return }
         for outside in [house.root, paint?.root, lights?.root] { outside?.isEnabled = input.interior == nil }
+        let isModel = input.interior?.view == .plan
+        for around in [site?.root, stages?.root, particles?.root] { around?.isEnabled = !isModel }
+        stand.isEnabled = isModel
+        camera.lowestPitch = isModel ? 0.6 : 0.06
+        camera.obstacles = isModel ? [] : site?.obstacles ?? []
         guard let room = input.interior, let unit = house.house.units.first(where: { $0.number == room.unit }),
               let place = UnitPlace(unit, in: house.house) else {
             interior?.root.removeFromParent()
@@ -145,22 +160,26 @@ final class SceneController {
         }
         switch room.view {
         case .walk: showWalk()
+        case .finish(let part):
+            if previous?.interior?.view != room.view { walk?.show(part, in: interior.graph, isInstant: reduceMotion || previous?.interior == nil) }
+            showWalk()
         case .plan:
             let isNew = previous?.interior?.view != .plan || previous?.interior?.unit != room.unit
             camera.leaveFirstPerson()
             guard isNew else { break }
             let width = Float(interior.bounds.max.x - interior.bounds.min.x), depth = Float(interior.bounds.max.z - interior.bounds.min.z)
-            let distance = max(width * 4.2, (depth + 2) * 7.2)
+            let distance = max(width * 3.9, (depth + 2) * 3.4)
             camera.limits = (distance * 0.35)...(distance * 2)
-            // The plan card covers the upper half, so the flat sits just below the middle.
-            let target = interior.centre + interior.worldDirection(Vector(0, 0, -distance * 0.062))
-            camera.set(CameraPose(target: target, yaw: Float(place.rotation) * .pi / 180, pitch: 0.98, distance: distance))
+            let target = interior.centre + interior.worldDirection(Vector(0, 0, distance * 0.03))
+            camera.set(CameraPose(target: target, yaw: Float(place.rotation) * .pi / 180, pitch: 1.02, distance: distance))
+            camera.home = camera.pose
+            stand.position = interior.centre - Vector(0, 0.35, 0)
         case .window(let floor):
             interior.root.isEnabled = false
             let goal = Float(Insolation.windowHeight(floor: floor))
             if case .window = previous?.interior?.view, !reduceMotion { windowHeight?.goal = goal } else { windowHeight = (goal, goal) }
             if previous?.interior?.view != room.view, previous?.interior.map({ if case .window = $0.view { true } else { false } }) != true {
-                windowLook = .zero
+                windowLook = SIMD2(0, -0.14)
             }
             showWindow()
         }
@@ -168,7 +187,7 @@ final class SceneController {
     }
 
     private var isAtWindow: Bool { if case .window = applied?.interior?.view { true } else { false } }
-    var isInside: Bool { applied?.interior?.view == .walk }
+    var isInside: Bool { applied?.interior?.view.isWalk ?? false }
 
     private func showWalk() {
         guard let interior, let walk else { return }
@@ -337,12 +356,12 @@ final class SceneController {
         for pitch in [Float(0.1), 0.6, 0.95] {
             for turn in [Float(0.3), -0.3, 0.7, -0.7] {
                 let direction = Vector(sin(yaw + turn) * cos(pitch), sin(pitch), cos(yaw + turn) * cos(pitch))
-                let blocked = stride(from: Float(3), through: 34, by: 1).first { Self.isInside(centre + direction * $0, house: house) }
-                let distance = blocked.map { $0 - 3 } ?? 31
+                let blocked = stride(from: Float(3), through: 49, by: 1).first { Self.isInside(centre + direction * $0, house: house) }
+                let distance = blocked.map { $0 - 3 } ?? 46
                 guard distance > best.distance else { continue }
-                best = CameraPose(target: centre - Vector(0, distance * 0.13, 0), yaw: yaw + turn, pitch: pitch, distance: distance)
+                best = CameraPose(target: centre - Vector(0, distance * 0.04, 0), yaw: yaw + turn, pitch: pitch, distance: distance)
             }
-            if best.distance >= 31 { break }
+            if best.distance >= 40 { break }
         }
         return best
     }
@@ -392,6 +411,7 @@ final class SceneController {
         }
         #endif
         camera.isGliding = !reduceMotion
+        camera.home = pose
         guard previous == nil, !reduceMotion else { return camera.fly(to: pose, duration: reduceMotion ? 0 : Motion.sceneDuration) }
         // The first look starts further away and higher.
         var start = pose

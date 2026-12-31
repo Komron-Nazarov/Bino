@@ -30,6 +30,8 @@ struct SettingsView: View {
                     Toggle(Strings.Settings.coolsDown, isOn: $settings.coolsDown)
                     Toggle(Strings.Settings.showsScene, isOn: $settings.showsScene)
                     Toggle(Strings.Settings.motionLook, isOn: $settings.looksWithMotion)
+                    Button(Strings.Hints.again) { settings.seenHints = [] }
+                        .disabled(settings.seenHints.isEmpty)
                 } header: {
                     SectionHeader(text: Strings.Settings.scene)
                 } footer: {

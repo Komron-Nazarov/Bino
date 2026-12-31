@@ -5,9 +5,26 @@ enum Strings {
     static let demoData = "Демо-данные"
     static let more = "Ещё"
     static let done = "Готово"
+    static let moreTools = "Показать все инструменты"
+    static let lessTools = "Свернуть панель"
     static let selected = "Выбрано"
     static let flight = "Облёт дома"
     static let loading = "Готовим 3D-сцену"
+
+    enum Hints {
+        static let skip = "Пропустить"
+        static let clear = "Понятно"
+        static let again = "Показать подсказки снова"
+
+        static func text(_ mode: AppMode) -> String {
+            switch mode {
+            case .project: "Шаг 1. Нажмите на название и выберите дом. Панель внизу можно потянуть вверх."
+            case .construction: "Шаг 2. Нажмите «Построить» или двигайте шкалу месяцев."
+            case .sales: "Шаг 3. Нажмите на окно дома, чтобы выбрать квартиру."
+            case .apartment: "Шаг 4. Нажмите на пол, чтобы подойти. Палец по экрану поворачивает взгляд."
+            }
+        }
+    }
 
     enum Settings {
         static let title = "Настройки"
@@ -217,6 +234,7 @@ enum Strings {
         static let floors = "Этажи"
         static let facade = "Фасад"
         static let sections = "Секции"
+        static let build = "Построить"
         static let windows = "Окна"
         static let roof = "Крыша"
         static let balconies = "Балконы"
@@ -239,7 +257,8 @@ enum Strings {
 
     enum Construction {
         static let disclaimer = "Упрощённая модель, вымышленные цены"
-        static let simulate = "Симуляция"
+        static let simulate = "Построить"
+        static let chooseFlat = "К квартирам"
         static let stop = "Пауза"
         static let risks = "Риски"
         static let calm = "Спокойный режим"
@@ -284,7 +303,9 @@ enum Strings {
         static let price = "Цена до"
         static let anyPrice = "Любая"
         static let onlyFree = "Только свободные"
-        static let open = "Открыть квартиру"
+        static let open = "Зайти"
+        static let showFree = "Показать"
+        static let hint = "Нажмите на окно дома"
         static let close = "Закрыть"
         static let legend = "Обозначения"
         static let empty = "Под фильтры ничего не подходит"
@@ -420,6 +441,8 @@ enum Strings {
         static let joystick = "Ходьба"
         static let joystickHint = "Потяните в нужную сторону. Комнату можно выбрать и в списке."
         static let map = "План этажа"
+        static let flat = "2D"
+        static let model = "3D"
         static let tour = "Кино"
         static let stopTour = "Пауза"
         static let rooms = "Комнаты"

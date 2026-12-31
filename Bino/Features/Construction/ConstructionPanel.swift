@@ -5,45 +5,62 @@ struct ConstructionPanel: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: MainViewModel
+    let isOpen: Bool
 
     var body: some View {
         let state = model.state
         VStack(spacing: Metrics.Space.s) {
-            HStack(alignment: .top, spacing: Metrics.Space.m) {
-                PanelTitle(title: Strings.Construction.ready(state.readiness), detail: facts(state))
-                MiniCashChart(cash: model.plan.cash, month: model.month)
-                    .frame(width: Metrics.miniChartWidth)
-            }
             HStack(spacing: Metrics.Space.s) {
-                Button {
-                    model.toggleSimulation(reduceMotion: reduceMotion)
-                } label: {
-                    Label(
-                        model.isSimulating ? Strings.Construction.stop : Strings.Construction.simulate,
-                        systemImage: model.isSimulating ? "pause.fill" : "play.fill"
-                    )
+                PanelTitle(title: Strings.Construction.ready(state.readiness), detail: isOpen ? facts(state) : model.phaseText)
+                if isOpen {
+                    MiniCashChart(cash: model.plan.cash, month: model.month)
+                        .frame(width: Metrics.miniChartWidth)
+                } else if model.isFlatBuilt, !model.isSimulating {
+                    Button(Strings.Construction.chooseFlat) { model.mode = .sales }
+                        .buttonStyle(.mainPill)
+                } else {
+                    simulate
                 }
-                .buttonStyle(.mainPill)
-                Menu {
-                    ForEach(Risk.allCases, id: \.self) { risk in
-                        Toggle(Strings.risk(risk), isOn: Binding { model.risks.contains(risk) } set: { _ in model.toggle(risk) })
-                    }
-                    Divider()
-                    Button(Strings.Construction.calm) { model.risks = [] }
-                        .disabled(model.risks.isEmpty)
-                } label: {
-                    Text(model.risks.isEmpty ? Strings.Construction.risks : "\(Strings.Construction.risks): \(model.risks.count)")
-                }
-                .menuActionDismissBehavior(.disabled)
-                .buttonStyle(.pill)
-                MoreButton(model: model)
-                Spacer(minLength: 0)
             }
-            Text(Strings.Construction.disclaimer)
-                .font(Typography.detail)
-                .foregroundStyle(theme.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if isOpen {
+                HStack(spacing: Metrics.Space.s) {
+                    simulate
+                    riskMenu
+                    Spacer(minLength: 0)
+                }
+                Text(Strings.Construction.disclaimer)
+                    .font(Typography.detail)
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+    }
+
+    private var simulate: some View {
+        Button {
+            model.toggleSimulation(reduceMotion: reduceMotion)
+        } label: {
+            Label(
+                model.isSimulating ? Strings.Construction.stop : Strings.Construction.simulate,
+                systemImage: model.isSimulating ? "pause.fill" : "play.fill"
+            )
+        }
+        .buttonStyle(.mainPill)
+    }
+
+    private var riskMenu: some View {
+        Menu {
+            ForEach(Risk.allCases, id: \.self) { risk in
+                Toggle(Strings.risk(risk), isOn: Binding { model.risks.contains(risk) } set: { _ in model.toggle(risk) })
+            }
+            Divider()
+            Button(Strings.Construction.calm) { model.risks = [] }
+                .disabled(model.risks.isEmpty)
+        } label: {
+            Text(model.risks.isEmpty ? Strings.Construction.risks : "\(Strings.Construction.risks): \(model.risks.count)")
+        }
+        .menuActionDismissBehavior(.disabled)
+        .buttonStyle(.pill)
     }
 
     private func facts(_ state: TimelineState) -> String {

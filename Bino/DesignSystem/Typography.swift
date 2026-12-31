@@ -1,8 +1,10 @@
 import SwiftUI
 
 enum Typography {
-    static let title = Font.title2.weight(.semibold)
-    static let number = Font.title3.weight(.semibold).monospacedDigit()
+    // Headings are set in New York, everything else in San Francisco.
+    static let display = Font.system(.largeTitle, design: .serif, weight: .medium)
+    static let title = Font.system(.title2, design: .serif, weight: .medium)
+    static let number = Font.system(.title3, design: .serif, weight: .medium)
     static let body = Font.body
     static let control = Font.subheadline.weight(.semibold)
     static let detail = Font.footnote.monospacedDigit()

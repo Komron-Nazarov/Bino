@@ -10,10 +10,14 @@ struct Theme: Equatable {
     var textSecondary: Color { color("TextSecondary") }
     var line: Color { color("Line") }
 
-    // accent is for graphics only, accentText is safe for text and button fills.
+    // accent is for graphics only, accentText marks what is chosen and is safe for text and fills.
     var accent: Color { color("Accent") }
     var accentText: Color { color("AccentText") }
     var onAccent: Color { color("OnAccent") }
+
+    // Only for the one main button of a screen.
+    var gold: Color { color("Gold") }
+    var onGold: Color { color("OnGold") }
 
     private func color(_ token: String) -> Color {
         Color("Themes/\(id.assetFolder)/\(token)")
@@ -21,7 +25,7 @@ struct Theme: Equatable {
 }
 
 extension EnvironmentValues {
-    @Entry var theme = Theme(id: .limestone)
+    @Entry var theme = Theme(id: .day)
 }
 
 private struct ThemedModifier: ViewModifier {

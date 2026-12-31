@@ -3,17 +3,24 @@ import SwiftUI
 struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsSplash = true
+    @State private var showsMain = false
 
     var body: some View {
         ZStack {
-            MainView()
-                .accessibilityHidden(showsSplash)
+            if showsMain {
+                MainView()
+                    .accessibilityHidden(showsSplash)
+            }
             if showsSplash {
                 SplashView()
                     .transition(.opacity)
+                    .zIndex(1)
             }
         }
         .task {
+            // The splash is drawn first, the scene is built behind it.
+            try? await Task.sleep(for: Motion.splashLead)
+            showsMain = true
             try? await Task.sleep(for: Motion.splashHold)
             withAnimation(Motion.scene(reduceMotion: reduceMotion)) {
                 showsSplash = false

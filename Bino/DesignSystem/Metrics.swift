@@ -18,6 +18,7 @@ enum Metrics {
     static let touchTarget: CGFloat = 44
     static let hairline: CGFloat = 1
     static let splashIcon: CGFloat = 120
+    static let splashScale: CGFloat = 0.92
     static let swatch: CGFloat = 20
     static let panelMaxWidth: CGFloat = 560
     static let glassTint = 0.8

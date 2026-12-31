@@ -2,9 +2,10 @@ import SwiftUI
 
 // Sky and ground behind the scene while it loads.
 struct SceneBackdrop: View {
-    var scene = SceneTheme.day
+    @Environment(\.theme) private var theme
 
     var body: some View {
+        let scene = theme.id == .evening ? SceneTheme.evening : .day
         LinearGradient(
             stops: [
                 .init(color: scene.skyTop, location: 0),

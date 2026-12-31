@@ -2,16 +2,17 @@
   "images": [
     {
       "filename": "MarkLight.png",
-      "idiom": "universal",
-      "scale": "3x"
+      "idiom": "universal"
     },
     {
-      "idiom": "universal",
-      "scale": "1x"
-    },
-    {
-      "idiom": "universal",
-      "scale": "2x"
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ],
+      "filename": "MarkDark.png",
+      "idiom": "universal"
     }
   ],
   "info": {

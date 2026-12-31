@@ -63,7 +63,7 @@ final class AppSettings {
         usesJoystick = defaults.bool(forKey: Self.joystickKey)
         looksWithMotion = defaults.bool(forKey: Self.motionKey)
         showsScene = !defaults.bool(forKey: Self.flatKey)
-        themeID = defaults.string(forKey: Self.themeKey).flatMap(ThemeID.init) ?? .limestone
+        themeID = ThemeID(saved: defaults.string(forKey: Self.themeKey))
     }
 
     func watchTemperature() async {

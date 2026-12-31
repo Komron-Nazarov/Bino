@@ -7,16 +7,16 @@ struct SceneTheme: Equatable {
     let horizonPosition: CGFloat
 
     static let day = SceneTheme(
-        skyTop: Color("Scene/DaySkyTop"),
-        horizon: Color("Scene/DayHorizon"),
-        ground: Color("Scene/DayGround"),
+        skyTop: Color("Scene/LoadingDayTop"),
+        horizon: Color("Scene/LoadingDayHorizon"),
+        ground: Color("Scene/LoadingDayGround"),
         horizonPosition: 0.6
     )
 
     static let evening = SceneTheme(
-        skyTop: Color("Scene/EveningSkyTop"),
-        horizon: Color("Scene/EveningHorizon"),
-        ground: Color("Scene/EveningGround"),
+        skyTop: Color("Scene/LoadingEveningTop"),
+        horizon: Color("Scene/LoadingEveningHorizon"),
+        ground: Color("Scene/LoadingEveningGround"),
         horizonPosition: 0.6
     )
 }

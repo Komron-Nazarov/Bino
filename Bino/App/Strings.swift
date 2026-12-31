@@ -29,7 +29,7 @@ enum Strings {
     enum Settings {
         static let title = "Настройки"
         static let theme = "Тема"
-        static let themeFootnote = "«Известняк» и «Бетон» вечером сменяются тёмной парой вместе с системой."
+        static let themeFootnote = "«Как в системе» включает «Вечер» вместе с тёмным режимом iPhone."
         static let about = "О приложении"
         static let scene = "3D-сцена"
         static let quality = "Качество графики"
@@ -138,14 +138,9 @@ enum Strings {
 
     static func theme(_ id: ThemeID) -> String {
         switch id {
-        case .limestone: "Известняк"
-        case .concrete: "Бетон"
-        case .sand: "Песок"
-        case .sage: "Шалфей"
-        case .terracotta: "Терракота"
-        case .olive: "Олива"
-        case .graphite: "Графит"
-        case .night: "Ночь"
+        case .system: "Как в системе"
+        case .day: "День"
+        case .evening: "Вечер"
         }
     }
 

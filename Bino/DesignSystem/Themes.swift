@@ -1,27 +1,29 @@
 import SwiftUI
 
+// White glass with ink by day, deep ink blue with ivory in the evening.
 enum ThemeID: String, CaseIterable, Identifiable {
-    case limestone, concrete, sand, sage, terracotta, olive, graphite, night
+    case system, day, evening
 
     var id: Self { self }
-    var assetFolder: String { rawValue.capitalized }
-    var isDark: Bool { self == .graphite || self == .night }
+    var assetFolder: String { self == .evening ? "Evening" : "Day" }
 
-    var darkPair: ThemeID? {
-        switch self {
-        case .limestone: .graphite
-        case .concrete: .night
-        default: nil
+    // Earlier versions had eight themes; the dark ones become the evening.
+    init(saved: String?) {
+        self = switch saved {
+        case "graphite", "night": .evening
+        default: saved.flatMap(ThemeID.init) ?? .system
         }
     }
 
     func resolved(for scheme: ColorScheme) -> ThemeID {
-        scheme == .dark ? darkPair ?? self : self
+        self == .system ? (scheme == .dark ? .evening : .day) : self
     }
 
-    // Paired themes return nil so the view keeps receiving the system scheme.
     var forcedScheme: ColorScheme? {
-        if darkPair != nil { return nil }
-        return isDark ? .dark : .light
+        switch self {
+        case .system: nil
+        case .day: .light
+        case .evening: .dark
+        }
     }
 }

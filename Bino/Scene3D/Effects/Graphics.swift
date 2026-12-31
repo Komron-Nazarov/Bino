@@ -1,6 +1,5 @@
 import Foundation
 
-
 enum GraphicsQuality: String, CaseIterable {
     case low, high, ultra
 
@@ -9,9 +8,9 @@ enum GraphicsQuality: String, CaseIterable {
     var features: GraphicsFeatures {
         switch self {
         case .low: []
-        case .high: [.smoothEdges, .district, .shading, .glow, .haze, .particles, .grading, .vignette]
+        case .high: [.smoothEdges, .district, .shading, .glow, .haze, .particles, .grading, .vignette, .weather]
         case .ultra: [.smoothEdges, .district, .shading, .glow, .haze, .contactShadows, .reflections, .sunRays, .particles, .denseParticles,
-            .grading, .vignette, .depthOfField]
+            .grading, .vignette, .depthOfField, .weather]
         }
     }
 }
@@ -33,20 +32,23 @@ struct GraphicsFeatures: OptionSet, Equatable, Sendable {
     static let grading = GraphicsFeatures(rawValue: 1 << 10)
     static let vignette = GraphicsFeatures(rawValue: 1 << 11)
     static let depthOfField = GraphicsFeatures(rawValue: 1 << 12)
+    // Lying snow and drops on the glass.
+    static let weather = GraphicsFeatures(rawValue: 1 << 13)
 
     static let named: [(name: String, feature: GraphicsFeatures)] = [
         ("smoothEdges", .smoothEdges), ("district", .district), ("shading", .shading), ("contactShadows", .contactShadows),
         ("reflections", .reflections), ("glow", .glow), ("haze", .haze), ("sunRays", .sunRays), ("particles", .particles),
-        ("denseParticles", .denseParticles), ("grading", .grading), ("vignette", .vignette), ("depthOfField", .depthOfField)
+        ("denseParticles", .denseParticles), ("grading", .grading), ("vignette", .vignette), ("depthOfField", .depthOfField),
+        ("weather", .weather)
     ]
 
     // Effects that need the drawn picture.
     static let post: GraphicsFeatures = [
-        .shading, .contactShadows, .reflections, .glow, .haze, .sunRays, .particles, .grading, .vignette, .depthOfField
+        .shading, .contactShadows, .reflections, .glow, .haze, .sunRays, .particles, .grading, .vignette, .depthOfField, .weather
     ]
 
     // RealityKit hands over an empty depth texture while multisampling is on, so these effects smooth the edges in a shader.
-    static let depth: GraphicsFeatures = [.shading, .contactShadows, .reflections, .haze, .sunRays, .depthOfField]
+    static let depth: GraphicsFeatures = [.shading, .contactShadows, .reflections, .haze, .sunRays, .depthOfField, .weather]
     var usesMultisampling: Bool { contains(.smoothEdges) && isDisjoint(with: Self.depth) }
 
     init(rawValue: Int) { self.rawValue = rawValue }

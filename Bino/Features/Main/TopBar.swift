@@ -25,7 +25,10 @@ struct TopBar: View {
             .frame(minHeight: Metrics.touchTarget)
             .glassPanel()
             Spacer(minLength: 0)
-            menu
+            VStack(spacing: Metrics.Space.s) {
+                menu
+                if model.mode != .apartment { WeatherButton(model: model) }
+            }
         }
         .dynamicTypeSize(...Typography.barLimit)
     }

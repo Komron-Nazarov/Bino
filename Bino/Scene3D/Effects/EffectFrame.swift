@@ -16,6 +16,10 @@ struct EffectFrame: Sendable {
     var focus = SIMD2<Float>()
     var wetness: Float = 0
     var rain: Float = 0
+    // Snow lying on everything that looks up, and falling flakes.
+    var snow = SIMD2<Float>()
+    // Plane of the wall with windows, for drops on the glass: normal x and z, distance, strength.
+    var pane = SIMD4<Float>()
     // Middle lines of the roads: two along x, then two along z.
     var roads = SIMD4<Float>(repeating: 1e6)
     var isInside = false

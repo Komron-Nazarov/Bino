@@ -24,6 +24,8 @@ struct FlatStager {
             case .living: living(room)
             case .kitchen: kitchen(room)
             case .bedroom: bedroom(room)
+            case .bathroom: bathroom(room)
+            case .storage: storage(room)
             default: false
             }
             if !isDone {
@@ -84,6 +86,32 @@ struct FlatStager {
             items = before
         }
         return false
+    }
+
+    // The basin and the bath face the door, the toilet stands aside.
+    private mutating func bathroom(_ room: PlanRoom) -> Bool {
+        let box = box(room), middle = centre(room), door = door(of: room) ?? middle
+        guard box.x.upperBound - box.x.lowerBound > 2, door.x < box.x.lowerBound + 0.3 || door.x > box.x.upperBound - 0.3 else { return false }
+        let isWest = door.x < middle.x, far = isWest ? box.x.upperBound : box.x.lowerBound, back: Double = isWest ? -1 : 1
+        guard stand(.bathtub, isWest ? .east : .west, at: middle.z, room) != nil else { return false }
+        let isLow = door.z > middle.z
+        return stand(.sink, isLow ? .north : .south, at: far + back * 1.25, room) != nil && stand(.toilet, isLow ? .south : .north, at: far + back * 1.2, room) != nil
+    }
+
+    private mutating func storage(_ room: PlanRoom) -> Bool {
+        let box = box(room), middle = centre(room), door = door(of: room) ?? middle
+        let isWest = door.x < middle.x
+        guard door.x < box.x.lowerBound + 0.3 || door.x > box.x.upperBound - 0.3, stand(.bookcase, isWest ? .east : .west, at: door.z, room) != nil else { return false }
+        stand(.washer, .north, at: middle.x, room)
+        stand(.dresser, .south, at: middle.x, room)
+        return true
+    }
+
+    private func door(of room: PlanRoom) -> Point? {
+        let box = box(room)
+        return graph.openings.lazy.filter { $0.kind == .door }.compactMap { graph.centre(of: $0) }.first {
+            $0.x > box.x.lowerBound - 0.3 && $0.x < box.x.upperBound + 0.3 && $0.z > box.z.lowerBound - 0.3 && $0.z < box.z.upperBound + 0.3
+        }
     }
 
     private mutating func lounge(before sofa: PlacedItem, gap: Double, _ room: PlanRoom) {

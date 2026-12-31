@@ -31,14 +31,14 @@ final class SceneParticles {
     }
 
     func update(_ input: SceneInput, frameLevel: Float, isCalm: Bool) {
-        let isOn = input.graphics.contains(.particles) && !isCalm, progress = input.progress, isRaining = input.light.weather == .rain
+        let isOn = input.graphics.contains(.particles) && !isCalm, progress = input.progress, isWet = [.rain, .snow].contains(input.light.weather)
         prepare(isDense: input.graphics.contains(.denseParticles))
         let isBuilding = progress.month > 0 && progress[.handover] == 0, isOutside = input.interior == nil
         for cloud in [dust, smoke] { cloud.update(isEvening: input.light.isEvening) }
-        dust.root.isEnabled = isOn && isOutside && isBuilding && !isRaining && progress[.excavation] > 0 && progress[.roof] < 1
+        dust.root.isEnabled = isOn && isOutside && isBuilding && !isWet && progress[.excavation] > 0 && progress[.roof] < 1
         smoke.root.isEnabled = isOn && isOutside && isBuilding
         sparks.isEnabled = isOn && isOutside && progress[.foundation] == 1 && progress[.frame] < 1
-        leaves.isEnabled = isOn && isOutside && !isRaining && !input.light.isEvening && (9...11).contains(input.season)
+        leaves.isEnabled = isOn && isOutside && !isWet && !input.light.isEvening && (9...11).contains(input.season)
 
         // The welder moves along the south edge as the floors go up.
         let share = (Float(progress.month) * 0.37).truncatingRemainder(dividingBy: 1)

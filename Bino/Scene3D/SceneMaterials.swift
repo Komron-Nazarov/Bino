@@ -26,6 +26,7 @@ final class SceneMaterials {
         var material = surface(.linen, tint: SceneColors.porcelain)
         material.faceCulling = .none
         material.blending = .transparent(opacity: 0.55)
+        material.writesDepth = false
         return material
     }()
     private(set) lazy var art: PhysicallyBasedMaterial = {
@@ -177,6 +178,8 @@ final class SceneMaterials {
         material.metallic = 0.0
         material.specular = 0.3
         material.blending = .transparent(opacity: 0.03)
+        // The effects need the distance to the street, not to the glass.
+        material.writesDepth = false
         return material
     }
 

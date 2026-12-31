@@ -81,7 +81,7 @@ struct MainView: View {
         } else if apartment.tab == .view || apartment.tab == .plan || scene.environment == nil {
             Spacer(minLength: 0)
         } else {
-            WalkOverlay(apartment: apartment, scene: scene)
+            WalkOverlay(model: model, apartment: apartment, scene: scene)
         }
     }
 }
@@ -97,7 +97,7 @@ private struct FrameRateLabel: View {
             .padding(.horizontal, Metrics.Space.m)
             .padding(.vertical, Metrics.Space.xs)
             .glassPanel()
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .center)
             .frame(height: 0, alignment: .bottom)
             .accessibilityHidden(true)
     }

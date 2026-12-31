@@ -20,12 +20,14 @@ struct ApartmentTabBar: View {
 
 // Ruler and colours over the scene; joystick and small plan only for those who switched them on.
 struct WalkOverlay: View {
+    let model: MainViewModel
     @Bindable var apartment: ApartmentViewModel
     let scene: SceneController
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Space.s) {
+            WeatherButton(model: model)
             IconButton(symbol: "ruler", title: Strings.Apartment.ruler, isOn: apartment.showsRuler) { apartment.showsRuler.toggle() }
             IconButton(symbol: "paintbrush", title: Strings.Apartment.brush, isOn: apartment.isChoosingFinish) { apartment.isChoosingFinish.toggle() }
             if settings.usesJoystick { MiniMap(graph: apartment.graph, pose: scene.walkPose) { scene.walk(to: $0) } }

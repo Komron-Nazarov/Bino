@@ -68,7 +68,10 @@ enum Strings {
         static func weather(_ weather: Weather) -> String {
             switch weather {
             case .clear: "Ясно"
+            case .cloudy: "Облачно"
             case .rain: "Дождь"
+            case .snow: "Снег"
+            case .fog: "Туман"
             }
         }
 

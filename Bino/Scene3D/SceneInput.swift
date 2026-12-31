@@ -1,6 +1,49 @@
 import BinoCore
 
-enum Weather: String, CaseIterable { case clear, rain }
+enum Weather: String, CaseIterable {
+    case clear, cloudy, rain, snow, fog
+
+    var symbol: String {
+        switch self {
+        case .clear: "sun.max"
+        case .cloudy: "cloud"
+        case .rain: "cloud.rain"
+        case .snow: "cloud.snow"
+        case .fog: "cloud.fog"
+        }
+    }
+
+    // How much of the sky the clouds take, for SkyPainter.
+    var clouds: Float {
+        switch self {
+        case .clear: 0.3
+        case .cloudy: 1.15
+        case .rain, .fog: 1.6
+        case .snow: 1.5
+        }
+    }
+
+    // Share of direct sun that reaches the ground.
+    var sun: Float {
+        switch self {
+        case .clear: 1
+        case .cloudy: 0.4
+        case .rain, .snow: 0.22
+        case .fog: 0.08
+        }
+    }
+
+    // How fast distant things fade.
+    var haze: Float {
+        switch self {
+        case .clear: 0.0005
+        case .cloudy: 0.0008
+        case .rain: 0.0016
+        case .snow: 0.0034
+        case .fog: 0.012
+        }
+    }
+}
 
 enum WindowLights: String, CaseIterable { case off, random, all, selected }
 

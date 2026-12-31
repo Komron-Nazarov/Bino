@@ -1,6 +1,29 @@
 import BinoCore
 import simd
 
+struct DoorLeaf {
+    let hinge: Point
+    let tip: Point
+    // Radians from closed to open.
+    let turn: Double
+}
+
+extension PlanGraph {
+    // Small rooms keep their floor free: the leaf swings out of them.
+    func leaf(_ door: PlanOpening, among rooms: [PlanRoom]) -> DoorLeaf? {
+        guard let wall = wall(door.wall), let centre = centre(of: door) else { return nil }
+        let line = segment(wall), hinge = centre - line.direction * (door.width / 2 - 0.015), width = door.width - 0.03
+        func tip(_ turn: Double, _ length: Double) -> Point {
+            let angle = line.rotation * .pi / 180 + turn
+            return hinge + Point(cos(angle), -sin(angle)) * length
+        }
+        let side = tip(1.48, width * 0.6) - hinge
+        let into = rooms.first { $0.contains(hinge + side) }, other = rooms.first { $0.contains(hinge - side) }
+        let turn = into.map(\.area) ?? 0 < other.map(\.area) ?? 0 ? -1.48 : 1.48
+        return DoorLeaf(hinge: hinge, tip: tip(turn, width), turn: turn)
+    }
+}
+
 // Finds the best place in a room for a tall phone screen: much furniture, the window and some depth in one look.
 struct RoomView {
     let map: WalkMap
@@ -12,20 +35,24 @@ struct RoomView {
         let mine = items.filter { room.contains($0.position) }, windows = graph.windows(of: room).compactMap { graph.centre(of: $0) }
         // Doors swing open next to a visitor and would fill the picture.
         let doors = graph.openings.filter { $0.kind != .window }.compactMap { graph.centre(of: $0) }
+        let rooms = graph.rooms(), leaves = graph.openings.filter { $0.kind == .door }.compactMap { graph.leaf($0, among: rooms) }
         var best = WalkPose(position: room.label, yaw: 0, pitch: Self.pitch), top = -Double.infinity
         let isSmall = room.area < 7
-        var spots: [Point] = []
+        var spots: [(place: Point, inward: Point)] = []
         if isSmall {
             // A small room is seen best from its doorway.
             for door in graph.openings where door.kind == .door {
                 guard let wall = graph.wall(door.wall), let centre = graph.centre(of: door) else { continue }
                 let line = graph.segment(wall), side = Point(-line.direction.z, line.direction.x)
-                spots += [side, side * -1].filter { room.contains(centre + $0 * 0.3) }.map { centre + $0 * 0.12 }
+                spots += [side, side * -1].filter { room.contains(centre + $0 * 0.3) }.map { (centre + $0 * 0.12, $0) }
             }
         }
-        for spot in spots {
+        for (spot, inward) in spots {
             for step in 0..<72 {
-                let yaw = Double(step) / 72 * 2 * .pi, score = score(spot, yaw, room, mine, windows) + 4
+                let yaw = Double(step) / 72 * 2 * .pi
+                // Looking along the wall would show the door frame.
+                guard sin(yaw) * inward.x + cos(yaw) * inward.z > 0.72 else { continue }
+                let score = score(spot, yaw, room, mine, windows) - hidden(spot, yaw, leaves) + 4
                 if score > top { (top, best) = (score, WalkPose(position: spot, yaw: Float(yaw), pitch: -0.2, lens: 100)) }
             }
         }
@@ -35,7 +62,7 @@ struct RoomView {
                 guard room.contains(spot), map.isFree(spot), !isTaken(spot) else { continue }
                 let near = doors.map { max(0, (room.area > 10 ? 0.8 : 1.3) - $0.distance(to: spot)) * 6 }.max() ?? 0
                 for step in 0..<36 {
-                    let yaw = Double(step) / 36 * 2 * .pi, score = score(spot, yaw, room, mine, windows) - near
+                    let yaw = Double(step) / 36 * 2 * .pi, score = score(spot, yaw, room, mine, windows) - near - hidden(spot, yaw, leaves)
                     if score > top { (top, best) = (score, WalkPose(position: spot, yaw: Float(yaw), pitch: Self.pitch, lens: isSmall ? 100 : 84)) }
                 }
             }
@@ -80,6 +107,22 @@ struct RoomView {
         var depth = 0.0
         while depth < 6, room.contains(spot + Point(sin(yaw), cos(yaw)) * depth) { depth += 0.2 }
         return sum + min(depth, 5) * 0.75
+    }
+
+    // Share of the picture behind open doors that stand close.
+    private func hidden(_ spot: Point, _ yaw: Double, _ leaves: [DoorLeaf]) -> Double {
+        var count = 0.0
+        for step in -4...4 {
+            let angle = yaw + Double(step) / 4 * Self.half * 1.15, way = Point(sin(angle), cos(angle))
+            let isHit = leaves.contains { leaf in
+                let edge = leaf.tip - leaf.hinge, from = leaf.hinge - spot, cross = way.x * edge.z - way.z * edge.x
+                guard abs(cross) > 1e-6 else { return false }
+                let away = (from.x * edge.z - from.z * edge.x) / cross, share = (from.x * way.z - from.z * way.x) / cross
+                return away > 0 && away < 2.2 && share > -0.05 && share < 1.05
+            }
+            if isHit { count += 1 }
+        }
+        return count / 9 * 14
     }
 
     private func reach(_ item: PlacedItem) -> Double { max(item.kind.size.width, item.kind.size.depth) / 2 }

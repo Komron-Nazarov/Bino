@@ -3,7 +3,7 @@ enum PostShaders {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Settings { float4x4 cameraToWorld; float4 lens; float4 sun; float4 sky; float4 ground; float4 glow; float4 look; float4 roads; float4 haze; float4 sunHaze; float4 look2; float4 sunPlace; };
+    struct Settings { float4x4 cameraToWorld; float4 lens; float4 sun; float4 sky; float4 ground; float4 glow; float4 look; float4 roads; float4 haze; float4 sunHaze; float4 look2; float4 sunPlace; float4 weather; float4 pane; };
     struct Corner { float4 position [[position]]; float2 uv; };
 
     vertex Corner cover(uint id [[vertex_id]]) {
@@ -254,6 +254,43 @@ enum PostShaders {
         return sum;
     }
 
+    // Four layers of soft flakes, the near ones are bigger and faster.
+    static float flakes(float2 uv, float ratio, float time) {
+        float sum = 0;
+        for (int layer = 0; layer < 4; layer++) {
+            float size = 7 + layer * 7;
+            float2 p = float2(uv.x * ratio, uv.y) * size + layer * 11.7;
+            p.y -= time * (1.9 - layer * 0.2);
+            p.x += sin(time * 0.6 + layer + uv.y * 4) * 0.35;
+            float2 cell = floor(p), spot = fract(p) - 0.5;
+            float seed = hash(cell + layer * 19);
+            spot += (float2(hash(cell + 3), hash(cell + 8)) - 0.5) * 0.6;
+            float radius = mix(0.05, 0.12, hash(cell + 5));
+            sum += step(0.45, seed) * smoothstep(radius, radius * 0.25, length(spot)) * (0.85 - layer * 0.12);
+        }
+        return min(sum, 1.0);
+    }
+
+    // Shift of the picture by drops that sit on a window or run down it. The z component is their gleam.
+    static float3 drops(float2 p, float time) {
+        float3 sum = 0;
+        for (int layer = 0; layer < 2; layer++) {
+            float size = layer == 0 ? 26 : 52;
+            float2 q = p * size, cell = floor(q), spot = fract(q) - 0.5;
+            float seed = hash(cell + layer * 7);
+            spot += (float2(hash(cell + 2), hash(cell + 4)) - 0.5) * 0.5;
+            spot.y *= 0.82;
+            float radius = mix(0.10, 0.27, hash(cell + 6)), away = length(spot) / radius;
+            if (seed > 0.42 && away < 1) sum += float3(spot / radius * (1 - away * away), smoothstep(0.35, 0.9, dot(normalize(spot + 1e-4), float2(-0.5, 0.86))) * away * away * (1 - away) * 3);
+        }
+        float2 lane = float2(p.x * 9, p.y);
+        float column = floor(lane.x), seed = hash(float2(column, 3));
+        float head = 1 - fract(time * (0.05 + seed * 0.09) + seed * 7), high = fract(p.y * 0.36 + seed);
+        float across = (fract(lane.x) - 0.5 + 0.18 * sin(p.y * 11 + seed * 20)) / 0.13, above = high - head;
+        if (seed > 0.45 && abs(across) < 1 && above > 0 && above < 0.22) sum += float3(across * (1 - across * across) * 0.8, 0, 0.12 * (1 - abs(across))) * (1 - above / 0.22);
+        return sum;
+    }
+
     fragment float4 shrink(Corner in [[stage_in]], texture2d<float> glow [[texture(0)]]) { return glow.sample(smooth, in.uv); }
 
     fragment float4 shrinkScene(Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], constant Settings &s [[buffer(0)]]) {
@@ -283,9 +320,21 @@ enum PostShaders {
         texture2d<float> wide [[texture(6)]], texture2d<float> beams [[texture(7)]],
         texture2d<float> soft [[texture(8)]], texture3d<float> lookup [[texture(9)]], constant Settings &s [[buffer(0)]]
     ) {
-        float4 source = picture(scene, in.uv, s);
-        float3 c = source.rgb;
         float centre = metres(depth.read(min(uint2(in.uv * float2(depth.get_width(), depth.get_height())), uint2(depth.get_width() - 1, depth.get_height() - 1))), s);
+        float3 way = normalize((s.cameraToWorld * float4(viewPoint(in.uv, 1, s), 0)).xyz), eyes = s.cameraToWorld[3].xyz;
+        float2 uv = in.uv;
+        float gleam = 0;
+        if (s.pane.w > 0) {
+            float toWall = (s.pane.z - dot(eyes.xz, s.pane.xy)) / dot(way.xz, s.pane.xy), along = length(viewPoint(in.uv, 1, s));
+            if (toWall > 0 && centre * along > toWall + 0.6) {
+                float3 place = eyes + way * toWall;
+                float3 drop = drops(float2(dot(place.xz, float2(s.pane.y, -s.pane.x)), place.y), s.ground.y) * smoothstep(9.0, 3.0, toWall);
+                uv += float2(-drop.x, drop.y) * 0.03;
+                gleam = drop.z;
+            }
+        }
+        float4 source = picture(scene, uv, s);
+        float3 c = source.rgb + gleam * 0.35 * s.haze.rgb;
         if (s.look2.w > 0) {
             float blurred = saturate(abs(centre - s.look2.z) / max(centre, 0.1) * 1.7 - 0.42) * s.look2.w;
             c = mix(c, soft.sample(smooth, in.uv).rgb, blurred);
@@ -314,13 +363,32 @@ enum PostShaders {
             }
             if (mirrors) { water /= weight; c = c * water.a + water.rgb; }
         }
-        float3 way = normalize((s.cameraToWorld * float4(viewPoint(in.uv, 1, s), 0)).xyz);
+        if (s.weather.x > 0 && centre < 900) {
+            // Everything that looks up is white, wheels keep the roads half clear.
+            int2 pixel = int2(in.uv * float2(map.get_width(), map.get_height()));
+            float near = at(map, pixel);
+            float2 texel = 1 / float2(map.get_width(), map.get_height());
+            float3 point = viewPoint((float2(pixel) + 0.5) * texel, near, s);
+            float3 world = (s.cameraToWorld * float4(viewPoint(in.uv, centre, s), 1)).xyz;
+            float up = dot((s.cameraToWorld * float4(normalAt(map, pixel, texel, near, point, s), 0)).xyz, float3(0, 1, 0));
+            if (s.look.z == 0 || world.y < eyes.y - 2.4 || centre > 14) {
+                float2 across = min(abs(world.zz - s.roads.xy), abs(world.xx - s.roads.zw));
+                float road = world.y < 0.4 ? 1 - smoothstep(3.0, 3.8, min(across.x, across.y)) : 0;
+                float lying = smoothstep(0.35, 0.8, up) * (0.86 + 0.14 * noise(world.xz * 1.7)) * (1 - 0.72 * road) * (abs(near - centre) < centre * 0.06 + 0.3 ? 1 : 0.4);
+                float light = dot(c, float3(0.2126, 0.7152, 0.0722)), sky = dot(s.haze.w > 0 ? s.haze.rgb : s.sky.rgb, float3(0.33));
+                float3 snow = float3(0.95, 0.98, 1.03) * max(sky * mix(0.72, 1.12, smoothstep(0.08, 0.5, light / max(sky, 0.1))), light);
+                c = mix(c, snow, lying * s.weather.x);
+            }
+        }
         float toSun = max(dot(way, s.sun.xyz), 0.0);
         if (centre < skyDistance && s.haze.w > 0) {
             float high = s.cameraToWorld[3].y + way.y * centre;
-            float fog = (1 - exp(-max(centre - 70, 0.0) * s.haze.w)) * exp(-max(high, 0.0) / 420);
+            // Real fog starts at the doorstep, plain haze only far away.
+            float fog = (1 - exp(-max(centre - mix(70.0, 14.0, smoothstep(0.003, 0.01, s.haze.w)), 0.0) * s.haze.w)) * exp(-max(high, 0.0) / 420);
             c = mix(c, mix(s.haze.rgb, s.sunHaze.rgb, pow(toSun, 5.0) * 0.8), fog);
         }
+        // The sky sinks into the fog as well.
+        if (centre >= skyDistance) c = mix(c, s.haze.rgb, smoothstep(0.003, 0.01, s.haze.w) * exp(-max(way.y, 0.0) * 2.2));
         if (s.sunHaze.w > 0) {
             float2 texel = 1 / float2(beams.get_width(), beams.get_height());
             float beam = 0;
@@ -331,6 +399,10 @@ enum PostShaders {
         if (s.look.y > 0 && (s.look.z == 0 || centre > 7)) {
             float light = dot(s.haze.w > 0 ? s.haze.rgb : s.sky.rgb, float3(0.33));
             c += streaks(in.uv, float(scene.get_width()) / scene.get_height(), s.ground.y) * s.look.y * (0.35 + 0.65 * light);
+        }
+        if (s.weather.y > 0 && (s.look.z == 0 || centre > 7)) {
+            float light = dot(s.haze.w > 0 ? s.haze.rgb : s.sky.rgb, float3(0.33));
+            c = mix(c, float3(0.4 + 0.65 * light), flakes(in.uv, float(scene.get_width()) / scene.get_height(), s.ground.y) * s.weather.y * 0.85);
         }
         return float4(finish(c, in.uv, glow, wide, lookup, s), source.a);
     }

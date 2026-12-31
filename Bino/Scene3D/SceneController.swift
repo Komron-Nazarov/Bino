@@ -147,7 +147,7 @@ final class SceneController {
             if isMoved || isModel != (previous?.interior?.view == .plan) || previous?.sun != input.sun || previous?.config != input.config || previous?.light.isEvening != evening || previous?.light.weather != input.light.weather {
                 sunLight.update(
                     input.sun, reach: interior == nil ? shadowReach(house.house) : Self.indoorReach, isEvening: evening || isModel,
-                    isCloudy: input.light.weather == .rain, target: interior?.centre ?? .zero
+                    weather: input.light.weather, target: interior?.centre ?? .zero
                 )
                 showSky(input)
             }
@@ -161,21 +161,31 @@ final class SceneController {
     private func updateEffects(_ input: SceneInput) {
         if isWalking != isInside { isWalking = isInside }
         showsEffects = canShowEffects && !input.graphics.isDisjoint(with: .post) && environment != nil
-        let direction = SunLight.direction(input.sun), isRaining = input.light.weather == .rain, isEvening = input.light.isEvening
+        let direction = SunLight.direction(input.sun), weather = input.light.weather, isEvening = input.light.isEvening
         let sky = isEvening ? SceneColors.duskSky : SceneColors.skyTop
         let shown = sky.channels, isInside = input.interior.map { $0.view != .plan } ?? false, isModel = input.interior?.view == .plan
-        let sun = isEvening || isRaining ? 0 : min(max(Float(input.sun.elevation) / 10, 0), 1)
+        let sun = isEvening ? 0 : weather.sun * min(max(Float(input.sun.elevation) / 10, 0), 1)
         let roads = site?.roads ?? SIMD4(repeating: 1e6)
-        let air = SkyModel.air(sun: SkyModel.sunDirection(input.sun, isEvening: isEvening), isCloudy: isRaining, isInside: isInside)
-        let rain: Float = isRaining && !reduceMotion && input.graphics.contains(.particles) ? (input.graphics.contains(.denseParticles) ? 1 : 0.6) : 0
+        let air = SkyModel.air(sun: SkyModel.sunDirection(input.sun, isEvening: isEvening), weather: weather, isInside: isInside)
+        let falling: Float = !reduceMotion && input.graphics.contains(.particles) ? (input.graphics.contains(.denseParticles) ? 1 : 0.6) : 0
+        let hasWeather = input.graphics.contains(.weather) && !isModel
+        var pane = SIMD4<Float>()
+        if hasWeather, isInside, weather == .rain, let interior {
+            // The wall with the windows: drops stay on its glass while the visitor walks.
+            let out = interior.worldDirection(Vector(0, 0, 1)), place = interior.place.facade
+            pane = SIMD4(out.x, out.z, out.x * Float(place.x) + out.z * Float(place.z), 1)
+        }
+        let glass = pane
         effects.update {
             ($0.haze, $0.sunHaze) = air
             $0.roads = roads
             $0.features = input.graphics
             $0.sun = SIMD4(direction, sun)
             $0.sky = shown
-            $0.wetness = isRaining ? 1 : 0
-            $0.rain = rain
+            $0.wetness = weather == .rain ? 1 : 0
+            $0.rain = weather == .rain ? falling : 0
+            $0.snow = hasWeather && weather == .snow ? SIMD2(1, falling) : .zero
+            $0.pane = glass
             $0.isInside = isInside
             $0.isEvening = isEvening || isModel
         }
@@ -250,7 +260,7 @@ final class SceneController {
     private func lightStreet(isInside: Bool) {
         guard let site, let environment else { return }
         guard isInside != isStreetLit || streetSky !== environment else { return }
-        if isInside { street.components.set(ImageBasedLightComponent(source: .single(environment), intensityExponent: applied?.light.isEvening == true ? 0.2 : 1.6)) }
+        if isInside { street.components.set(ImageBasedLightComponent(source: .single(environment), intensityExponent: applied?.light.isEvening == true ? 0.2 : applied?.light.weather == .clear ? 1.6 : 2.3)) }
         if isInside != isStreetLit { receive(site.root, isInside: isInside) }
         (isStreetLit, streetSky) = (isInside, environment)
     }
@@ -423,8 +433,8 @@ final class SceneController {
         guard !isPainting else { return }
         isPainting = true
         Task {
-            let isCloudy = input.light.weather == .rain
-            if let made = try? await SkyModel.environment(sun: sun, isCloudy: isCloudy) {
+            let weather = input.light.weather
+            if let made = try? await SkyModel.environment(sun: sun, weather: weather) {
                 if skies.count > 16 { (skies, mirrors) = ([:], [:]) }
                 skies[key] = made
                 environment = made
@@ -432,7 +442,7 @@ final class SceneController {
                 if let applied { updateEffects(applied) }
             }
             // The scene is already on screen, reflections follow.
-            if skyKey == key, let city = try? await SkyModel.environment(sun: sun, isCloudy: isCloudy, hasCity: true) {
+            if skyKey == key, let city = try? await SkyModel.environment(sun: sun, weather: weather, hasCity: true) {
                 mirrors[key] = city
                 mirror.components.set(ImageBasedLightComponent(source: .single(city), intensityExponent: 0))
             }

@@ -149,14 +149,14 @@ struct RoomShell {
 
     // Soft shadow between two points, fading along `out`.
     private mutating func shade(_ a: Vector, _ b: Vector, _ out: Vector, as surface: RoomSurface = .shade) {
-        inner[surface, default: MeshWriter()].picture(a, b, b + out, a + out, uv: [SIMD2(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)])
+        inner[surface, default: MeshWriter()].picture(a, b, b + out, a + out, uv: [SIMD2(0, 0.02), SIMD2(1, 0.02), SIMD2(1, 0.98), SIMD2(0, 0.98)])
     }
 
     private mutating func addSoftEdges(_ face: Face) {
         let reach: Float = min(0.6, face.width / 2)
         for (y, isFloor) in [(Float(0.004), true), (ceiling - 0.004, false)] {
             let a = face.point(isFloor ? 0 : face.width, y), b = face.point(isFloor ? face.width : 0, y), inwards = face.normal * reach, along = normalize(b - a) * reach
-            let corners = [a, b, b + inwards - along, a + inwards + along], uv = [SIMD2<Float>(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)]
+            let corners = [a, b, b + inwards - along, a + inwards + along], uv = [SIMD2<Float>(0, 0.02), SIMD2(1, 0.02), SIMD2(1, 0.98), SIMD2(0, 0.98)]
             if isFloor { inner[.shade, default: MeshWriter()].picture(corners[0], corners[1], corners[2], corners[3], uv: uv) } else { cover[.shade, default: MeshWriter()].picture(corners[0], corners[1], corners[2], corners[3], uv: uv) }
         }
     }

@@ -30,6 +30,9 @@ final class PostChain {
         var look2 = SIMD4<Float>()
         // Place of the sun on the screen.
         var sunPlace = SIMD4<Float>()
+        // Lying snow, falling snow.
+        var weather = SIMD4<Float>()
+        var pane = SIMD4<Float>()
     }
 
     private struct Work {
@@ -112,6 +115,9 @@ final class PostChain {
             )
         }
         settings.look = SIMD4(features.contains(.smoothEdges) && !features.usesMultisampling ? 1 : 0, frame.rain, frame.isInside ? 1 : 0, 0)
+
+        settings.weather = SIMD4(hasDepth ? frame.snow.x : 0, frame.snow.y, 0, 0)
+        settings.pane = hasDepth ? frame.pane : .zero
 
         let focus = features.contains(.depthOfField) && hasDepth ? frame.focus : .zero
         settings.look2 = SIMD4(features.contains(.grading) ? 1 : 0, features.contains(.vignette) ? 1 : 0, focus.x, focus.y)

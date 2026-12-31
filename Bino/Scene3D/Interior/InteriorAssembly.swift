@@ -218,8 +218,9 @@ final class InteriorAssembly {
     }
 
     private func addDoors() throws {
+        let rooms = graph.rooms()
         for door in graph.openings where door.kind == .door {
-            guard let wall = graph.wall(door.wall), let centre = graph.centre(of: door) else { continue }
+            guard let wall = graph.wall(door.wall), let centre = graph.centre(of: door), let turn = graph.leaf(door, among: rooms)?.turn else { continue }
             let line = graph.segment(wall), hinge = centre - line.direction * (door.width / 2 - 0.015)
             let width = Float(door.width) - 0.03, height = Float(door.height) - 0.02
             var leaf = MeshWriter(), handle = MeshWriter()
@@ -235,11 +236,7 @@ final class InteriorAssembly {
             let closed = Float(line.rotation) * .pi / 180
             entity.orientation = simd_quatf(angle: closed, axis: Vector(0, 1, 0))
             shell.addChild(entity)
-            // Small rooms keep their floor free: the leaf swings out of them.
-            let tip = simd_quatf(angle: closed + 1.48, axis: Vector(0, 1, 0)).act(Vector(width * 0.6, 0, 0)), side = Point(Double(tip.x), Double(tip.z))
-            let rooms = graph.rooms(), into = rooms.first { $0.contains(hinge + side) }, other = rooms.first { $0.contains(hinge - side) }
-            let isSmaller = into.map(\.area) ?? 0 < other.map(\.area) ?? 0
-            doors.append((entity, centre, closed, isSmaller ? -1.48 : 1.48, 0))
+            doors.append((entity, centre, closed, Float(turn), 0))
         }
     }
 

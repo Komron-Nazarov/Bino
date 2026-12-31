@@ -90,6 +90,9 @@ struct ShowpieceFacade {
             meshes[.wall, default: MeshWriter()].quad(inner[index] + down, inner[next] + down, b + down, a + down)
             meshes[.guardrail, default: MeshWriter()].panel(edge, 0...edge.width, 0.16...1.08, depth: -0.06)
             meshes[.frame, default: MeshWriter()].block(edge, 0...edge.width, 1.08...1.13, -0.09 ... -0.04)
+            // Light lines: one along every slab and one down each corner.
+            meshes[.lamp, default: MeshWriter()].block(edge, 0...edge.width, -0.15 ... -0.05, 0...0.03)
+            meshes[.lamp, default: MeshWriter()].block(faces[index], 0...0.16, 0...height, 0.07...0.11)
             let face = faces[index], middle = face.width / 2
             shade(face, 0...face.width, dark: -0.22, clear: -1.2, depth: 0.075, to: &meshes)
             strip(face, (middle - 1.2)...(middle + 1.2), at: -0.225, depth: 0.5...0.56, to: &meshes)

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MainView: View {
+    var onReady: () -> Void = {}
     @Environment(AppSettings.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model = MainViewModel()
@@ -57,6 +58,7 @@ struct MainView: View {
         }
         .task(id: model.apartmentKey) { apartment.open(model.selectedUnit?.unit, typeID: model.config.typeID) }
         .task { await settings.watchTemperature() }
+        .onChange(of: scene.isShown || !settings.showsScene, initial: true) { _, isReady in if isReady { onReady() } }
         // A finished step needs no hint any more.
         .onChange(of: model.mode) { old, new in
             settings.seenHints.insert(old)

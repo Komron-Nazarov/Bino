@@ -28,6 +28,7 @@ final class InteriorAssembly {
     let place: UnitPlace
     private(set) var bounds = (min: Point(0, 0), max: Point(1, 1))
     private(set) var graph = PlanGraph()
+    private(set) var highlight: Point?
 
     private let materials: SceneMaterials
     private let sky: EnvironmentResource?
@@ -68,6 +69,12 @@ final class InteriorAssembly {
         cover.isEnabled = input.view != .plan
         tops.isEnabled = input.view == .plan
         marks.isEnabled = input.view == .walk
+        // Without the ceiling the lamps hang higher, so the walls get no bright spots.
+        let isModel = input.view == .plan
+        for lamp in lights.children {
+            lamp.position.y = Float(input.ceiling) + (isModel ? 0.9 : -0.95)
+            lamp.components[PointLightComponent.self]?.intensity = isModel ? 120_000 : 48_000
+        }
         if isEvening != evening {
             isEvening = evening
             lights.isEnabled = evening
@@ -135,6 +142,7 @@ final class InteriorAssembly {
         doors.removeAll()
         lamp = nil
         let rooms = RoomShell(graph: graph, ceiling: input.ceiling, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items)
+        highlight = rooms.highlight
         let finishes = input.plan.finishes
         for (parent, meshes) in [(shell, rooms.inner), (cover, rooms.cover)] {
             for (surface, writer) in meshes where !writer.isEmpty {

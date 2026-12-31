@@ -66,7 +66,7 @@ struct UnitCard: View {
             HStack(spacing: Metrics.Space.s) {
                 PanelTitle(
                     title: Strings.Sales.title(item.unit.number),
-                    detail: "\(Formats.shortMoney(item.price)) · \(item.unit.floor) этаж · \(Formats.area(item.area))"
+                    detail: "\(item.status == .free ? "" : Strings.status(item.status) + " · ")\(Formats.shortMoney(item.price)) · \(item.unit.floor) этаж · \(Formats.area(item.area))"
                 )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Strings.Sales.spoken(item))

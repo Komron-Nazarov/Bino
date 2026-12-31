@@ -32,7 +32,16 @@ enum StreetModule {
     }
 
     struct Car {
-        var body = MeshWriter(), glass = MeshWriter(), dark = MeshWriter(), front = MeshWriter(), rear = MeshWriter()
+        var body = MeshWriter(), glass = MeshWriter(), dark = MeshWriter(), front = MeshWriter(), rear = MeshWriter(), rim = MeshWriter()
+    }
+
+    // Smooth body for the cars close to the house.
+    static func detailedCar(isVan: Bool) -> Car {
+        let parts = ModelFile.parts(isVan ? "suv" : "sedan")
+        guard let body = parts["body"], let glass = parts["glass"], let dark = parts["dark"], let front = parts["front"], let rear = parts["rear"], let rim = parts["rim"] else {
+            return car(isVan: isVan)
+        }
+        return Car(body: body, glass: glass, dark: dark, front: front, rear: rear, rim: rim)
     }
 
     // The side profile is stretched across the width; the cabin leans inwards.

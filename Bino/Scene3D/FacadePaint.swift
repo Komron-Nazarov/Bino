@@ -73,7 +73,7 @@ final class FacadePaint {
     // The room behind stays visible.
     private static func film(_ color: UIColor) -> UnlitMaterial {
         var material = UnlitMaterial(color: color)
-        material.blending = .transparent(opacity: .init(floatLiteral: 0.55))
+        material.blending = .transparent(opacity: .init(floatLiteral: 0.42))
         return material
     }
 

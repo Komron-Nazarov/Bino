@@ -182,6 +182,7 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
             let facade = ModelEntity(mesh: try writer.mesh(), materials: [
                 try simpleFacade(tint: tints[key.x], haze: Self.haze(at: Float(key.y) * 140), lit: lit)
             ])
+            if key.y > 1 { facade.components.set(DynamicLightShadowComponent(castsShadow: false)) }
             facades.append(facade)
             root.addChild(facade)
         }
@@ -346,7 +347,7 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
         for variant in 0..<3 {
             let mine = places.enumerated().filter { $0.offset % 3 == variant }
             func matrices(isNear: Bool) -> [float4x4] {
-                mine.filter { (length($0.element.position) < 75) == isNear }.map { item in
+                mine.filter { (length($0.element.position) < 95) == isNear }.map { item in
                     Transform(
                         scale: Vector(repeating: item.element.size * 1.05),
                         rotation: simd_quatf(angle: Float(item.offset) * 1.7, axis: Vector(0, 1, 0)), translation: item.element.position
@@ -355,19 +356,20 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
             }
             let bark = materials.surface(.wood, tint: SceneColors.trunk)
             let tint = SceneColors.leaves.mixed(with: SceneColors.leavesLight, CGFloat(variant) * 0.5)
-            let core = materials.surface(.leaves, tint: tint.mixed(with: .black, 0.22)), leaves = materials.foliage(tint: tint)
+            let core = materials.surface(.leaves, tint: tint.mixed(with: .black, 0.45)), leaves = materials.foliage(tint: tint)
             for isNear in [true, false] {
                 var trunk = MeshWriter(), crown = MeshWriter(), cards = MeshWriter()
                 TreeModule(variant: variant).build(trunk: &trunk, crown: &crown, leaves: &cards, isFar: !isNear)
                 try addInstances(trunk, bark, matrices(isNear: isNear), to: isNear ? root : distant)
                 try addInstances(crown, core, matrices(isNear: isNear), to: isNear ? root : distant)
-                try addInstances(cards, leaves, matrices(isNear: isNear), to: isNear ? root : distant)
+                try addInstances(cards, leaves, matrices(isNear: isNear), to: isNear ? root : distant, castsShadow: isNear)
             }
         }
     }
 
-    private func addInstances(_ writer: MeshWriter, _ material: any RealityKit.Material, _ transforms: [float4x4], to parent: Entity? = nil) throws {
-        guard let copies = try Copies(writer, material: material, at: transforms) else { return }
+    private func addInstances(_ writer: MeshWriter, _ material: any RealityKit.Material, _ transforms: [float4x4], to parent: Entity? = nil, castsShadow: Bool = true) throws {
+        guard !transforms.isEmpty, let copies = try Copies(writer, material: material, at: transforms) else { return }
+        if !castsShadow { copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
         (parent ?? root).addChild(copies.entity)
     }
 
@@ -386,25 +388,32 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
     private static func turn(_ angle: Float) -> simd_quatf { simd_quatf(angle: angle, axis: Vector(0, 1, 0)) }
 
     private func addCars(at places: [Transform]) throws {
-        let paints = ["PlasterMilk", "MetalSteel", "BrickDarkClinker", "MetalGraphite", "PlasterSandstone"]
-        for (isVan, share) in [(false, 0), (true, 1)] {
-            let car = StreetModule.car(isVan: isVan)
-            let mine = places.enumerated().filter { ($0.offset % 4 == 3 ? 1 : 0) == share }
-            for (index, paint) in paints.enumerated() {
-                let color = Materials.all.first { $0.id == paint }.map { UIColor($0.color) } ?? .gray
-                try addInstances(car.body, materials.plain(color, roughness: 0.25, metallic: 0.3), mine.filter { $0.offset % paints.count == index }.map(\.element.matrix))
+        let paints: [(color: UIColor, metal: Float)] = [
+            (SceneColors.porcelain, 0), (SceneColors.concrete, 0.6), (SceneColors.night, 0.4), (SceneColors.glass.mixed(with: SceneColors.concrete, 0.3), 0.5), (SceneColors.trunk.mixed(with: .black, 0.3), 0.5)
+        ]
+        for isVan in [false, true] {
+            for isNear in [true, false] {
+                let car = isNear ? StreetModule.detailedCar(isVan: isVan) : StreetModule.car(isVan: isVan)
+                let mine = places.enumerated().filter { ($0.offset % 4 == 3) == isVan && (length($0.element.translation) < 80) == isNear }
+                for (index, paint) in paints.enumerated() {
+                    var coat = materials.plain(paint.color, roughness: 0.38, metallic: paint.metal)
+                    coat.clearcoat = .init(floatLiteral: 1)
+                    coat.clearcoatRoughness = .init(floatLiteral: 0.06)
+                    try addInstances(car.body, coat, mine.filter { $0.offset * 7 % 11 % paints.count == index }.map(\.element.matrix))
+                }
+                let all = mine.map(\.element.matrix)
+                try addInstances(car.glass, materials.glass(tint: SceneColors.glass.mixed(with: .black, 0.6)), all)
+                try addInstances(car.dark, materials.plain(SceneColors.asphalt.mixed(with: .black, 0.7), roughness: 0.7), all)
+                try addInstances(car.rim, materials.plain(SceneColors.concrete, roughness: 0.3, metallic: 0.9), all)
+                try addLights(car.front, day: SceneColors.porcelain, night: SceneColors.lamp.mixed(with: .white, 0.5), all)
+                try addLights(car.rear, day: SceneColors.safety.mixed(with: .red, 0.7).mixed(with: .black, 0.45), night: SceneColors.safety.mixed(with: .red, 0.7), all)
             }
-            let all = mine.map(\.element.matrix)
-            try addInstances(car.glass, materials.glass(tint: SceneColors.glass.mixed(with: .black, 0.5)), all)
-            try addInstances(car.dark, materials.plain(SceneColors.asphalt.mixed(with: .black, 0.7), roughness: 0.9), all)
-            try addLights(car.front, day: SceneColors.porcelain, night: SceneColors.lamp.mixed(with: .white, 0.5), all)
-            try addLights(car.rear, day: SceneColors.soil, night: SceneColors.safety.mixed(with: .red, 0.7), all)
         }
     }
 
     private func addLights(_ writer: MeshWriter, day: UIColor, night: UIColor, _ transforms: [float4x4]) throws {
         let material = materials.plain(day, roughness: 0.3)
-        guard let copies = try Copies(writer, material: material, at: transforms) else { return }
+        guard !transforms.isEmpty, let copies = try Copies(writer, material: material, at: transforms) else { return }
         copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false))
         lamps.append((copies.entity, material, UnlitMaterial(color: night)))
         root.addChild(copies.entity)

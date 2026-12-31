@@ -19,8 +19,8 @@ enum Strings {
         static func text(_ mode: AppMode) -> String {
             switch mode {
             case .project: "Шаг 1. Нажмите на название и выберите дом. Панель внизу можно потянуть вверх."
-            case .construction: "Шаг 2. Нажмите «Построить» или двигайте шкалу месяцев."
-            case .sales: "Шаг 3. Нажмите на окно дома, чтобы выбрать квартиру."
+            case .construction: "Шаг 2. Дом растёт по месяцам, шкалу можно двигать пальцем. Потом «К квартирам»."
+            case .sales: "Шаг 3. Нажмите на окно дома, чтобы выбрать квартиру. «Подобрать» найдёт свободную."
             case .apartment: "Шаг 4. Нажмите на пол, чтобы подойти. Палец по экрану поворачивает взгляд."
             }
         }
@@ -304,7 +304,7 @@ enum Strings {
         static let anyPrice = "Любая"
         static let onlyFree = "Только свободные"
         static let open = "Зайти"
-        static let showFree = "Показать"
+        static let showFree = "Подобрать"
         static let hint = "Нажмите на окно дома"
         static let close = "Закрыть"
         static let legend = "Обозначения"

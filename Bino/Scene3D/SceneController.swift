@@ -1,5 +1,6 @@
 import BinoCore
 import Observation
+import os
 import RealityKit
 import UIKit
 
@@ -8,6 +9,9 @@ import UIKit
 final class SceneController {
     private(set) var environment: EnvironmentResource?
     private(set) var showsEffects = false
+    private(set) var isShown = false
+    // The first frames come without sky and effects, so they stay covered.
+    @ObservationIgnored private var firstFrames = 0
     #if DEBUG
     private(set) var frameRate = 0
     @ObservationIgnored private var frames = (count: 0, seconds: 0.0)
@@ -100,6 +104,7 @@ final class SceneController {
             }
             updateEffects(input)
         } catch {
+            Logger().error("Scene update failed: \(error)")
             assertionFailure("Scene update failed: \(error)")
         }
     }
@@ -154,7 +159,7 @@ final class SceneController {
         let old = interior.graph
         try interior.update(room, isEvening: input.light.isEvening)
         if walk == nil || previous?.interior?.level != room.level {
-            walk = WalkController(interior.graph)
+            walk = WalkController(interior.graph, items: room.plan.levels[min(room.level, room.plan.levels.count - 1)].items, highlight: interior.highlight)
         } else if old != interior.graph {
             walk?.replace(interior.graph)
         }
@@ -206,6 +211,10 @@ final class SceneController {
     }
 
     func advance(_ seconds: Double) {
+        if !isShown, environment != nil {
+            firstFrames += 1
+            isShown = firstFrames > 12
+        }
         #if DEBUG
         countFrame(seconds)
         #endif

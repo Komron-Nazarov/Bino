@@ -12,7 +12,15 @@ struct FurnitureModel {
 
     init(_ kind: FurnitureKind) {
         (width, depth, height) = (Float(kind.size.width), Float(kind.size.depth), Float(kind.size.height))
-        build(kind)
+        if !load(kind) { build(kind) }
+    }
+
+    private mutating func load(_ kind: FurnitureKind) -> Bool {
+        let names: [FurnitureKind: String] = [.sofa: "sofa", .armchair: "armchair", .chair: "chair"]
+        guard let name = names[kind] else { return false }
+        let titles: [String: FurnitureSurface] = ["fabric": .fabric, "accent": .accent, "linen": .linen, "wood": .wood]
+        for (title, mesh) in ModelFile.parts(name) { if let surface = titles[title] { meshes[surface] = mesh } }
+        return !meshes.isEmpty
     }
 
     private mutating func box(_ surface: FurnitureSurface, _ x: Float, _ y: Float, _ z: Float, _ size: Vector, bevel: Float = 0.015) {

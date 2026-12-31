@@ -25,6 +25,12 @@ struct MeshWriter {
     private var uvs: [SIMD2<Float>] = []
     private var indices: [UInt32] = []
 
+    init() {}
+
+    init(positions: [Vector], normals: [Vector], uvs: [SIMD2<Float>], indices: [UInt32]) {
+        (self.positions, self.normals, self.uvs, self.indices) = (positions, normals, uvs, indices)
+    }
+
     var isEmpty: Bool { indices.isEmpty }
 
     mutating func append(_ other: MeshWriter) {

@@ -18,13 +18,16 @@ final class WalkController {
 
     private var path: [Point] = []
     private var tour = false
+    private let items: [PlacedItem]
+    private let highlight: Point?
     private var glance: (yaw: Float, pitch: Float)?
 
     private static let speed = 1.7
     private static let glide = 3.2
     private static let tourSpeed = 1.0
 
-    init(_ graph: PlanGraph) {
+    init(_ graph: PlanGraph, items: [PlacedItem], highlight: Point?) {
+        (self.items, self.highlight) = (items, highlight)
         map = WalkMap(graph)
         let kinds = map.rooms.map { graph.kind(of: $0, among: map.rooms) }
         let index = kinds.firstIndex(of: .kitchenLiving) ?? kinds.firstIndex(of: .living) ?? kinds.firstIndex(of: .bedroom) ?? 0
@@ -38,11 +41,30 @@ final class WalkController {
         let window = graph.windows(of: room).first.flatMap { graph.centre(of: $0) } ?? map.entry(of: room) ?? room.label
         let spots = room.corners.compactMap { corner -> Point? in
             let offset = room.label - corner, size = max(offset.distance(to: Point(0, 0)), 0.1)
-            return stride(from: 0.7, through: min(1.5, size), by: 0.2).lazy.map { corner + offset * ($0 / size) }.first { self.map.isFree($0) }
+            return stride(from: 0.5, through: min(2, size), by: 0.15).lazy.map { corner + offset * ($0 / size) }.first { self.map.isFree($0) && !self.isTaken($0) }
         }
-        let start = spots.max { $0.distance(to: window) < $1.distance(to: window) } ?? room.label
-        let offset = window + (room.label - window) * 0.3 - start
+        let farthest = spots.map { $0.distance(to: window) }.max() ?? 0
+        let good = spots.filter { $0.distance(to: window) > farthest * 0.75 }
+        // The kitchen stays behind the visitor.
+        let kitchen = items.first { $0.kind == .kitchenRun && room.contains($0.position) }?.position
+        let start = good.min { a, b in
+            kitchen.map { a.distance(to: $0) < b.distance(to: $0) } ?? (a.distance(to: window) > b.distance(to: window))
+        } ?? room.label
+        // Window and slats share the picture when the room allows it.
+        let accent = highlight.flatMap { room.contains($0 + (room.label - $0) * 0.1) ? $0 : nil } ?? room.label
+        let offset = window + (accent - window) * 0.4 - start
         return WalkPose(position: start, yaw: Float(atan2(offset.x, offset.z)), pitch: -0.13)
+    }
+
+    // Standing inside or right against a piece of furniture.
+    private func isTaken(_ spot: Point) -> Bool {
+        items.contains { item in
+            guard item.kind != .rug else { return false }
+            let angle = item.rotation * .pi / 180, offset = spot - item.position
+            let x = abs(offset.x * cos(angle) - offset.z * sin(angle)), z = abs(offset.x * sin(angle) + offset.z * cos(angle))
+            let gap = item.kind.size.height > 1.3 ? 0.5 : 0.25
+            return x < item.kind.size.width / 2 + gap && z < item.kind.size.depth / 2 + gap
+        }
     }
 
     // Turns to the surface that is being chosen.
@@ -87,14 +109,14 @@ final class WalkController {
         if isInstant { pose.position = point } else { path = Array(route.dropFirst()) }
     }
 
-    // A tap on a sofa leads to the floor beside it.
+    // A tap on a sofa or close to a wall leads to the free floor in front of it.
     private func free(near point: Point) -> Point? {
-        if map.isFree(point) { return point }
-        for radius in stride(from: 0.2, through: 1.2, by: 0.2) {
-            let ring = (0..<16).map { point + Point(sin(Double($0) / 8 * .pi), cos(Double($0) / 8 * .pi)) * radius }
-            if let found = ring.filter({ map.isFree($0) }).min(by: { $0.distance(to: pose.position) < $1.distance(to: pose.position) }) { return found }
+        let way = point - pose.position, length = pose.position.distance(to: point)
+        guard length > 0.05 else { return nil }
+        let step = way * (1 / length)
+        return stride(from: length, to: 0, by: -0.1).lazy.map { self.pose.position + step * $0 }.first { spot in
+            self.map.isFree(spot) && !self.isTaken(spot) && self.map.isFree(spot + step * 0.5)
         }
-        return nil
     }
 
     func startTour() {

@@ -14,8 +14,10 @@ struct MainView: View {
                     if model.mode == .sales { model.selectedNumber = number }
                 } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() }
                     .ignoresSafeArea()
-                    .opacity(scene.environment == nil ? 0 : 1)
-                if scene.environment == nil { ProgressView(Strings.loading).dynamicTypeSize(...Typography.barLimit) }
+                if !scene.isShown {
+                    SceneBackdrop()
+                    ProgressView(Strings.loading).dynamicTypeSize(...Typography.barLimit)
+                }
             }
             VStack(spacing: Metrics.Space.s) {
                 TopBar(model: model)
@@ -44,6 +46,8 @@ struct MainView: View {
         }
         .task(id: model.apartmentKey) { apartment.open(model.selectedUnit?.unit, typeID: model.config.typeID) }
         .task { await settings.watchTemperature() }
+        // A finished step needs no hint any more.
+        .onChange(of: model.mode) { old, _ in settings.seenHints.insert(old) }
         .sheet(item: $model.sheet) { sheet in
             Group {
                 switch sheet {

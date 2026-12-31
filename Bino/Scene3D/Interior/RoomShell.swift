@@ -17,6 +17,8 @@ struct RoomShell {
     private(set) var inner: [RoomSurface: MeshWriter] = [:]
     private(set) var cover: [RoomSurface: MeshWriter] = [:]
     private(set) var tops = MeshWriter()
+    // Middle of the wall with the wooden slats.
+    private(set) var highlight: Point?
 
     init(graph: PlanGraph, ceiling: Double, items: [PlacedItem] = []) {
         self.items = items
@@ -141,6 +143,7 @@ struct RoomShell {
     // Tall furniture must not stand in front of the stretch.
     private func isClear(_ face: Face, _ span: ClosedRange<Float>) -> Bool {
         !items.contains { item in
+            guard ![.floorLamp, .plant].contains(item.kind) else { return false }
             let offset = Self.vector(item.position) - face.origin, away = dot(offset, face.normal), u = dot(offset, face.right)
             return away > -0.1 && away < 0.75 && u > span.lowerBound - 0.3 && u < span.upperBound + 0.3 && item.kind.size.height > 1.3
         }
@@ -150,6 +153,8 @@ struct RoomShell {
     private mutating func addSlats(_ face: Face, _ span: ClosedRange<Float>) {
         let middle = (span.lowerBound + span.upperBound) / 2, half = min((span.upperBound - span.lowerBound) / 2 - 0.12, 1.5), high = ceiling - 0.14
         guard half > 0.4 else { return }
+        let centre = face.point(middle, 0)
+        highlight = Point(Double(centre.x), Double(centre.z))
         inner[.backing, default: MeshWriter()].block(face, (middle - half)...(middle + half), 0.07...high, 0...0.012)
         for u in stride(from: middle - half, through: middle + half - 0.035, by: 0.066) {
             inner[.slats, default: MeshWriter()].block(face, u...(u + 0.036), 0.07...high, 0.012...0.042)

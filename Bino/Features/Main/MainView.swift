@@ -21,6 +21,9 @@ struct MainView: View {
                 if model.mode == .apartment, apartment.showsRuler, apartment.tab == .walk, scene.isWalking {
                     RulerOverlay(apartment: apartment, scene: scene).ignoresSafeArea()
                 }
+                if model.mode == .apartment, apartment.tab == .plan, apartment.showsModel, apartment.selection == nil, apartment.tool == .select {
+                    ModelLabels(apartment: apartment, scene: scene).ignoresSafeArea()
+                }
                 if scene.isCrossing { SceneBackdrop().transition(.opacity) }
                 if !scene.isShown {
                     SceneBackdrop()

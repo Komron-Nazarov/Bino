@@ -52,9 +52,7 @@ final class InteriorAssembly {
         root.orientation = simd_quatf(angle: Float(place.rotation) * .pi / 180, axis: Vector(0, 1, 0))
     }
 
-    func update(_ input: InteriorInput, isEvening isDark: Bool, daylight: Float = 1) throws {
-        // The model without a ceiling is always lit from inside.
-        let evening = isDark || input.view == .plan
+    func update(_ input: InteriorInput, isEvening evening: Bool, daylight: Float = 1) throws {
         let level = input.plan.levels[min(input.level, input.plan.levels.count - 1)]
         if applied?.level != input.level || graph != level.graph || applied?.plan.finishes != input.plan.finishes {
             graph = level.graph
@@ -77,7 +75,7 @@ final class InteriorAssembly {
         let isModel = input.view == .plan
         for lamp in lights.children {
             lamp.position.y = Float(input.ceiling) + (isModel ? 0.9 : -0.95)
-            lamp.components[PointLightComponent.self]?.intensity = isModel ? 120_000 : Float(lamp.name) ?? 25_000
+            lamp.components[PointLightComponent.self]?.intensity = isModel ? 26_000 : Float(lamp.name) ?? 25_000
         }
         for case let light in days.children {
             guard var beam = light.components[SpotLightComponent.self] else { continue }

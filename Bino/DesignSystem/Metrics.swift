@@ -33,6 +33,7 @@ enum Metrics {
     static let miniChart: CGFloat = 40
     static let miniChartWidth: CGFloat = 130
     static let planLabel: CGFloat = 34
+    static let roomLabel = CGSize(width: 74, height: 36)
     static let planReach: CGFloat = 22
     static let planInset: CGFloat = 34
     static let planOutline: CGFloat = 1.5

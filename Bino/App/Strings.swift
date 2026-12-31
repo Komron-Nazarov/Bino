@@ -453,6 +453,7 @@ enum Strings {
         static let ruler = "Размеры комнаты"
         static let brush = "Отделка"
         static let close = "Закрыть"
+        static let enterRoom = "Открывает осмотр этой комнаты"
         static let otherFloors = "Вид с других этажей"
         static let back = "Вернуться в комнату"
         static let rooms = "Комнаты"

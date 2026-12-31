@@ -64,7 +64,7 @@ struct RoomRow: View {
             VStack(spacing: Metrics.Space.xs) {
                 if rooms.indices.contains(here) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Space.s) {
-                        Text(name(here, rooms))
+                        Text(apartment.title(of: here, in: rooms))
                             .font(Typography.number)
                         Text(Formats.area(rooms[here].area))
                             .font(Typography.detail)
@@ -90,13 +90,6 @@ struct RoomRow: View {
         .disabled(rooms.isEmpty)
     }
 
-    private func name(_ index: Int, _ rooms: [PlanRoom]) -> String {
-        let all = apartment.graph.rooms(), kinds = rooms.map { apartment.graph.kind(of: $0, among: all) }, kind = kinds[index]
-        let title = Strings.room(kind)
-        // Two bedrooms get numbers.
-        return kinds.count { $0 == kind } > 1 ? "\(title) \(kinds[...index].count { $0 == kind })" : title
-    }
-
     private func arrow(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
@@ -106,6 +99,54 @@ struct RoomRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
+    }
+}
+
+// Name and area over every room of the model. A tap goes in.
+struct ModelLabels: View {
+    @Environment(\.theme) private var theme
+    let apartment: ApartmentViewModel
+    let scene: SceneController
+
+    var body: some View {
+        GeometryReader { frame in
+            let rooms = scene.roomShapes
+            if scene.modelPose != nil {
+                let places = free(rooms, in: frame.size)
+                ForEach(rooms.indices, id: \.self) { index in
+                    if let place = places[index] {
+                        Button {
+                            scene.enter(index)
+                            apartment.tab = .walk
+                        } label: {
+                            VStack(spacing: 0) {
+                                Text(apartment.title(of: index, in: rooms))
+                                Text(Formats.area(rooms[index].area)).foregroundStyle(theme.textSecondary)
+                            }
+                            .font(Typography.planLabel)
+                            .padding(.horizontal, Metrics.Space.s)
+                            .padding(.vertical, Metrics.Space.xs)
+                            .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Strings.Apartment.enterRoom)
+                        .position(place)
+                    }
+                }
+            }
+        }
+        .dynamicTypeSize(...Typography.barLimit)
+    }
+
+    // Big rooms first; a name without space waits until the camera comes closer.
+    private func free(_ rooms: [PlanRoom], in size: CGSize) -> [Int: CGPoint] {
+        var places: [Int: CGPoint] = [:]
+        for index in rooms.indices.sorted(by: { rooms[$0].area > rooms[$1].area }) {
+            guard let place = scene.screenPoint(rooms[index].label, height: apartment.layout.ceiling * 0.5, in: size),
+                  !places.values.contains(where: { abs($0.x - place.x) < Metrics.roomLabel.width && abs($0.y - place.y) < Metrics.roomLabel.height }) else { continue }
+            places[index] = place
+        }
+        return places
     }
 }
 

@@ -54,10 +54,11 @@ enum NightPainter {
         return material
     }
 
-    // Dark table with a soft glow in the middle, the flat stands on it as a model.
-    static func stand() -> UnlitMaterial {
+    // Table with a soft light spot in the middle, the flat stands on it as a model.
+    static func stand(isEvening: Bool) -> UnlitMaterial {
         let image = draw(size: 512) { context in
-            let edge = UIColor(red: 0.03, green: 0.05, blue: 0.09, alpha: 1), middle = UIColor(red: 0.13, green: 0.18, blue: 0.29, alpha: 1)
+            let edge = isEvening ? UIColor(red: 0.03, green: 0.05, blue: 0.09, alpha: 1) : UIColor(red: 0.70, green: 0.74, blue: 0.79, alpha: 1)
+            let middle = isEvening ? UIColor(red: 0.13, green: 0.18, blue: 0.29, alpha: 1) : UIColor(red: 0.88, green: 0.90, blue: 0.92, alpha: 1)
             context.setFillColor(edge.cgColor)
             context.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
             for step in 0..<48 {

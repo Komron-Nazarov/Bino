@@ -18,6 +18,8 @@ final class SceneController {
     #endif
     private(set) var walkPose = WalkPose()
     private(set) var walkRoom: Int?
+    // The camera round the model without a ceiling; the names of the rooms follow it.
+    private(set) var modelPose: CameraPose?
     private(set) var isTouring = false
     private(set) var isWalking = false
     // Soft cover for the moment when the camera passes the glass.
@@ -76,9 +78,11 @@ final class SceneController {
         var disc = MeshWriter()
         disc.card(centre: .zero, right: Vector(160, 0, 0), up: Vector(0, 0, -160), normal: Vector(0, 1, 0))
         if let mesh = try? disc.mesh() {
-            let plate = ModelEntity(mesh: mesh, materials: [NightPainter.stand()])
-            plate.components.set(DynamicLightShadowComponent(castsShadow: false))
-            stand.addChild(plate)
+            for isEvening in [false, true] {
+                let plate = ModelEntity(mesh: mesh, materials: [NightPainter.stand(isEvening: isEvening)])
+                plate.components.set(DynamicLightShadowComponent(castsShadow: false))
+                stand.addChild(plate)
+            }
         }
         isReady = true
         if let pending { apply(pending) }
@@ -146,7 +150,7 @@ final class SceneController {
             let isModel = input.interior?.view == .plan
             if isMoved || isModel != (previous?.interior?.view == .plan) || previous?.sun != input.sun || previous?.config != input.config || previous?.light.isEvening != evening || previous?.light.weather != input.light.weather {
                 sunLight.update(
-                    input.sun, reach: interior == nil ? shadowReach(house.house) : Self.indoorReach, isEvening: evening || isModel,
+                    input.sun, reach: interior == nil ? shadowReach(house.house) : Self.indoorReach, isEvening: evening,
                     weather: input.light.weather, target: interior?.centre ?? .zero
                 )
                 showSky(input)
@@ -166,7 +170,7 @@ final class SceneController {
         let shown = sky.channels, isInside = input.interior.map { $0.view != .plan } ?? false, isModel = input.interior?.view == .plan
         let sun = isEvening ? 0 : weather.sun * min(max(Float(input.sun.elevation) / 10, 0), 1)
         let roads = site?.roads ?? SIMD4(repeating: 1e6)
-        let air = SkyModel.air(sun: SkyModel.sunDirection(input.sun, isEvening: isEvening), weather: weather, isInside: isInside)
+        let air = SkyModel.air(sun: SkyModel.sunDirection(input.sun, isEvening: isEvening), weather: weather, isInside: isInside || isModel)
         let falling: Float = !reduceMotion && input.graphics.contains(.particles) ? (input.graphics.contains(.denseParticles) ? 1 : 0.6) : 0
         let hasWeather = input.graphics.contains(.weather) && !isModel
         var pane = SIMD4<Float>()
@@ -187,7 +191,7 @@ final class SceneController {
             $0.snow = hasWeather && weather == .snow ? SIMD2(1, falling) : .zero
             $0.pane = glass
             $0.isInside = isInside
-            $0.isEvening = isEvening || isModel
+            $0.isEvening = isEvening
         }
     }
 
@@ -201,6 +205,7 @@ final class SceneController {
         let isModel = input.interior?.view == .plan
         for around in [site?.root, stages?.root, particles?.root] { around?.isEnabled = !isModel }
         stand.isEnabled = isModel
+        for (index, plate) in stand.children.enumerated() { plate.isEnabled = (index == 1) == input.light.isEvening }
         camera.lowestPitch = isModel ? 0.6 : 0.06
         camera.obstacles = isModel ? [] : site?.obstacles ?? []
         guard let room = input.interior, let unit = house.house.units.first(where: { $0.number == room.unit }),
@@ -242,7 +247,7 @@ final class SceneController {
             let distance = max(width * 3.9, (depth + 2) * 3.4)
             camera.limits = (distance * 0.35)...(distance * 2)
             let target = interior.centre + interior.worldDirection(Vector(0, 0, distance * 0.03))
-            camera.set(CameraPose(target: target, yaw: Float(place.rotation) * .pi / 180, pitch: 1.02, distance: distance))
+            camera.set(CameraPose(target: target, yaw: Float(place.rotation) * .pi / 180, pitch: 1.12, distance: distance))
             camera.home = camera.pose
             stand.position = interior.centre - Vector(0, 0.35, 0)
         case .window(let floor):
@@ -317,6 +322,8 @@ final class SceneController {
             stages?.sway(site?.clock ?? 0)
             if !isInside { paint?.advance(seconds) }
         }
+        let round = applied?.interior?.view == .plan ? camera.pose : nil
+        if modelPose != round { modelPose = round }
         defer {
             let place = camera.camera.transformMatrix(relativeTo: nil)
             // Only a close look has soft surroundings; from afar everything is sharp.
@@ -409,6 +416,9 @@ final class SceneController {
         let ray = camera.ray(through: point, in: size)
         return interior?.floorPoint(from: ray.origin, along: ray.direction)
     }
+
+    // From the model straight into a room.
+    func enter(_ room: Int) { walk?.visit(room, isInstant: true) }
 
     func walk(to point: Point) { walk?.go(to: point, isInstant: reduceMotion) }
 

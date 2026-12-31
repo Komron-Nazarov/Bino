@@ -124,6 +124,12 @@ final class ApartmentViewModel {
     private(set) var canUndo = false
     private(set) var canRedo = false
 
+    func title(of index: Int, in rooms: [PlanRoom]) -> String {
+        let all = graph.rooms(), kinds = rooms.map { graph.kind(of: $0, among: all) }, kind = kinds[index]
+        // Two bedrooms get numbers.
+        return kinds.count { $0 == kind } > 1 ? "\(Strings.room(kind)) \(kinds[...index].count { $0 == kind })" : Strings.room(kind)
+    }
+
     @ObservationIgnored private let undoManager = UndoManager()
     @ObservationIgnored private let archive = PlanArchive()
     @ObservationIgnored private var key = ""

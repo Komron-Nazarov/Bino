@@ -176,7 +176,7 @@ final class MainViewModel {
 
     // MARK: Scene
 
-    func sceneInput(isEconomy: Bool, apartment: ApartmentViewModel) -> SceneInput {
+    func sceneInput(graphics: GraphicsFeatures, apartment: ApartmentViewModel) -> SceneInput {
         let units = units, isInside = mode == .apartment
         let sun = isInside ? sun(apartment) : outsideSun
         var light = light
@@ -184,7 +184,7 @@ final class MainViewModel {
         return SceneInput(
             config: config, progress: BuildProgress(month: position, schedule: plan.schedule), treeAge: state.treeAge, sun: sun,
             light: light, board: mode == .sales ? paint(units) : nil, selected: isInside || mode == .sales ? selectedNumber : nil,
-            sold: Set(units.lazy.filter { $0.status == .sold }.map(\.unit.number)), focus: focus, isEconomy: isEconomy,
+            sold: Set(units.lazy.filter { $0.status == .sold }.map(\.unit.number)), focus: focus, graphics: graphics,
             interior: isInside ? interior(apartment) : nil
         )
     }

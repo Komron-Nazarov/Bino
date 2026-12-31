@@ -1,8 +1,6 @@
 import Foundation
 import Observation
 
-enum SceneQuality: String, CaseIterable { case auto, high, economy }
-
 @MainActor
 @Observable
 final class AppSettings {
@@ -10,9 +8,20 @@ final class AppSettings {
         didSet { defaults.set(themeID.rawValue, forKey: Self.themeKey) }
     }
 
-    var quality: SceneQuality {
+    var quality: GraphicsQuality {
         didSet { defaults.set(quality.rawValue, forKey: Self.qualityKey) }
     }
+
+    // Drops one level while the phone is hot.
+    var coolsDown: Bool {
+        didSet { defaults.set(!coolsDown, forKey: Self.steadyKey) }
+    }
+
+    // Effects switched off one by one, "reflections,glow".
+    var disabled: GraphicsFeatures {
+        didSet { defaults.set(disabled.names, forKey: Self.disabledKey) }
+    }
+
     var showsScene: Bool {
         didSet { defaults.set(!showsScene, forKey: Self.flatKey) }
     }
@@ -22,17 +31,24 @@ final class AppSettings {
     }
 
     private(set) var isHot = false
-    var isEconomy: Bool { quality == .economy || (quality == .auto && isHot) }
+    var graphics: GraphicsFeatures { (coolsDown && isHot ? quality.lower : quality).features.subtracting(disabled) }
 
     @ObservationIgnored private let defaults: UserDefaults
     private static let themeKey = "theme"
-    private static let qualityKey = "quality"
+    private static let qualityKey = "graphics"
+    private static let oldQualityKey = "quality"
+    private static let steadyKey = "steadyGraphics"
+    private static let disabledKey = "off"
     private static let flatKey = "flat"
     private static let motionKey = "motionLook"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        quality = defaults.string(forKey: Self.qualityKey).flatMap(SceneQuality.init) ?? .auto
+        // Earlier versions had automatic, high and economy.
+        let old = defaults.string(forKey: Self.oldQualityKey)
+        quality = defaults.string(forKey: Self.qualityKey).flatMap(GraphicsQuality.init) ?? (old == "economy" ? .low : .high)
+        coolsDown = defaults.object(forKey: Self.steadyKey) == nil ? old != "high" : !defaults.bool(forKey: Self.steadyKey)
+        disabled = GraphicsFeatures(names: defaults.string(forKey: Self.disabledKey) ?? "")
         looksWithMotion = defaults.bool(forKey: Self.motionKey)
         showsScene = !defaults.bool(forKey: Self.flatKey)
         themeID = defaults.string(forKey: Self.themeKey).flatMap(ThemeID.init) ?? .limestone

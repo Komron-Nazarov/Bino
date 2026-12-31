@@ -69,7 +69,7 @@ actor SkyPainter {
 
     static float cover(float2 p, float amount) {
         float shape = fbm(float3(p * 0.55, 3.0)) * 0.7 + fbm(float3(p * 1.7, 9.0)) * 0.42;
-        return smoothstep(0.62 - amount * 0.22, 0.86 - amount * 0.14, shape);
+        return smoothstep(0.62 - amount * 0.32, 0.86 - amount * 0.24, shape);
     }
 
     kernel void sky(device half4 *pixels [[buffer(0)]], constant Settings &s [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
@@ -88,7 +88,8 @@ actor SkyPainter {
 
         float3 warm = mix(float3(1.0, 0.42, 0.14), float3(1.0, 0.88, 0.70), smoothstep(0.0, 0.45, sun.y));
         float shown = smoothstep(-0.12, 0.02, sun.y);
-        color += warm * shown * (pow(toSun, 6.0) * 0.16 + pow(toSun, 60.0) * 0.45);
+        float open = 1 - smoothstep(0.7, 1.4, s.sun.w) * 0.92;
+        color += warm * shown * open * (pow(toSun, 6.0) * 0.16 + pow(toSun, 60.0) * 0.45);
 
         // Stars come out when the sun is well below the horizon.
         float dark = 1 - smoothstep(-0.32, -0.12, sun.y);
@@ -101,11 +102,13 @@ actor SkyPainter {
             float2 plane = dir.xz / (dir.y + 0.16) * 1.15;
             float amount = cover(plane, s.sun.w), toward = cover(plane + sun.xz * 0.16, s.sun.w);
             float lit = clamp(1 - toward * 0.72, 0.0, 1.0);
+            float3 grey = float3(dot(horizon, float3(0.3, 0.5, 0.2)));
             float3 shade = mix(zenith * 1.25 + horizon * 0.42, horizon * 0.8, dusk);
-            float3 cloud = shade * 0.75 + warm * lit * mix(0.035, 0.62, max(day, dusk * 0.62)) * (1 + pow(toSun, 8.0) * 0.9);
-            float mask = amount * smoothstep(0.015, 0.16, dir.y) * 0.9;
+            shade = mix(grey * 0.9, shade, open);
+            float3 cloud = shade * mix(0.42, 0.75, open) + warm * open * lit * mix(0.035, 0.62, max(day, dusk * 0.62)) * (1 + pow(toSun, 8.0) * 0.9);
+            float mask = amount * smoothstep(0.015, 0.16, dir.y) * mix(1.0, 0.9, open);
             color = mix(color, cloud, mask);
-            disc *= 1 - mask;
+            disc *= (1 - mask) * step(0.5, open);
         }
         color += warm * disc * 30;
 

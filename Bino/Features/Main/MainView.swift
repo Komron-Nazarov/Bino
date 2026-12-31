@@ -10,7 +10,7 @@ struct MainView: View {
         ZStack {
             SceneBackdrop()
             if settings.showsScene {
-                SceneView(controller: scene, input: model.sceneInput(isEconomy: settings.isEconomy, apartment: apartment)) { number in
+                SceneView(controller: scene, input: model.sceneInput(graphics: settings.graphics, apartment: apartment)) { number in
                     if model.mode == .sales { model.selectedNumber = number }
                 } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() }
                     .ignoresSafeArea()
@@ -19,6 +19,9 @@ struct MainView: View {
             }
             VStack(spacing: Metrics.Space.s) {
                 TopBar(model: model)
+                #if DEBUG
+                if settings.showsScene { FrameRateLabel(scene: scene) }
+                #endif
                 if model.mode == .sales, model.boardStyle == .grid {
                     ChessboardGrid(model: model)
                 } else if model.mode == .apartment {
@@ -68,6 +71,24 @@ struct MainView: View {
         }
     }
 }
+
+#if DEBUG
+private struct FrameRateLabel: View {
+    let scene: SceneController
+
+    var body: some View {
+        Text("\(scene.frameRate) FPS")
+            .font(Typography.caption)
+            .monospacedDigit()
+            .padding(.horizontal, Metrics.Space.m)
+            .padding(.vertical, Metrics.Space.xs)
+            .glassPanel()
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .frame(height: 0, alignment: .bottom)
+            .accessibilityHidden(true)
+    }
+}
+#endif
 
 #Preview {
     MainView()

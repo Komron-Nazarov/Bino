@@ -1,0 +1,24 @@
+import os
+import simd
+
+// What the effects need to know about the scene. Written on the main thread, read while drawing.
+struct EffectFrame: Sendable {
+    var features: GraphicsFeatures = []
+    var cameraToWorld = matrix_identity_float4x4
+    // World direction towards the sun, w is its strength.
+    var sun = SIMD4<Float>(0, 1, 0, 0)
+    // Colour of the sky for reflections that miss the picture, as seen on screen.
+    var sky = SIMD3<Float>(repeating: 0.6)
+    var wetness: Float = 0
+    // Middle lines of the roads: two along x, then two along z.
+    var roads = SIMD4<Float>(repeating: 1e6)
+    var isInside = false
+    var isEvening = false
+}
+
+final class EffectState: Sendable {
+    private let frame = OSAllocatedUnfairLock(initialState: EffectFrame())
+
+    var current: EffectFrame { frame.withLock { $0 } }
+    func update(_ change: @Sendable (inout EffectFrame) -> Void) { frame.withLock { change(&$0) } }
+}

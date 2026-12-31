@@ -13,8 +13,8 @@ enum SkyModel {
         return normalize(Vector(-0.86, -0.045, 0.5))
     }
 
-    static func environment(sun: Vector) async throws -> EnvironmentResource? {
-        guard let image = await painter?.paint(sun: sun, ground: SceneColors.grass.linear * 0.7, clouds: 0.3) else { return nil }
+    static func environment(sun: Vector, isCloudy: Bool) async throws -> EnvironmentResource? {
+        guard let image = await painter?.paint(sun: sun, ground: SceneColors.grass.linear * 0.7, clouds: isCloudy ? 1.6 : 0.3) else { return nil }
         return try await EnvironmentResource(equirectangular: image)
     }
 

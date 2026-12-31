@@ -33,6 +33,9 @@ struct LightSection: View {
                 Text(Formats.clock(Int(light.minutes)))
                     .monospacedDigit()
             }
+            Picker(Strings.Light.weather, selection: $light.weather) {
+                ForEach(Weather.allCases, id: \.self) { Text(Strings.Light.weather($0)).tag($0) }
+            }
             Toggle(Strings.Light.evening, isOn: Binding { isEvening } set: { _ in toggle() })
             if isEvening {
                 Picker(Strings.Light.windows, selection: $light.windows) {

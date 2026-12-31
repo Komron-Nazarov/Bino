@@ -18,7 +18,7 @@ struct SceneView: View {
 
     @State private var shown = Shown()
 
-    private struct Effects: Equatable { let isEconomy: Bool, glows: Bool }
+    private struct Effects: Equatable { let smoothEdges: Bool, isOn: Bool }
 
     // Switching effects restarts the renderer, so it happens only on a real change.
     private final class Shown { var effects: Effects? }
@@ -40,11 +40,12 @@ struct SceneView: View {
             content.add(controller.root)
             _ = content.subscribe(to: SceneEvents.Update.self) { [controller] event in controller.advance(event.deltaTime) }
         } update: { content in
-            let effects = Effects(isEconomy: input.isEconomy, glows: controller.glows)
+            let effects = Effects(smoothEdges: input.graphics.usesMultisampling, isOn: controller.showsEffects)
             if effects != shown.effects {
                 shown.effects = effects
-                content.renderingEffects.antialiasing = effects.isEconomy ? .none : .multisample4X
-                content.renderingEffects.customPostProcessing = effects.glows ? .effect(Glow { [controller] in Task { @MainActor in controller.turnGlowOff() } }) : .none
+                content.renderingEffects.antialiasing = effects.smoothEdges ? .multisample4X : .none
+                content.renderingEffects.customPostProcessing = effects.isOn
+                    ? .effect(PostEffect(state: controller.effects) { [controller] in Task { @MainActor in controller.turnEffectsOff() } }) : .none
             }
             if let environment = controller.environment { content.environment = .skybox(environment) }
         }

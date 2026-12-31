@@ -25,8 +25,9 @@ struct SettingsView: View {
 
                 Section {
                     Picker(Strings.Settings.quality, selection: $settings.quality) {
-                        ForEach(SceneQuality.allCases, id: \.self) { Text(Strings.Settings.quality($0)).tag($0) }
+                        ForEach(GraphicsQuality.allCases, id: \.self) { Text(Strings.Settings.quality($0)).tag($0) }
                     }
+                    Toggle(Strings.Settings.coolsDown, isOn: $settings.coolsDown)
                     Toggle(Strings.Settings.showsScene, isOn: $settings.showsScene)
                     Toggle(Strings.Settings.motionLook, isOn: $settings.looksWithMotion)
                 } header: {
@@ -36,6 +37,20 @@ struct SettingsView: View {
                 }
                 .listRowBackground(theme.surface)
                 .listRowSeparatorTint(theme.line)
+
+                #if DEBUG
+                Section {
+                    ForEach(GraphicsFeatures.named, id: \.name) { item in
+                        Toggle(item.name, isOn: Binding { !settings.disabled.contains(item.feature) } set: { isOn in
+                            if isOn { settings.disabled.remove(item.feature) } else { settings.disabled.insert(item.feature) }
+                        })
+                    }
+                } header: {
+                    SectionHeader(text: Strings.Settings.effects)
+                }
+                .listRowBackground(theme.surface)
+                .listRowSeparatorTint(theme.line)
+                #endif
 
                 Section {
                     InfoRow(title: Strings.Settings.units, value: Strings.Settings.unitsValue)

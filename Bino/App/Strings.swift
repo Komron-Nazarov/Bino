@@ -14,19 +14,21 @@ enum Strings {
         static let themeFootnote = "«Известняк» и «Бетон» вечером сменяются тёмной парой вместе с системой."
         static let about = "О приложении"
         static let scene = "3D-сцена"
-        static let quality = "Качество"
-        static let qualityFootnote = "«Авто» переходит на экономное, когда телефон нагревается. Без 3D остаются схема дома, планы и расчёты."
+        static let quality = "Качество графики"
+        static let qualityFootnote = "Низкое — без эффектов, Высокое — плавно, Ультра — с отражениями. Без 3D остаются схема дома, планы и расчёты."
+        static let coolsDown = "Снижать при нагреве"
+        static let effects = "Эффекты"
         static let showsScene = "Показывать 3D"
         static let motionLook = "Смотреть поворотом телефона"
         static let units = "Единицы"
         static let unitsValue = "метры, сомони"
         static let motionFootnote = "«Уменьшение движения» берётся из настроек iPhone."
 
-        static func quality(_ quality: SceneQuality) -> String {
+        static func quality(_ quality: GraphicsQuality) -> String {
             switch quality {
-            case .auto: "Авто"
+            case .low: "Низкое"
             case .high: "Высокое"
-            case .economy: "Экономное"
+            case .ultra: "Ультра"
             }
         }
     }
@@ -36,10 +38,18 @@ enum Strings {
         static let time = "Время"
         static let evening = "Вечер"
         static let day = "День"
+        static let weather = "Погода"
         static let windows = "Свет в окнах"
         static let facade = "Подсветка фасада"
         static let yard = "Фонари во дворе"
         static let footnote = "Окна и подсветка включаются после сдачи дома. «Случайно» зажигает часть проданных квартир."
+
+        static func weather(_ weather: Weather) -> String {
+            switch weather {
+            case .clear: "Ясно"
+            case .rain: "Дождь"
+            }
+        }
 
         static func windows(_ lights: WindowLights) -> String {
             switch lights {

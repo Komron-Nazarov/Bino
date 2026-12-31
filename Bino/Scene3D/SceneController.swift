@@ -7,12 +7,17 @@ import UIKit
 @Observable
 final class SceneController {
     private(set) var environment: EnvironmentResource?
-    private(set) var glows = false
+    private(set) var showsEffects = false
+    #if DEBUG
+    private(set) var frameRate = 0
+    @ObservationIgnored private var frames = (count: 0, seconds: 0.0)
+    #endif
     private(set) var walkPose = WalkPose()
     private(set) var isTouring = false
 
     @ObservationIgnored let root = Entity()
     @ObservationIgnored let camera = CameraRig()
+    @ObservationIgnored let effects = EffectState()
     @ObservationIgnored var reduceMotion = false
     @ObservationIgnored private let motion = MotionLook()
     @ObservationIgnored var statusColors = SceneStatusColors()
@@ -20,7 +25,7 @@ final class SceneController {
     @ObservationIgnored private let materials = SceneMaterials()
     @ObservationIgnored private let sunLight = SunLight()
     @ObservationIgnored private var isReady = false
-    @ObservationIgnored private var canGlow = true
+    @ObservationIgnored private var canShowEffects = true
     @ObservationIgnored private var roomLight: EnvironmentResource?
     @ObservationIgnored private var house: HouseAssembly?
     @ObservationIgnored private var site: SiteEnvironment?
@@ -51,7 +56,7 @@ final class SceneController {
     }
 
     // Some graphics chips or screen formats may not fit the effect.
-    func turnGlowOff() { (canGlow, glows) = (false, false) }
+    func turnEffectsOff() { (canShowEffects, showsEffects) = (false, false) }
 
     func apply(_ input: SceneInput) {
         pending = input
@@ -66,20 +71,38 @@ final class SceneController {
             try stages.update(progress, treeAge: input.treeAge, isEvening: evening)
             try paint.update(board: input.board, selected: input.selected, lit: litUnits(input), built: input.progress.frameLevel(maxFloors: house.house.maxFloors), theme: statusColors)
             lights?.update(input.light, isFinished: progress[.handover] == 1)
-            site?.update(isEvening: evening, isEconomy: input.isEconomy)
+            site?.update(isEvening: evening, showsDistrict: input.graphics.contains(.district))
             try applyInterior(input, previous: previous)
             if input.interior == nil { moveCamera(input, previous: previous) }
             let isMoved = previous?.interior?.unit != input.interior?.unit || previous?.interior?.level != input.interior?.level
-            if isMoved || previous?.sun != input.sun || previous?.config != input.config || previous?.light.isEvening != evening {
+            if isMoved || previous?.sun != input.sun || previous?.config != input.config || previous?.light.isEvening != evening || previous?.light.weather != input.light.weather {
                 sunLight.update(
                     input.sun, reach: interior == nil ? shadowReach(house.house) : Self.indoorReach, isEvening: evening,
-                    target: interior?.centre ?? .zero
+                    isCloudy: input.light.weather == .rain, target: interior?.centre ?? .zero
                 )
                 showSky(input)
             }
-            glows = canGlow && evening && !input.isEconomy && environment != nil
+            updateEffects(input)
         } catch {
             assertionFailure("Scene update failed: \(error)")
+        }
+    }
+
+    private func updateEffects(_ input: SceneInput) {
+        showsEffects = canShowEffects && !input.graphics.isDisjoint(with: .post) && environment != nil
+        let direction = SunLight.direction(input.sun), isRaining = input.light.weather == .rain, isEvening = input.light.isEvening
+        let sky = isEvening ? SceneColors.eveningTop.mixed(with: SceneColors.eveningHorizon, 0.35) : SceneColors.skyTop
+        let shown = sky.channels, isInside = input.interior.map { $0.view != .plan } ?? false
+        let sun = isEvening || isRaining ? 0 : min(max(Float(input.sun.elevation) / 10, 0), 1)
+        let roads = site?.roads ?? SIMD4(repeating: 1e6)
+        effects.update {
+            $0.roads = roads
+            $0.features = input.graphics
+            $0.sun = SIMD4(direction, sun)
+            $0.sky = shown
+            $0.wetness = isRaining ? 1 : 0
+            $0.isInside = isInside
+            $0.isEvening = isEvening
         }
     }
 
@@ -154,7 +177,14 @@ final class SceneController {
     }
 
     func advance(_ seconds: Double) {
+        #if DEBUG
+        countFrame(seconds)
+        #endif
         camera.advance(seconds)
+        defer {
+            let place = camera.camera.transformMatrix(relativeTo: nil)
+            effects.update { $0.cameraToWorld = place }
+        }
         if isInside, let walk, let interior {
             let step = min(seconds, 0.1)
             if !walk.isTouring, let turn = motion.turn(step) { walk.look(yaw: turn.x, pitch: turn.y) }
@@ -168,6 +198,15 @@ final class SceneController {
             showWindow()
         }
     }
+
+    #if DEBUG
+    private func countFrame(_ seconds: Double) {
+        frames = (frames.count + 1, frames.seconds + seconds)
+        guard frames.seconds >= 1 else { return }
+        frameRate = Int((Double(frames.count) / frames.seconds).rounded())
+        frames = (0, 0)
+    }
+    #endif
 
     // Radians. Inside, the finger drags the picture; outside, it turns the house.
     func drag(x: Float, y: Float) {
@@ -210,19 +249,19 @@ final class SceneController {
     // Outlives the view update that asked for it. Only the latest wish is painted, the slider asks many times a second.
     private func showSky(_ input: SceneInput) {
         let sun = SkyModel.sunDirection(input.sun, isEvening: input.light.isEvening)
-        let key = "\(Int((sun.x * 45).rounded())) \(Int((sun.y * 60).rounded())) \(Int((sun.z * 45).rounded()))"
+        let key = "\(Int((sun.x * 45).rounded())) \(Int((sun.y * 60).rounded())) \(Int((sun.z * 45).rounded())) \(input.light.weather)"
         skyKey = key
         if let known = skies[key] { return environment = known }
         guard !isPainting else { return }
         isPainting = true
         Task {
-            let made = try? await SkyModel.environment(sun: sun)
+            let made = try? await SkyModel.environment(sun: sun, isCloudy: input.light.weather == .rain)
             isPainting = false
             if let made {
                 if skies.count > 16 { skies.removeAll() }
                 skies[key] = made
                 environment = made
-                glows = canGlow && applied?.light.isEvening == true && applied?.isEconomy == false
+                if let applied { updateEffects(applied) }
             }
             if skyKey != key, let applied { showSky(applied) }
         }

@@ -13,6 +13,8 @@ final class SiteEnvironment {
     private let distant = Entity()
     private var lamps: [(entity: ModelEntity, day: any RealityKit.Material, night: any RealityKit.Material)] = []
 
+    // Middle lines: two along x, then two along z.
+    let roads: SIMD4<Float>
     private static let roadWidth: Float = 9
     private static let walkWidth: Float = 3
 
@@ -23,6 +25,7 @@ final class SiteEnvironment {
         let eastRoad = plot.x.upperBound + Self.walkWidth + Self.roadWidth / 2
 
         root.addChild(distant)
+        roads = SIMD4(southRoad, plot.z.lowerBound - 12, eastRoad, plot.x.lowerBound - 12)
         try addGround(plot: plot, roads: (southRoad, plot.z.lowerBound - 12, eastRoad, plot.x.lowerBound - 12))
         try addRoads(alongX: [southRoad, plot.z.lowerBound - 12], alongZ: [eastRoad, plot.x.lowerBound - 12], plot: plot)
         let blocks = try addNeighbours(house: house, plot: plot)
@@ -250,8 +253,8 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
         return material
     }
 
-    func update(isEvening: Bool, isEconomy: Bool) {
-        distant.isEnabled = !isEconomy
+    func update(isEvening: Bool, showsDistrict: Bool) {
+        distant.isEnabled = showsDistrict
         for lamp in lamps { lamp.entity.model?.materials = [isEvening ? lamp.night : lamp.day] }
         for facade in facades {
             guard var material = facade.model?.materials.first as? PhysicallyBasedMaterial else { continue }

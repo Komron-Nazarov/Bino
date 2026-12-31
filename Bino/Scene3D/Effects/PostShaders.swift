@@ -1,0 +1,262 @@
+enum PostShaders {
+    static let source = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    struct Settings { float4x4 cameraToWorld; float4 lens; float4 sun; float4 sky; float4 ground; float4 glow; float4 look; float4 roads; };
+    struct Corner { float4 position [[position]]; float2 uv; };
+
+    vertex Corner cover(uint id [[vertex_id]]) {
+        float2 uv = float2((id << 1) & 2, id & 2);
+        return { float4(uv.x * 2 - 1, 1 - uv.y * 2, 0, 1), uv };
+    }
+
+    constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+    constant float skyDistance = 4500;
+
+    static float3 encoded(float3 c, float linear) {
+        return linear > 0.5 ? sign(c) * select(1.055 * pow(abs(c), 1 / 2.4) - 0.055, abs(c) * 12.92, abs(c) <= 0.0031308) : c;
+    }
+
+    static float3 decoded(float3 c, float linear) {
+        return linear > 0.5 ? sign(c) * select(pow((abs(c) + 0.055) / 1.055, 2.4), abs(c) / 12.92, abs(c) <= 0.04045) : c;
+    }
+
+    // Metres in front of the camera.
+    static float metres(float depth, constant Settings &s) {
+        float below = depth + s.lens.z;
+        return below > 1e-7 ? min(s.lens.w / below, 5000.0) : 5000.0;
+    }
+
+    static float3 viewPoint(float2 uv, float distance, constant Settings &s) {
+        return float3((uv.x * 2 - 1) * s.lens.x, (1 - uv.y * 2) * s.lens.y, -1) * distance;
+    }
+
+    static float2 screenPoint(float3 p, constant Settings &s) {
+        return float2(p.x / (s.lens.x * -p.z) * 0.5 + 0.5, 0.5 - p.y / (s.lens.y * -p.z) * 0.5);
+    }
+
+    static float dither(float2 p) { return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))); }
+
+    static float hash(float2 p) {
+        float3 q = fract(float3(p.xyx) * 0.1031);
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+    }
+
+    static float noise(float2 p) {
+        float2 i = floor(p), f = fract(p);
+        f = f * f * (3 - 2 * f);
+        return mix(mix(hash(i), hash(i + float2(1, 0)), f.x), mix(hash(i + float2(0, 1)), hash(i + float2(1, 1)), f.x), f.y);
+    }
+
+    fragment float distance(Corner in [[stage_in]], depth2d<float> depth [[texture(0)]], constant Settings &s [[buffer(0)]]) {
+        return metres(depth.read(min(uint2(in.position.xy) * 2, uint2(depth.get_width() - 1, depth.get_height() - 1))), s);
+    }
+
+    static float at(texture2d<float> map, int2 p) {
+        return map.read(uint2(clamp(p, int2(0), int2(map.get_width(), map.get_height()) - 1))).r;
+    }
+
+    // Normal in camera space from the closer neighbour on each side, so edges stay clean.
+    static float3 normalAt(texture2d<float> map, int2 p, float2 texel, float centre, float3 point, constant Settings &s) {
+        float2 uv = (float2(p) + 0.5) * texel;
+        float l = at(map, p - int2(1, 0)), r = at(map, p + int2(1, 0)), t = at(map, p - int2(0, 1)), b = at(map, p + int2(0, 1));
+        float3 dx = abs(l - centre) < abs(r - centre) ? point - viewPoint(uv - float2(texel.x, 0), l, s) : viewPoint(uv + float2(texel.x, 0), r, s) - point;
+        float3 dy = abs(t - centre) < abs(b - centre) ? point - viewPoint(uv - float2(0, texel.y), t, s) : viewPoint(uv + float2(0, texel.y), b, s) - point;
+        return normalize(cross(dy, dx));
+    }
+
+    // Red keeps ambient light that reaches the point, green keeps the sun after small contact shadows.
+    fragment float2 shade(Corner in [[stage_in]], texture2d<float> map [[texture(0)]], constant Settings &s [[buffer(0)]]) {
+        int2 pixel = int2(in.position.xy);
+        float centre = at(map, pixel);
+        if (centre > 700) return 1;
+        float2 texel = 1 / float2(map.get_width(), map.get_height());
+        float3 point = viewPoint(in.uv, centre, s), normal = normalAt(map, pixel, texel, centre, point, s);
+        float turn = dither(in.position.xy) * 2 * M_PI_F;
+
+        float reach = clamp(centre * 0.03, 0.35, 3.0), hidden = 0;
+        float2 spread = reach / centre * float2(0.5 / s.lens.x, 0.5 / s.lens.y);
+        const int count = 10;
+        for (int i = 0; i < count; i++) {
+            float share = (i + 0.5) / count, angle = turn + i * 2.399963;
+            float2 uv = in.uv + float2(cos(angle), sin(angle)) * sqrt(share) * spread;
+            float there = at(map, int2(uv / texel));
+            float3 way = viewPoint(uv, there, s) - point;
+            float length2 = dot(way, way);
+            hidden += max(dot(way, normal) - centre * 0.0025, 0.0) / (length2 + 0.02 * reach * reach) * max(1 - length2 / (reach * reach * 4), 0.0);
+        }
+        float open = clamp(1 - hidden * reach * 1.9 / count, 0.0, 1.0);
+
+        float sunlit = 1;
+        if (s.ground.w > 0 && centre < 220) {
+            float3 sun = normalize((transpose(s.cameraToWorld) * float4(s.sun.xyz, 0)).xyz);
+            if (dot(sun, normal) > 0.05) {
+                float length = clamp(centre * 0.018, 0.15, 1.6);
+                for (int i = 1; i <= 8; i++) {
+                    float3 p = point + normal * centre * 0.0015 + sun * length * (i - 0.7 * dither(in.position.yx)) / 8;
+                    float2 uv = screenPoint(p, s);
+                    if (any(uv < 0) || any(uv > 1)) break;
+                    float gap = -p.z - at(map, int2(uv / texel));
+                    if (gap > centre * 0.0012 && gap < length * 0.7) { sunlit = 0.45 + 0.4 * float(i) / 8; break; }
+                }
+            }
+        }
+        return float2(mix(open, 1.0, smoothstep(400.0, 700.0, centre)), sunlit);
+    }
+
+    fragment float2 softShade(
+        Corner in [[stage_in]], texture2d<float> map [[texture(0)]], texture2d<float> shade [[texture(1)]], constant Settings &s [[buffer(0)]]
+    ) {
+        int2 pixel = int2(in.position.xy);
+        float centre = at(map, pixel), weight = 0;
+        float2 sum = 0;
+        for (int y = -2; y < 2; y++) {
+            for (int x = -2; x < 2; x++) {
+                int2 p = clamp(pixel + int2(x, y), int2(0), int2(map.get_width(), map.get_height()) - 1);
+                float w = max(1 - abs(map.read(uint2(p)).r - centre) / (centre * 0.03), 0.0) + 1e-4;
+                sum += shade.read(uint2(p)).rg * w;
+                weight += w;
+            }
+        }
+        return sum / weight;
+    }
+
+    // Reflections on wet ground. Alpha tells how much of the ground itself stays visible.
+    fragment float4 mirror(
+        Corner in [[stage_in]], texture2d<float> map [[texture(0)]], texture2d<float> scene [[texture(1)]], constant Settings &s [[buffer(0)]]
+    ) {
+        int2 pixel = int2(in.position.xy);
+        float centre = at(map, pixel);
+        if (centre > 420) return float4(0, 0, 0, 1);
+        float2 texel = 1 / float2(map.get_width(), map.get_height());
+        float3 point = viewPoint(in.uv, centre, s);
+        float3 world = (s.cameraToWorld * float4(point, 1)).xyz;
+        if (world.y < -0.5 || world.y > 0.5) return float4(0, 0, 0, 1);
+        float3 normal = (s.cameraToWorld * float4(normalAt(map, pixel, texel, centre, point, s), 0)).xyz;
+        float flat = smoothstep(0.8, 0.95, normal.y);
+        if (flat <= 0) return float4(0, 0, 0, 1);
+
+        // Grass soaks the water up, asphalt and slabs keep it.
+        float2 across = min(abs(world.zz - s.roads.xy), abs(world.xx - s.roads.zw));
+        float grass = smoothstep(7.4, 7.7, min(across.x, across.y));
+        float shape = noise(world.xz * 0.23) * 0.65 + noise(world.xz * 0.9 + 7) * 0.35;
+        float puddle = smoothstep(0.56, 0.62, shape) * (1 - grass);
+        float wet = s.ground.x * flat * (1 - 0.92 * grass);
+
+        float2 rough = (float2(noise(world.xz * 9 + s.ground.y * 1.3), noise(world.zx * 9 - s.ground.y * 1.1)) - 0.5) * mix(0.10, 0.012, puddle);
+        float3 up = normalize((transpose(s.cameraToWorld) * float4(rough.x, 1, rough.y, 0)).xyz);
+        float3 eye = normalize(point), way = reflect(eye, up);
+        float bounce = pow(1 - clamp(dot(-eye, up), 0.0, 1.0), 4.0);
+        float strength = wet * mix(0.05 + 0.45 * bounce, 0.14 + 0.86 * bounce, puddle);
+
+        float3 light = s.sky.rgb;
+        float travel = centre * 0.012 * (0.6 + 0.8 * dither(in.position.xy)), step = travel;
+        float3 before = point;
+        for (int i = 0; i < 26; i++) {
+            float3 p = point + way * travel;
+            if (p.z > -0.1) break;
+            float2 uv = screenPoint(p, s);
+            if (any(uv < 0) || any(uv > 1)) break;
+            float there = at(map, int2(uv / texel)), gap = -p.z - there;
+            if (gap > 0 && gap < step * 1.6 + 0.3 && there < skyDistance) {
+                float3 low = before, high = p;
+                for (int k = 0; k < 4; k++) {
+                    float3 middle = (low + high) / 2;
+                    if (-middle.z > at(map, int2(screenPoint(middle, s) / texel))) high = middle; else low = middle;
+                }
+                uv = screenPoint(high, s);
+                float2 side = smoothstep(0.0, 0.08, uv) * smoothstep(0.0, 0.08, 1 - uv);
+                light = mix(light, encoded(scene.sample(smooth, uv).rgb, s.glow.z), side.x * side.y);
+                break;
+            }
+            before = p;
+            step *= 1.23;
+            travel += step;
+        }
+        float fade = 1 - smoothstep(260.0, 420.0, centre);
+        strength *= fade;
+        float darker = 1 - wet * fade * mix(0.34, 0.48, puddle) * (1 - 0.6 * grass);
+        return float4(light * strength, darker * (1 - strength));
+    }
+
+    fragment float4 bright(Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], constant Settings &s [[buffer(0)]]) {
+        float2 step = 1 / float2(scene.get_width(), scene.get_height());
+        float3 sum = 0;
+        for (int i = 0; i < 4; i++) {
+            float2 shift = float2(i & 1 ? 1 : -1, i & 2 ? 1 : -1) * step;
+            float3 c = encoded(scene.sample(smooth, in.uv + shift).rgb, s.glow.z);
+            sum += min(c, 1.5) * smoothstep(s.glow.x, s.glow.x + 0.2, dot(c, float3(0.2126, 0.7152, 0.0722)));
+        }
+        return float4(sum / 4, 1);
+    }
+
+    // Edges are softened along their own direction, after Timothy Lottes' FXAA.
+    static float4 picture(texture2d<float> scene, float2 uv, constant Settings &s) {
+        float4 middle = scene.sample(smooth, uv);
+        float3 c = encoded(middle.rgb, s.glow.z);
+        if (s.look.x == 0) return float4(c, middle.a);
+        float2 texel = 1 / float2(scene.get_width(), scene.get_height());
+        const float3 weights = float3(0.299, 0.587, 0.114);
+        float nw = dot(encoded(scene.sample(smooth, uv + float2(-1, -1) * texel).rgb, s.glow.z), weights);
+        float ne = dot(encoded(scene.sample(smooth, uv + float2(1, -1) * texel).rgb, s.glow.z), weights);
+        float sw = dot(encoded(scene.sample(smooth, uv + float2(-1, 1) * texel).rgb, s.glow.z), weights);
+        float se = dot(encoded(scene.sample(smooth, uv + float2(1, 1) * texel).rgb, s.glow.z), weights);
+        float m = dot(c, weights), low = min(m, min(min(nw, ne), min(sw, se))), high = max(m, max(max(nw, ne), max(sw, se)));
+        if (high - low < max(0.04, high * 0.1)) return float4(c, middle.a);
+        float2 way = float2((sw + se) - (nw + ne), (nw + sw) - (ne + se));
+        float soften = max((nw + ne + sw + se) * 0.03125, 0.0078125);
+        way = clamp(way / (min(abs(way.x), abs(way.y)) + soften), -8.0, 8.0) * texel;
+        float3 a = 0.5 * (encoded(scene.sample(smooth, uv - way / 6).rgb, s.glow.z) + encoded(scene.sample(smooth, uv + way / 6).rgb, s.glow.z));
+        float3 b = a * 0.5 + 0.25 * (encoded(scene.sample(smooth, uv - way / 2).rgb, s.glow.z) + encoded(scene.sample(smooth, uv + way / 2).rgb, s.glow.z));
+        float level = dot(b, weights);
+        return float4(level < low || level > high ? a : b, middle.a);
+    }
+
+    static float3 finish(float3 c, float2 uv, texture2d<float> glow, constant Settings &s) {
+        if (s.glow.y > 0) c += glow.sample(smooth, uv).rgb * s.glow.y;
+        return decoded(c, s.glow.w);
+    }
+
+    fragment float4 screen(
+        Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> map [[texture(1)]], texture2d<float> shade [[texture(2)]],
+        texture2d<float> mirror [[texture(3)]], texture2d<float> glow [[texture(4)]], depth2d<float> depth [[texture(5)]],
+        constant Settings &s [[buffer(0)]]
+    ) {
+        float4 source = picture(scene, in.uv, s);
+        float3 c = source.rgb;
+        float centre = metres(depth.read(min(uint2(in.uv * float2(depth.get_width(), depth.get_height())), uint2(depth.get_width() - 1, depth.get_height() - 1))), s);
+        bool shades = s.ground.z > 0 || s.ground.w > 0, mirrors = s.ground.x > 0;
+        if (centre < skyDistance && (shades || mirrors)) {
+            // Small textures are read with regard to depth, otherwise they leave halos around edges.
+            float2 place = in.uv * float2(map.get_width(), map.get_height()) - 0.5, part = fract(place);
+            int2 corner = int2(floor(place)), last = int2(map.get_width(), map.get_height()) - 1;
+            float weight = 0;
+            float2 light = 0;
+            float4 water = 0;
+            for (int i = 0; i < 4; i++) {
+                int2 shift = int2(i & 1, i >> 1);
+                uint2 p = uint2(clamp(corner + shift, int2(0), last));
+                float2 near = mix(1 - part, part, float2(shift));
+                float w = near.x * near.y / (0.002 + abs(map.read(p).r - centre) / centre) + 1e-5;
+                if (shades) light += shade.read(p).rg * w;
+                if (mirrors) water += mirror.read(p) * w;
+                weight += w;
+            }
+            if (shades) {
+                light /= weight;
+                float bright = dot(c, float3(0.2126, 0.7152, 0.0722));
+                c *= mix(1.0, light.x, s.ground.z * 0.8) * mix(1.0, light.y, s.ground.w * smoothstep(0.25, 0.6, bright));
+            }
+            if (mirrors) { water /= weight; c = c * water.a + water.rgb; }
+        }
+        return float4(finish(c, in.uv, glow, s), source.a);
+    }
+
+    fragment float4 flatScreen(Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> glow [[texture(4)]], constant Settings &s [[buffer(0)]]) {
+        float4 source = picture(scene, in.uv, s);
+        return float4(finish(source.rgb, in.uv, glow, s), source.a);
+    }
+    """
+}

@@ -30,6 +30,8 @@ struct SceneInput: Equatable {
     var progress: BuildProgress
     var treeAge: Double
     var sun: SunPosition
+    // Calendar month, for falling leaves.
+    var season: Int
     var light: LightOptions
     var board: BoardPaint?
     var selected: Int?

@@ -9,7 +9,11 @@ struct EffectFrame: Sendable {
     var sun = SIMD4<Float>(0, 1, 0, 0)
     // Colour of the sky for reflections that miss the picture, as seen on screen.
     var sky = SIMD3<Float>(repeating: 0.6)
+    // Air far away and air near the sun, as seen on screen; w is how fast things fade in it.
+    var haze = SIMD4<Float>()
+    var sunHaze = SIMD4<Float>()
     var wetness: Float = 0
+    var rain: Float = 0
     // Middle lines of the roads: two along x, then two along z.
     var roads = SIMD4<Float>(repeating: 1e6)
     var isInside = false

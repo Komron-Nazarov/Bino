@@ -39,6 +39,7 @@ enum NightPainter {
 
     static func pool() -> UnlitMaterial {
         var material = UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.15))
+        material.writesDepth = false
         let image = draw(size: 128) { context in
             context.setFillColor(gray: 0, alpha: 1)
             context.fill(CGRect(x: 0, y: 0, width: 128, height: 128))

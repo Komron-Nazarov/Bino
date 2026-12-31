@@ -183,7 +183,7 @@ final class MainViewModel {
         if sun.elevation <= 2 { light.isEvening = true }
         return SceneInput(
             config: config, progress: BuildProgress(month: position, schedule: plan.schedule), treeAge: state.treeAge, sun: sun,
-            light: light, board: mode == .sales ? paint(units) : nil, selected: isInside || mode == .sales ? selectedNumber : nil,
+            season: date(.timeline).month, light: light, board: mode == .sales ? paint(units) : nil, selected: isInside || mode == .sales ? selectedNumber : nil,
             sold: Set(units.lazy.filter { $0.status == .sold }.map(\.unit.number)), focus: focus, graphics: graphics,
             interior: isInside ? interior(apartment) : nil
         )

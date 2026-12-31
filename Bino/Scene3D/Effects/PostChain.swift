@@ -20,13 +20,18 @@ final class PostChain {
         var ground = SIMD4<Float>()
         // Start, strength, whether the source and the target are linear.
         var glow = SIMD4<Float>()
-        // Edge smoothing.
+        // Edge smoothing, rain, whether the camera is in a room.
         var look = SIMD4<Float>()
         var roads = SIMD4<Float>()
+        var haze = SIMD4<Float>()
+        // The w component is the strength of the rays.
+        var sunHaze = SIMD4<Float>()
+        // Place of the sun on the screen.
+        var sunPlace = SIMD4<Float>()
     }
 
     private struct Work {
-        let distance, shade, softShade, mirror, bright, glow, small, wide: any MTLTexture
+        let distance, shade, softShade, mirror, bright, glow, small, wide, rays: any MTLTexture
         let width, height: Int
     }
 
@@ -90,7 +95,18 @@ final class PostChain {
         settings.glow = SIMD4(0.5, glows ? 1.25 : 0, sourceLinear ? 1 : 0, targetLinear ? 1 : 0)
 
         settings.roads = frame.roads
-        settings.look = SIMD4(features.contains(.smoothEdges) && !features.usesMultisampling ? 1 : 0, 0, 0, 0)
+        settings.haze = features.contains(.haze) && hasDepth ? frame.haze : .zero
+        let toSun = (frame.cameraToWorld.transpose * SIMD4(frame.sun.x, frame.sun.y, frame.sun.z, 0))
+        // Rays fade out as the sun leaves the view.
+        let facing = min(max((-toSun.z - 0.35) / 0.4, 0), 1)
+        let rays = features.contains(.sunRays) && hasDepth ? facing * frame.sunHaze.w : 0
+        settings.sunHaze = SIMD4(frame.sunHaze.x, frame.sunHaze.y, frame.sunHaze.z, rays)
+        if rays > 0 {
+            settings.sunPlace = SIMD4(
+                toSun.x / -toSun.z * projection[0][0] * 0.5 + 0.5, 0.5 - toSun.y / -toSun.z * projection[1][1] * 0.5, 0, 0
+            )
+        }
+        settings.look = SIMD4(features.contains(.smoothEdges) && !features.usesMultisampling ? 1 : 0, frame.rain, frame.isInside ? 1 : 0, 0)
 
         if hasDepth { draw("distance", [depth], to: work.distance, &settings, buffer) }
         if shades {
@@ -98,13 +114,14 @@ final class PostChain {
             draw("softShade", [work.distance, work.shade], to: work.softShade, &settings, buffer)
         }
         if mirrors { draw("mirror", [work.distance, source], to: work.mirror, &settings, buffer) }
+        if rays > 0 { draw("rays", [work.distance], to: work.rays, &settings, buffer) }
         if glows {
             draw("bright", [source], to: work.bright, &settings, buffer)
             blur.encode(commandBuffer: buffer, sourceTexture: work.bright, destinationTexture: work.glow)
             draw("shrink", [work.glow], to: work.small, &settings, buffer)
             blur.encode(commandBuffer: buffer, sourceTexture: work.small, destinationTexture: work.wide)
         }
-        return draw(hasDepth ? "screen" : "flatScreen", [source, work.distance, work.softShade, work.mirror, work.glow, depth, work.wide], to: target, &settings, buffer)
+        return draw(hasDepth ? "screen" : "flatScreen", [source, work.distance, work.softShade, work.mirror, work.glow, depth, work.wide, work.rays], to: target, &settings, buffer)
     }
 
     // Kept between frames; the simulator cannot draw into temporary images.
@@ -118,10 +135,11 @@ final class PostChain {
         }
         guard let distance = make(.r32Float, 2), let shade = make(.rg8Unorm, 2), let softShade = make(.rg8Unorm, 2),
               let mirror = make(.rgba16Float, 2), let bright = make(.rgba16Float, Self.scale), let glow = make(.rgba16Float, Self.scale),
-              let small = make(.rgba16Float, Self.scale * 4), let wide = make(.rgba16Float, Self.scale * 4) else { return nil }
+              let small = make(.rgba16Float, Self.scale * 4), let wide = make(.rgba16Float, Self.scale * 4),
+              let rays = make(.rg8Unorm, Self.scale) else { return nil }
         work = Work(
             distance: distance, shade: shade, softShade: softShade, mirror: mirror, bright: bright, glow: glow,
-            small: small, wide: wide, width: width, height: height
+            small: small, wide: wide, rays: rays, width: width, height: height
         )
         return work
     }

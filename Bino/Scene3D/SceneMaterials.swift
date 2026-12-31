@@ -57,6 +57,12 @@ final class SceneMaterials {
         if let normal = textures[kind]?.normal { material.normal = .init(texture: sampled(normal)) }
         if let map = textures[kind]?.occlusion { material.ambientOcclusion = .init(texture: sampled(map)) }
         material.metallic = .init(floatLiteral: metallic)
+        // Dull surfaces turn white under a low sun otherwise.
+        switch kind {
+        case .grass, .soil, .asphalt, .flagstone, .stone: material.specular = 0.0
+        case .plaster, .brick, .concrete: material.specular = 0.2
+        default: break
+        }
         material.textureCoordinateTransform = .init(scale: SIMD2(repeating: 1 / kind.tile))
         return material
     }

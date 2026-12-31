@@ -32,6 +32,7 @@ final class SceneController {
     @ObservationIgnored private var stages: ConstructionStages?
     @ObservationIgnored private var paint: FacadePaint?
     @ObservationIgnored private var lights: EveningLights?
+    @ObservationIgnored private var particles: SceneParticles?
     @ObservationIgnored private(set) var interior: InteriorAssembly?
     @ObservationIgnored private(set) var walk: WalkController?
     @ObservationIgnored private var windowLook = SIMD2<Float>.zero
@@ -71,6 +72,7 @@ final class SceneController {
             try stages.update(progress, treeAge: input.treeAge, isEvening: evening)
             try paint.update(board: input.board, selected: input.selected, lit: litUnits(input), built: input.progress.frameLevel(maxFloors: house.house.maxFloors), theme: statusColors)
             lights?.update(input.light, isFinished: progress[.handover] == 1)
+            particles?.update(input, frameLevel: Float(progress.frameLevel(maxFloors: house.house.maxFloors)), isCalm: reduceMotion)
             site?.update(isEvening: evening, showsDistrict: input.graphics.contains(.district))
             try applyInterior(input, previous: previous)
             if input.interior == nil { moveCamera(input, previous: previous) }
@@ -95,12 +97,16 @@ final class SceneController {
         let shown = sky.channels, isInside = input.interior.map { $0.view != .plan } ?? false
         let sun = isEvening || isRaining ? 0 : min(max(Float(input.sun.elevation) / 10, 0), 1)
         let roads = site?.roads ?? SIMD4(repeating: 1e6)
+        let air = SkyModel.air(sun: SkyModel.sunDirection(input.sun, isEvening: isEvening), isCloudy: isRaining, isInside: isInside)
+        let rain: Float = isRaining && !reduceMotion && input.graphics.contains(.particles) ? (input.graphics.contains(.denseParticles) ? 1 : 0.6) : 0
         effects.update {
+            ($0.haze, $0.sunHaze) = air
             $0.roads = roads
             $0.features = input.graphics
             $0.sun = SIMD4(direction, sun)
             $0.sky = shown
             $0.wetness = isRaining ? 1 : 0
+            $0.rain = rain
             $0.isInside = isInside
             $0.isEvening = isEvening
         }
@@ -181,6 +187,7 @@ final class SceneController {
         countFrame(seconds)
         #endif
         camera.advance(seconds)
+        particles?.advance(seconds)
         defer {
             let place = camera.camera.transformMatrix(relativeTo: nil)
             effects.update { $0.cameraToWorld = place }
@@ -292,12 +299,13 @@ final class SceneController {
         paint = sheet
         guard !isSameShape else { return }
 
-        for old in [site?.root, stages?.root, lights?.root] { old?.removeFromParent() }
+        for old in [site?.root, stages?.root, lights?.root, particles?.root] { old?.removeFromParent() }
         let surroundings = try SiteEnvironment(house: model, area: area, materials: materials)
         let work = try ConstructionStages(house: model, area: area, materials: materials)
         let lamps = try EveningLights(house: model, area: area, materials: materials)
-        for new in [surroundings.root, work.root, lamps.root] { root.addChild(new) }
-        (site, stages, lights) = (surroundings, work, lamps)
+        let air = try SceneParticles(area: area)
+        for new in [surroundings.root, work.root, lamps.root, air.root] { root.addChild(new) }
+        (site, stages, lights, particles) = (surroundings, work, lamps, air)
     }
 
     // The first clear line to the flat; in an inner corner the camera has to look from above.

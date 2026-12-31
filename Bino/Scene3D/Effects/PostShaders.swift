@@ -3,7 +3,7 @@ enum PostShaders {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Settings { float4x4 cameraToWorld; float4 lens; float4 sun; float4 sky; float4 ground; float4 glow; float4 look; float4 roads; };
+    struct Settings { float4x4 cameraToWorld; float4 lens; float4 sun; float4 sky; float4 ground; float4 glow; float4 look; float4 roads; float4 haze; float4 sunHaze; float4 sunPlace; };
     struct Corner { float4 position [[position]]; float2 uv; };
 
     vertex Corner cover(uint id [[vertex_id]]) {
@@ -148,6 +148,13 @@ enum PostShaders {
         float2 rough = (float2(noise(world.xz * 9 + s.ground.y * 1.3), noise(world.zx * 9 - s.ground.y * 1.1)) - 0.5) * mix(0.10, 0.012, puddle);
         float3 up = normalize((transpose(s.cameraToWorld) * float4(rough.x, 1, rough.y, 0)).xyz);
         float3 eye = normalize(point), way = reflect(eye, up);
+        if (s.look.y > 0 && centre < 90) {
+            // Rings from drops.
+            float2 spot = world.xz * 1.6, cell = floor(spot);
+            float age = fract(s.ground.y * 0.9 + hash(cell)), away = length(fract(spot) - 0.5 - (hash(cell + 9) - 0.5) * 0.3);
+            float ring = sin((away - age * 0.45) * 46) * smoothstep(0.09, 0.0, abs(away - age * 0.45)) * (1 - age);
+            up = normalize(up + (transpose(s.cameraToWorld) * float4(ring * 0.07, 0, ring * 0.07, 0)).xyz * puddle * (1 - centre / 90));
+        }
         float bounce = pow(1 - clamp(dot(-eye, up), 0.0, 1.0), 4.0);
         float strength = wet * mix(0.05 + 0.45 * bounce, 0.14 + 0.86 * bounce, puddle);
 
@@ -214,6 +221,39 @@ enum PostShaders {
         return float4(level < low || level > high ? a : b, middle.a);
     }
 
+    // Open sky between the pixel and the sun, seen on the screen.
+    fragment float2 rays(Corner in [[stage_in]], texture2d<float> map [[texture(0)]], constant Settings &s [[buffer(0)]]) {
+        float2 size = float2(map.get_width(), map.get_height()), way = s.sunPlace.xy - in.uv;
+        way *= min(1.0, 0.75 / max(length(way), 1e-4));
+        const int count = 32;
+        float open = 0, total = 0, start = dither(in.position.xy);
+        for (int i = 0; i < count; i++) {
+            float share = (i + start) / count, weight = 1 - 0.6 * share;
+            float2 uv = in.uv + way * share;
+            bool inside = all(uv > 0) && all(uv < 1);
+            open += (inside ? (at(map, int2(uv * size)) > skyDistance ? 1.0 : 0.0) : 0.5) * weight;
+            total += weight;
+        }
+        return float2(open / total, 0);
+    }
+
+    // Three layers of falling streaks, the far ones are finer.
+    static float streaks(float2 uv, float ratio, float time) {
+        float sum = 0;
+        for (int layer = 0; layer < 3; layer++) {
+            float size = 1 + layer * 0.8;
+            float2 p = float2((uv.x + uv.y * 0.05) * ratio * 34, uv.y * 2.6) * size + layer * 17.3;
+            float column = floor(p.x), seed = hash(float2(column, layer));
+            p.y -= time * (3.4 + seed * 1.4) + seed * 40;
+            float2 cell = float2(p.x - column - 0.5, fract(p.y));
+            float shown = step(0.62, hash(float2(column, floor(p.y) + layer * 31)));
+            float across = smoothstep(0.055, 0.0, abs(cell.x + (seed - 0.5) * 0.7));
+            float along = smoothstep(0.0, 0.16, cell.y) * smoothstep(0.24, 0.17, cell.y);
+            sum += across * along * shown * (0.30 - layer * 0.06);
+        }
+        return sum;
+    }
+
     fragment float4 shrink(Corner in [[stage_in]], texture2d<float> glow [[texture(0)]]) { return glow.sample(smooth, in.uv); }
 
     static float3 finish(float3 c, float2 uv, texture2d<float> glow, texture2d<float> wide, constant Settings &s) {
@@ -227,7 +267,7 @@ enum PostShaders {
     fragment float4 screen(
         Corner in [[stage_in]], texture2d<float> scene [[texture(0)]], texture2d<float> map [[texture(1)]], texture2d<float> shade [[texture(2)]],
         texture2d<float> mirror [[texture(3)]], texture2d<float> glow [[texture(4)]], depth2d<float> depth [[texture(5)]],
-        texture2d<float> wide [[texture(6)]], constant Settings &s [[buffer(0)]]
+        texture2d<float> wide [[texture(6)]], texture2d<float> beams [[texture(7)]], constant Settings &s [[buffer(0)]]
     ) {
         float4 source = picture(scene, in.uv, s);
         float3 c = source.rgb;
@@ -255,6 +295,24 @@ enum PostShaders {
                 c *= mix(1.0, light.x, s.ground.z * 0.8) * mix(1.0, light.y, s.ground.w * smoothstep(0.25, 0.6, bright));
             }
             if (mirrors) { water /= weight; c = c * water.a + water.rgb; }
+        }
+        float3 way = normalize((s.cameraToWorld * float4(viewPoint(in.uv, 1, s), 0)).xyz);
+        float toSun = max(dot(way, s.sun.xyz), 0.0);
+        if (centre < skyDistance && s.haze.w > 0) {
+            float high = s.cameraToWorld[3].y + way.y * centre;
+            float fog = (1 - exp(-max(centre - 70, 0.0) * s.haze.w)) * exp(-max(high, 0.0) / 420);
+            c = mix(c, mix(s.haze.rgb, s.sunHaze.rgb, pow(toSun, 5.0) * 0.8), fog);
+        }
+        if (s.sunHaze.w > 0) {
+            float2 texel = 1 / float2(beams.get_width(), beams.get_height());
+            float beam = 0;
+            for (int i = 0; i < 4; i++) beam += beams.sample(smooth, in.uv + float2(i & 1 ? 1 : -1, i & 2 ? 1 : -1) * texel).r / 4;
+            float3 light = s.sunHaze.rgb * beam * beam * (pow(toSun, 6.0) * 0.75 + 0.05) * s.sunHaze.w;
+            c = 1 - (1 - min(c, 1.0)) * exp(-light);
+        }
+        if (s.look.y > 0 && (s.look.z == 0 || centre > 7)) {
+            float light = dot(s.haze.w > 0 ? s.haze.rgb : s.sky.rgb, float3(0.33));
+            c += streaks(in.uv, float(scene.get_width()) / scene.get_height(), s.ground.y) * s.look.y * (0.35 + 0.65 * light);
         }
         return float4(finish(c, in.uv, glow, wide, s), source.a);
     }

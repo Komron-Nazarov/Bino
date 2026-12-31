@@ -18,6 +18,19 @@ enum SkyModel {
         return try await EnvironmentResource(equirectangular: image)
     }
 
+    // Colours of the air for the haze, close to the horizon that SkyPainter draws. Values are as seen on screen.
+    static func air(sun: Vector, isCloudy: Bool, isInside: Bool) -> (haze: SIMD4<Float>, sun: SIMD4<Float>) {
+        func ramp(_ low: Float, _ high: Float) -> Float { simd_smoothstep(low, high, sun.y) }
+        let day = ramp(-0.1, 0.22), dusk = exp(-pow((sun.y + 0.01) / 0.17, 2))
+        var far = simd_mix(SIMD3(0.17, 0.15, 0.15), SIMD3<Float>(0.80, 0.81, 0.80), SIMD3(repeating: day))
+        far = simd_mix(far, SIMD3(0.50, 0.38, 0.36), SIMD3(repeating: dusk * 0.85))
+        if isCloudy { far = simd_mix(far, SIMD3(repeating: (far.x + far.y + far.z) / 3) * 0.86, SIMD3(repeating: 0.8)) }
+        let near = simd_mix(SIMD3<Float>(1, 0.62, 0.34), SIMD3(1, 0.93, 0.80), SIMD3(repeating: ramp(0.05, 0.5)))
+        let density: Float = isCloudy ? 0.0016 : 0.00062
+        let rays: Float = isCloudy || sun.y < 0.01 ? 0 : 1.0 - 0.45 * ramp(0.2, 0.7)
+        return (SIMD4(far, density), SIMD4(isCloudy ? far : near, isInside ? rays * 0.6 : rays))
+    }
+
     // Light bounced around a room: pale from everywhere, a little warmer from the floor.
     static func roomLight() async throws -> EnvironmentResource? {
         let size = CGSize(width: 64, height: 32), format = UIGraphicsImageRendererFormat()

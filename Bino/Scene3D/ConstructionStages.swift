@@ -12,6 +12,7 @@ final class ConstructionStages {
 
     private let lawn = Entity(), soil = Entity(), lid = Entity(), soilLid = Entity()
     private let fence = Entity(), marking = Entity(), pit = Entity(), heaps = Entity(), slab = Entity(), rebar = Entity()
+    private var wind = Wind()
     private let crane = Entity(), jib = Entity(), yard = Entity(), saplings = Entity(), entranceLights = Entity()
     private var mast: Copies?
     private var mastCount = -1
@@ -33,6 +34,8 @@ final class ConstructionStages {
             root.addChild(entity)
         }
     }
+
+    func sway(_ time: Double) { wind.advance(time) }
 
     func update(_ progress: BuildProgress, treeAge: Double, isEvening: Bool) throws {
         let started = progress.month > 0, finished = progress[.handover]
@@ -286,6 +289,7 @@ final class ConstructionStages {
                 tree.orientation = simd_quatf(angle: Float(index) * 1.3, axis: Vector(0, 1, 0))
                 trees.append(tree)
                 saplings.addChild(tree)
+                wind.add(tree)
             }
         }
     }

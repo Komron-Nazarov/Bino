@@ -50,9 +50,12 @@ struct NeighbourModule {
             let bays = max(2, Int((face.width / bayWidth).rounded())), bay = face.width / Float(bays), isLong = face.width >= min(width, depth) + 0.1
             for level in 0..<(floors - first) {
                 let y = Float(level) * Self.floor, isGround = first == 0 && level == 0
+                var isHomeLit = false, left = 0
                 for column in 0..<bays {
-                    let left = Float(column) * bay, right = left + bay, isLit = random.next() < (isGround ? 0.7 : (style == .office ? 0.2 : 0.36))
-                    opening(face, left...right, y: y, level: level + first, column: column, bays: bays, isGround: isGround, isLong: isLong, isLit: isLit, &meshes)
+                    if left == 0 { (isHomeLit, left) = (random.next() < (isGround ? 0.7 : 0.27), style == .office ? 5 : 2 + Int(random.next() * 1.99)) }
+                    left -= 1
+                    let start = Float(column) * bay, isLit = isHomeLit && (isGround || random.next() > 0.12)
+                    opening(face, start...(start + bay), y: y, level: level + first, column: column, bays: bays, isGround: isGround, isLong: isLong, isLit: isLit, &meshes)
                 }
                 bands(face, y: y, level: level, isGround: isGround, isLong: isLong, &meshes)
             }

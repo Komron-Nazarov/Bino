@@ -127,6 +127,14 @@ final class SceneMaterials {
         return material
     }
 
+    // Coated glass by day: a clear sheet of sky over a room that still shows through.
+    func mirrorPane(opacity: Float) -> PhysicallyBasedMaterial {
+        var material = pane(opacity: opacity)
+        material.baseColor = .init(tint: UIColor(red: 0.80, green: 0.89, blue: 0.96, alpha: 1))
+        material.metallic = 1.0
+        return material
+    }
+
     func water() -> PhysicallyBasedMaterial {
         var material = glass(tint: SceneColors.water)
         material.metallic = 0.2

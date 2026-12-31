@@ -115,9 +115,9 @@ actor SkyPainter {
         // Houses across the street, only for mirrors in windows.
         if (s.ground.w > 0) {
             float turn = azimuth / (2 * M_PI_F) * 96, block = floor(turn);
-            float tall = 0.05 + 0.24 * hash(float3(block, 3, 7)) * (0.5 + 0.5 * hash(float3(floor(block / 5), 1, 4)));
+            float tall = 0.03 + 0.15 * hash(float3(block, 3, 7)) * (0.5 + 0.5 * hash(float3(floor(block / 5), 1, 4)));
             if (elevation < tall) {
-                float3 wall = horizon * mix(0.16, 0.42, hash(float3(block, 8, 2)));
+                float3 wall = horizon * mix(mix(0.16, 0.42, hash(float3(block, 8, 2))), mix(0.50, 0.78, hash(float3(block, 8, 2))), day);
                 float2 pane = float2(fract(turn) * 5, elevation * 62);
                 float window = step(0.25, fract(pane.x)) * step(0.4, fract(pane.y));
                 float lamp = step(0.62, hash(float3(block * 5 + floor(pane.x), floor(pane.y), 5))) * (1 - day);
@@ -126,6 +126,8 @@ actor SkyPainter {
             }
         }
         float3 ground = s.ground.rgb * mix(0.05, 0.85, day) + horizon * 0.10;
+        // Seen from above, windows mirror pale streets and haze, not a black floor.
+        if (s.ground.w > 0) ground = mix(ground, mix(horizon, zenith, 0.3) * mix(0.55, 0.92, day), 0.85 * smoothstep(-0.9, -0.05, dir.y));
         color = mix(color, ground, smoothstep(0.004, -0.02, dir.y));
         pixels[id.y * s.size.x + id.x] = half4(half3(color), 1);
     }

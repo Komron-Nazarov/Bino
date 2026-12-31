@@ -13,7 +13,8 @@ final class SiteEnvironment {
     private let distant = Entity()
     private var pools: Entity?
     private var traffic: [(entity: Entity, direction: Vector)] = []
-    private var clock = 0.0
+    private(set) var clock = 0.0
+    private var wind = Wind()
     private var lamps: [(entity: ModelEntity, day: any RealityKit.Material, night: any RealityKit.Material)] = []
 
     private(set) var obstacles: [(area: PlotRect, height: Float)] = []
@@ -111,7 +112,7 @@ final class SiteEnvironment {
         }
         for z in alongX {
             asphalt.ground(x: -reach...reach, z: (z - half)...(z + half), y: 0)
-for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: alongZ) }
+            for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: alongZ) }
             for x in stride(from: -Self.cityReach, to: Self.cityReach, by: 9) where !alongZ.contains(where: { abs($0 - x) < half + 5 }) {
                 marking.ground(x: x...(x + 4), z: (z - 0.09)...(z + 0.09), y: 0.03)
             }
@@ -200,11 +201,11 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
         root.addChild(entity)
     }
 
-    // Houses further away are painted. One tile holds eight storeys of eight bays.
-    private static let tile = 8
+    // Houses further away are painted. One tile holds sixteen storeys of sixteen bays.
+    private static let tile = 16
 
     private func paint(_ style: NeighbourModule.Style, wall: UIColor, frame: UIColor, band: UIColor, glass: (Int) -> UIColor) -> CGImage? {
-        let cell: CGFloat = 96, count = Self.tile
+        let cell: CGFloat = 64, count = Self.tile
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -228,7 +229,7 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
                 }
                 fill(frame, x + left, y + top, width, height)
                 fill(glass(index), x + left + 0.02, y + top + 0.03, width / 2 - 0.03, height - 0.06)
-                fill(glass(index + 64), x + left + width / 2 + 0.01, y + top + 0.03, width / 2 - 0.03, height - 0.06)
+                fill(glass(index + 256), x + left + width / 2 + 0.01, y + top + 0.03, width / 2 - 0.03, height - 0.06)
                 switch style {
                 case .ribbon: fill(band, x, y + 0.9, 1, 0.14); fill(band, x, y, 1, 0.05)
                 case .tower: fill(band, x, y, 0.1, 1); fill(band, x + 0.9, y, 0.1, 1)
@@ -246,21 +247,29 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
             try image.map { .init(try TextureResource(image: $0, options: .init(semantic: semantic))) }
         }
         func random(_ index: Int, _ salt: UInt64) -> CGFloat {
-            var random = NoiseGenerator(state: UInt64(index + style.rawValue * 128) &* 2_971 &+ salt)
+            var random = NoiseGenerator(state: UInt64(index + style.rawValue * 1_024) &* 2_971 &+ salt)
             _ = random.next()
             return CGFloat(random.next())
         }
         var material = materials.plain(.white, roughness: 1)
         // Panes mirror the sky and one another, so they are never the same tone.
         let color = paint(style, wall: wall, frame: SceneColors.anthracite.mixed(with: SceneColors.dayHaze, haze), band: band) { index in
-            SceneColors.cityGlass.mixed(with: .black, 0.35).mixed(with: SceneColors.dayHaze, haze + 0.1 + random(index, 5) * 0.32)
+            SceneColors.cityGlass.mixed(with: .black, 0.18).mixed(with: SceneColors.dayHaze, min(haze + 0.12 + random(index, 5) * 0.4, 0.95))
         }
         if let map = try picture(color, .color) { material.baseColor = .init(texture: map) }
         let rough = paint(style, wall: .init(white: 0.9, alpha: 1), frame: .init(white: 0.6, alpha: 1), band: .init(white: 0.9, alpha: 1)) { _ in .init(white: 0.18, alpha: 1) }
         if let map = try picture(rough, .scalar) { material.roughness = .init(texture: map) }
         let lit = paint(style, wall: .black, frame: .black, band: .black) { index in
-            guard random(index % 64, 9) < (style == .office ? 0.22 : 0.36) else { return .black }
-            return SceneColors.lamp.mixed(with: random(index % 64, 13) > 0.7 ? .white : .orange, random(index % 64, 17) * 0.4).mixed(with: .black, random(index % 64, 21) * 0.5)
+            // A flat is two or three windows in a row with one light in them; offices are lit by the floor.
+            let pane = index % 256, column = pane % Self.tile, row = pane / Self.tile
+            let home = style == .office ? row * 32 + column / 6 : row * 32 + (column + row * 5 % 3) / (2 + (row * 7 + style.rawValue) % 2)
+            let isStairs = style != .office && column == 5 + style.rawValue
+            if isStairs { return SceneColors.porcelain.mixed(with: .black, 0.62) }
+            guard random(home, 9) < (style == .office ? 0.3 : 0.27) else { return .black }
+            let warmth = random(home, 13), tone = warmth > 0.8 ? UIColor(red: 0.80, green: 0.89, blue: 1, alpha: 1) : SceneColors.lamp.mixed(with: .white, 0.15 + warmth * 0.6)
+            // One of the rooms is often dimmer or behind a curtain.
+            let dim = random(home, 21) * 0.55 + (random(index, 25) > 0.6 ? 0.25 : 0)
+            return tone.mixed(with: .black, dim)
         }
         if let map = try picture(lit, .color) { material.emissiveColor = .init(texture: map) }
         material.emissiveIntensity = 0
@@ -357,6 +366,19 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
             for isNear in [true, false] {
                 var trunk = MeshWriter(), crown = MeshWriter(), cards = MeshWriter()
                 TreeModule(variant: variant).build(trunk: &trunk, crown: &crown, leaves: &cards, isFar: !isNear)
+                if isNear {
+                    // Every near tree stands on its own, so the wind can move it.
+                    let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh()
+                    for matrix in matrices(isNear: true) {
+                        let tree = Entity()
+                        tree.addChild(ModelEntity(mesh: trunkMesh, materials: [bark]))
+                        tree.addChild(ModelEntity(mesh: leafMesh, materials: [leaves]))
+                        tree.transform = Transform(matrix: matrix)
+                        root.addChild(tree)
+                        wind.add(tree)
+                    }
+                    continue
+                }
                 try addInstances(trunk, bark, matrices(isNear: isNear), to: isNear ? root : distant)
                 try addInstances(crown, core, matrices(isNear: isNear), to: isNear ? root : distant)
                 try addInstances(cards, leaves, matrices(isNear: isNear), to: isNear ? root : distant, castsShadow: isNear)
@@ -396,6 +418,7 @@ for side in [Float(-1), 1] { kerb(alongX: true, road: z, side: side, crossings: 
     func advance(_ seconds: Double) {
         clock += min(seconds, 0.1)
         let way = Float((clock * Self.speed).truncatingRemainder(dividingBy: Double(Self.gap)))
+        wind.advance(clock)
         for lane in traffic { lane.entity.position = lane.direction * way }
     }
 

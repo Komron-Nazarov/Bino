@@ -223,6 +223,7 @@ final class SceneController {
         particles?.advance(seconds)
         if !reduceMotion {
             site?.advance(seconds)
+            stages?.sway(site?.clock ?? 0)
             if !isInside { paint?.advance(seconds) }
         }
         defer {

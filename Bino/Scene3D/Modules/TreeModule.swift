@@ -21,7 +21,7 @@ struct TreeModule {
                 continue
             }
             limb(from: Vector(0, habit.low * (0.72 + 0.3 * share), 0), to: centre, thickness: 0.055, into: &trunk)
-            for (share, count, size) in [(Float(1), 30, Float(0.72)), (0.72, 18, 0.8), (0.4, 8, 0.8)] {
+            for (share, count, size) in [(Float(1), 46, Float(0.6)), (0.74, 26, 0.64), (0.42, 10, 0.7)] {
                 Self.cover(centre: centre, radius: radius * share, middle: middle, count: count, size: size, seed: index + variant * 11 + count, into: &leaves)
             }
         }

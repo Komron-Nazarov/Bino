@@ -6,8 +6,10 @@ import UIKit
 @MainActor
 struct MountainModule {
     let layer: Int
-    private static let columns = 960, rows = 20
-    private static let starts: [Float] = [1_150, 1_600, 2_150], heights: [Float] = [80, 175, 300]
+    private static let columns = 1_080
+    private static let starts: [Float] = [1_150, 1_600, 2_150], heights: [Float] = [95, 250, 470]
+
+    private var rows: Int { layer == 0 ? 10 : 30 }
 
     private nonisolated static func hash(_ x: Int, _ y: Int, _ seed: Int) -> Float {
         var value = UInt32(truncatingIfNeeded: x &* 374_761_393 &+ y &* 668_265_263 &+ seed &* 974_634_777)
@@ -25,21 +27,21 @@ struct MountainModule {
     }
 
     func mesh() throws -> MeshResource {
-        let columns = Self.columns, rows = Self.rows, start = Self.starts[layer], tall = Self.heights[layer]
+        let columns = Self.columns, rows = rows, start = Self.starts[layer], tall = Self.heights[layer]
         var heights = [[Float]](repeating: [Float](repeating: 0, count: columns), count: rows + 1)
         for row in 0...rows {
             let share = Float(row) / Float(rows)
             for column in 0..<columns {
                 let around = Float(column) / Float(columns)
                 var sum: Float = 0, weight: Float = 0.55
-                for octave in 0..<6 {
+                for octave in 0..<7 {
                     let period = (9 + layer * 2) << octave
                     let value = Self.noise(around * Float(period), share * Float(1 << octave) * 1.6, period: period, seed: layer * 17 + octave)
                     sum += (1 - abs(2 * value - 1)) * weight
-                    weight *= 0.47
+                    weight *= 0.53
                 }
                 let north = 0.62 + 0.38 * cos(around * 2 * .pi)
-                heights[row][column] = tall * north * (0.35 + 0.9 * sum * sum) * pow(share, 1.15)
+                heights[row][column] = tall * north * (0.25 + 0.8 * sum * sum) * pow(share, 1.15)
             }
         }
         let light = normalize(Vector(-0.62, 0.5, 0.42))
@@ -53,9 +55,9 @@ struct MountainModule {
                 let point = position(row, column)
                 let dx = position(row, (column + 1) % columns) - position(row, (column + columns - 1) % columns)
                 let dz = position(min(row + 1, rows), column) - position(max(row - 1, 0), column)
-                let normal = normalize(cross(dx, dz)), lit = min(max(dot(normalize(normal * Vector(1, 0.42, 1)), light) * 0.8 + 0.34, 0.02), 0.98)
+                let normal = normalize(cross(dx, dz)), lit = min(max(dot(normalize(normal * Vector(1, 0.42, 1)), light) * 1.25 + 0.30, 0.02), 0.98)
                 let jag = Self.noise(Float(column) * 0.35, Float(row) * 0.8, period: 1 << 20, seed: 91) * 60
-                let snow = simd_smoothstep(Float(150), 225, point.y + jag - (1 - normal.y) * 60)
+                let snow = simd_smoothstep(Float(150), 215, point.y + jag - max(0, 0.86 - normal.y) * 330)
                 positions.append(point)
                 uvs.append(SIMD2(lit, min(max(snow, 0.02), 0.98)))
             }
@@ -75,11 +77,11 @@ struct MountainModule {
     }
 
     func material(isEvening: Bool) -> UnlitMaterial {
-        let far = CGFloat(layer) * 0.17 + 0.1
+        let far = CGFloat(layer) * 0.10
         let haze = isEvening ? SceneColors.eveningHaze : SceneColors.dayHaze
         let tones = isEvening
             ? [UIColor(red: 0.08, green: 0.12, blue: 0.22, alpha: 1), UIColor(red: 0.17, green: 0.23, blue: 0.36, alpha: 1), UIColor(red: 0.27, green: 0.36, blue: 0.54, alpha: 1), UIColor(red: 0.55, green: 0.55, blue: 0.66, alpha: 1)]
-            : [UIColor(red: 0.30, green: 0.38, blue: 0.46, alpha: 1), UIColor(red: 0.50, green: 0.55, blue: 0.54, alpha: 1), UIColor(red: 0.60, green: 0.70, blue: 0.82, alpha: 1), UIColor(red: 0.90, green: 0.90, blue: 0.89, alpha: 1)]
+            : [UIColor(red: 0.13, green: 0.21, blue: 0.32, alpha: 1), UIColor(red: 0.45, green: 0.49, blue: 0.46, alpha: 1), UIColor(red: 0.42, green: 0.56, blue: 0.76, alpha: 1), UIColor(red: 1, green: 0.99, blue: 0.96, alpha: 1)]
         let mixed = tones.map { $0.mixed(with: haze, far) }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

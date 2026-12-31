@@ -27,8 +27,12 @@ final class HouseAssembly {
     private var panes: [Entity] = []
     private var lamps: [ModelEntity] = []
 
+    private var windows: [ModelEntity] = []
+    private let dayPane: PhysicallyBasedMaterial, nightPane: PhysicallyBasedMaterial
+
     init(house: House, materials: SceneMaterials) throws {
         self.house = house
+        (dayPane, nightPane) = (materials.mirrorPane(opacity: 0.46), materials.pane(opacity: 0.16))
         daylightLamp = materials.plain(SceneColors.porcelain, roughness: 0.4)
         let palette = Self.palette(house.look, isShowpiece: Self.isShowpiece(house), materials: materials)
         for part in house.parts {
@@ -57,6 +61,7 @@ final class HouseAssembly {
                 if let copies {
                     root.addChild(copies.entity)
                     if [.pane, .frosted, .guardrail].contains(surface) { panes.append(copies.entity) }
+                    if surface == .pane, Self.isShowpiece(house) { windows.append(copies.entity) }
                     if surface == .lamp { lamps.append(copies.entity) }
                     if [.pane, .guardrail, .room, .lobby, .shade, .foliage].contains(surface) { copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
                 }
@@ -76,6 +81,7 @@ final class HouseAssembly {
 
     // Light lines are pale plastic by day.
     func light(isEvening: Bool) {
+        for window in windows { window.model?.materials = [isEvening ? nightPane : dayPane] }
         for lamp in lamps { lamp.model?.materials = [isEvening ? UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.45)) : daylightLamp] }
     }
 

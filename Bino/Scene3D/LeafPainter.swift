@@ -12,14 +12,14 @@ enum LeafPainter {
         context.fill(CGRect(x: 0, y: 0, width: size, height: size))
         var random = NoiseGenerator(state: 99)
         // Leaves sit along twigs that fan out from the middle, so the outline stays loose.
-        let twigs = 11, perTwig = 30
+        let twigs = 17, perTwig = 26
         for index in 0..<twigs * perTwig {
             let twig = index % twigs, share = CGFloat(index / twigs + 1) / CGFloat(perTwig)
-            let reach: CGFloat = twig % 3 == 0 ? 232 : (twig % 3 == 1 ? 188 : 142)
+            let reach: CGFloat = twig % 3 == 0 ? 226 : (twig % 3 == 1 ? 196 : 158)
             let bend = sin(CGFloat(twig) * 5.1) * 0.7, angle = (CGFloat(twig) / CGFloat(twigs)) * 2 * .pi + bend * share
             let spread = (CGFloat(random.next()) - 0.5) * 150 * (1.25 - 0.75 * share)
             let x = 256 + cos(angle) * reach * share - sin(angle) * spread, y = 256 + sin(angle) * reach * share + cos(angle) * spread
-            let length = 30 + CGFloat(random.next()) * 20, width = length * 0.5
+            let length = 22 + CGFloat(random.next()) * 16, width = length * 0.5
             context.saveGState()
             context.translateBy(x: x, y: y)
             context.rotate(by: angle + (CGFloat(random.next()) - 0.5) * 2.4)

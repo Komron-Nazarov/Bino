@@ -12,6 +12,14 @@ struct ProjectStore {
     var config: ProjectConfig {
         get {
             let type = text(.type).flatMap(Catalog.type) ?? Catalog.type("sectional") ?? Catalog.all[0]
+            #if DEBUG
+            // -shops YES shows the glazed ground floor in screenshots.
+            if defaults.bool(forKey: "shops") {
+                var config = ProjectConfig(type: type)
+                config.look.shops = true
+                return config
+            }
+            #endif
             guard let data = text(.house)?.data(using: .utf8), let saved = try? JSONDecoder().decode(ProjectConfig.self, from: data),
                   saved.typeID == type.id else { return ProjectConfig(type: type) }
             return saved

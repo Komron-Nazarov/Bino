@@ -5,11 +5,11 @@ enum Weather: String, CaseIterable {
 
     var symbol: String {
         switch self {
-        case .clear: "sun.max"
-        case .cloudy: "cloud"
-        case .rain: "cloud.rain"
-        case .snow: "cloud.snow"
-        case .fog: "cloud.fog"
+        case .clear: Symbols.sun
+        case .cloudy: Symbols.cloud
+        case .rain: Symbols.rain
+        case .snow: Symbols.snow
+        case .fog: Symbols.fog
         }
     }
 

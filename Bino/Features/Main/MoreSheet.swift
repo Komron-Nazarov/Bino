@@ -11,7 +11,7 @@ struct MoreSheet: View {
         SheetFrame(title: Strings.mode(model.mode)) {
             if model.mode != .apartment, canFly, !reduceMotion {
                 Section {
-                    Button(Strings.flight, systemImage: "video") {
+                    Button(Strings.flight, systemImage: Symbols.flight) {
                         model.sheet = nil
                         fly()
                     }

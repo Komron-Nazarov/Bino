@@ -32,7 +32,7 @@ struct BottomPanel: View {
         }
         .padding(.horizontal, Metrics.Space.l)
         .padding(.bottom, Metrics.Space.s)
-        .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
+        .glassPanel(in: Shapes.panel)
         .dynamicTypeSize(...Typography.barLimit)
         .simultaneousGesture(
             DragGesture(minimumDistance: Metrics.swipe).onEnded { swipe in
@@ -75,7 +75,7 @@ struct PanelTitle: View {
                     .lineLimit(1)
                     .minimumScaleFactor(Typography.minimumScale)
                     .accessibilityAddTraits(.isHeader)
-                if opensList { Image(systemName: "chevron.down").font(Typography.caption).accessibilityHidden(true) }
+                if opensList { Image(systemName: Symbols.down).font(Typography.caption).accessibilityHidden(true) }
             }
             Text(detail)
                 .font(Typography.detail)

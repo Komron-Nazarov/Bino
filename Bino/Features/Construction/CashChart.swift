@@ -36,7 +36,7 @@ struct CashChart: View {
                 )
                 .foregroundStyle(theme.accentText)
                 .annotation(position: .top) {
-                    Label(Strings.Construction.gap, systemImage: "exclamationmark.triangle.fill")
+                    Label(Strings.Construction.gap, systemImage: Symbols.warning)
                         .font(Typography.caption)
                         .foregroundStyle(theme.text)
                 }

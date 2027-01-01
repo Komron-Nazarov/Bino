@@ -130,14 +130,14 @@ struct PresentationView: View {
                 HStack(spacing: Metrics.Space.s) {
                     ForEach(Presentation.Step.allCases, id: \.self) { item in
                         Capsule()
-                            .fill(.white.opacity(Metrics.dimmed))
+                            .fill(SceneTheme.caption.opacity(Metrics.dimmed))
                             .overlay(alignment: .leading) {
-                                GeometryReader { frame in Capsule().fill(.white).frame(width: frame.size.width * share(item, now: step)) }
+                                GeometryReader { frame in Capsule().fill(SceneTheme.caption).frame(width: frame.size.width * share(item, now: step)) }
                             }
-                            .frame(height: Metrics.chartLine * 1.5)
+                            .frame(height: Metrics.progressLine)
                     }
                     .accessibilityHidden(true)
-                    IconButton(symbol: "xmark", title: Strings.Show.stop) { show.stop(model, apartment) }
+                    IconButton(symbol: Symbols.close, title: Strings.Show.stop) { show.stop(model, apartment) }
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: Metrics.Space.s) {
@@ -147,8 +147,8 @@ struct PresentationView: View {
                 }
                 .id(step)
                 .transition(.opacity)
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(Metrics.pressedOpacity), radius: Metrics.Space.s)
+                .foregroundStyle(SceneTheme.caption)
+                .shadow(color: SceneTheme.captionShadow, radius: Metrics.Space.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }

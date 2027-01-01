@@ -26,7 +26,7 @@ struct HintCard: View {
             .buttonStyle(.plain)
             .padding(.horizontal, Metrics.Space.l)
             .padding(.vertical, Metrics.Space.xs)
-            .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
+            .glassPanel(in: Shapes.panel)
             .dynamicTypeSize(...Typography.barLimit)
             .transition(.opacity)
         }

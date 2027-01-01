@@ -9,8 +9,6 @@ struct FlatCard: View {
     let apartment: ApartmentViewModel
     let photo: CGImage?
 
-    static let size = CGSize(width: 420, height: 668)
-
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Space.m) {
             Group {
@@ -20,7 +18,7 @@ struct FlatCard: View {
                     Image("House-\(house.type.id)").resizable().scaledToFill()
                 }
             }
-            .frame(width: Self.size.width, height: 300)
+            .frame(width: Metrics.Card.size.width, height: Metrics.Card.photo)
             .clipped()
             VStack(alignment: .leading, spacing: Metrics.Space.xs) {
                 HStack(alignment: .firstTextBaseline) {
@@ -32,7 +30,7 @@ struct FlatCard: View {
                 Text("\(Formats.area(item.area)) · \(Strings.Sales.kind(item)) · \(Strings.Show.windows(house.windowSides(of: item.unit)))").font(Typography.detail)
             }
             .padding(.horizontal, Metrics.Space.l)
-            PlanCanvas(model: apartment).frame(height: 250).padding(.horizontal, Metrics.Space.s)
+            PlanCanvas(model: apartment).frame(height: Metrics.Card.plan).padding(.horizontal, Metrics.Space.s)
             HStack {
                 Text(Strings.appName).font(Typography.control)
                 Spacer()
@@ -43,7 +41,7 @@ struct FlatCard: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(theme.text)
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: Metrics.Card.size.width, height: Metrics.Card.size.height)
         .background(theme.surface)
         .dynamicTypeSize(.large)
     }
@@ -64,10 +62,10 @@ struct ShareSheet: View {
                     Image(uiImage: preview)
                         .resizable()
                         .scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous))
+                        .clipShape(Shapes.card)
                         .accessibilityLabel(model.selectedUnit.map(Strings.Sales.spoken) ?? "")
                 } else if hasFailed {
-                    Label(Strings.Show.failed, systemImage: "exclamationmark.triangle")
+                    Label(Strings.Show.failed, systemImage: Symbols.failure)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: Metrics.sketch)
                 }
@@ -76,8 +74,8 @@ struct ShareSheet: View {
             }
             if let files {
                 Section {
-                    ShareLink(item: files.image) { Label(Strings.Show.picture, systemImage: "photo") }
-                    ShareLink(item: files.document) { Label(Strings.Show.document, systemImage: "doc.richtext") }
+                    ShareLink(item: files.image) { Label(Strings.Show.picture, systemImage: Symbols.picture) }
+                    ShareLink(item: files.document) { Label(Strings.Show.document, systemImage: Symbols.document) }
                 }
             }
         }
@@ -89,7 +87,7 @@ struct ShareSheet: View {
         let photo = await scene.photo()
         let card = FlatCard(item: item, house: model.plan.house, apartment: apartment, photo: photo).environment(\.theme, Theme(id: .day)).environment(\.colorScheme, .light)
         let renderer = ImageRenderer(content: card)
-        renderer.scale = 3
+        renderer.scale = Metrics.Card.scale
         let folder = URL.temporaryDirectory.appending(path: "cards"), name = "Bino, \(Strings.Sales.title(item.unit))"
         let image = folder.appending(path: name + ".jpg"), document = folder.appending(path: name + ".pdf")
         do {

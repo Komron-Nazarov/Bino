@@ -162,7 +162,7 @@ struct PlanCanvas: View {
         context.fill(path, with: .color(finish.opacity(Metrics.roomTint)))
         if !room.issues.isEmpty { context.fill(path, with: .color(theme.accent.opacity(Metrics.warningOpacity))) }
         if room.shape == model.selectedRoom?.shape {
-            context.stroke(path, with: .color(theme.accentText), lineWidth: Metrics.planLabel / 4)
+            context.stroke(path, with: .color(theme.accentText), lineWidth: Metrics.planHighlight)
         }
     }
 
@@ -229,22 +229,22 @@ struct PlanCanvas: View {
         var back = Path()
         back.addLines([transform.screen(inner[0]), transform.screen(inner[1])])
         context.stroke(back, with: .color(theme.textSecondary), lineWidth: Metrics.hairline)
-        if hasIssue { symbol("exclamationmark.triangle.fill", at: transform.screen(item.position), context) }
+        if hasIssue { symbol(Symbols.warning, at: transform.screen(item.position), context) }
     }
 
     private func drawLabel(_ room: PlanReport.Room, _ context: GraphicsContext, _ transform: PlanTransform, _ taken: inout [CGRect]) {
         let centre = transform.screen(room.shape.label)
         let area = Formats.area(room.shape.area)
         let xs = room.shape.corners.map(\.x)
-        let isNarrow = (xs.max()! - xs.min()!) * transform.scale < Metrics.planLabel * 2.6
-        let size = CGSize(width: Metrics.planLabel * (isNarrow ? 1.2 : 2.4), height: Metrics.planLabel * (isNarrow ? 0.5 : 0.9))
+        let isNarrow = (xs.max()! - xs.min()!) * transform.scale < Metrics.planNarrow
+        let size = isNarrow ? Metrics.planPlateNarrow : Metrics.planPlate
         let frame = CGRect(x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height)
         // On a small plan the larger rooms keep their labels.
         guard !taken.contains(where: { $0.intersects(frame) }) else { return }
         taken.append(frame)
         label(isNarrow ? area : "\(Strings.room(room.kind))\n\(area)", at: centre, context, isBoxed: true)
         if !room.issues.isEmpty {
-            symbol("exclamationmark.triangle.fill", at: CGPoint(x: centre.x, y: centre.y - Metrics.planLabel * (isNarrow ? 0.6 : 0.8)), context)
+            symbol(Symbols.warning, at: CGPoint(x: centre.x, y: centre.y - (isNarrow ? Metrics.planMarkNarrow : Metrics.planMark)), context)
         }
     }
 

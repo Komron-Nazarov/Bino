@@ -11,10 +11,10 @@ enum AppMode: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .project: "building.2"
-        case .construction: "hammer"
-        case .sales: "square.grid.3x3"
-        case .apartment: "door.left.hand.open"
+        case .project: Symbols.building
+        case .construction: Symbols.construction
+        case .sales: Symbols.grid
+        case .apartment: Symbols.door
         }
     }
 }

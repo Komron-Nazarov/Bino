@@ -111,7 +111,7 @@ private struct ThemeRow: View {
                     .foregroundStyle(theme.text)
                 Spacer()
                 if isSelected {
-                    Image(systemName: "checkmark")
+                    Image(systemName: Symbols.check)
                         .font(Typography.control)
                         .foregroundStyle(theme.accentText)
                         .accessibilityHidden(true)

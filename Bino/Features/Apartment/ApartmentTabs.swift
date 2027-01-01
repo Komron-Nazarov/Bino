@@ -12,7 +12,7 @@ struct ApartmentTabBar: View {
             Spacer(minLength: 0)
             if apartment.tab == .plan { ScopeMenu(apartment: apartment) }
             if apartment.tab == .view {
-                IconButton(symbol: "xmark", title: Strings.Apartment.back) { apartment.tab = .walk }
+                IconButton(symbol: Symbols.close, title: Strings.Apartment.back) { apartment.tab = .walk }
             }
         }
         .dynamicTypeSize(...Typography.barLimit)
@@ -29,8 +29,8 @@ struct WalkOverlay: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Space.s) {
             WeatherButton(model: model)
-            IconButton(symbol: "ruler", title: Strings.Apartment.ruler, isOn: apartment.showsRuler) { apartment.showsRuler.toggle() }
-            IconButton(symbol: "paintbrush", title: Strings.Apartment.brush, isOn: apartment.isChoosingFinish) { apartment.isChoosingFinish.toggle() }
+            IconButton(symbol: Symbols.ruler, title: Strings.Apartment.ruler, isOn: apartment.showsRuler) { apartment.showsRuler.toggle() }
+            IconButton(symbol: Symbols.brush, title: Strings.Apartment.brush, isOn: apartment.isChoosingFinish) { apartment.isChoosingFinish.toggle() }
             if settings.usesJoystick { MiniMap(graph: apartment.graph, pose: scene.walkPose) { scene.walk(to: $0) } }
             Spacer(minLength: 0)
             HStack(alignment: .bottom) {
@@ -41,7 +41,7 @@ struct WalkOverlay: View {
             if apartment.isChoosingFinish {
                 FinishTools(apartment: apartment)
                     .padding(Metrics.Space.m)
-                    .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
+                    .glassPanel(in: Shapes.panel)
                     .transition(.opacity)
             }
         }
@@ -61,7 +61,7 @@ struct RoomRow: View {
     var body: some View {
         let rooms = scene.roomShapes, here = scene.walkRoom ?? 0
         HStack(spacing: Metrics.Space.s) {
-            arrow("chevron.left", Strings.Apartment.previousRoom) { scene.step(-1) }
+            arrow(Symbols.back, Strings.Apartment.previousRoom) { scene.step(-1) }
             VStack(spacing: Metrics.Space.xs) {
                 if rooms.indices.contains(here) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Space.s) {
@@ -86,7 +86,7 @@ struct RoomRow: View {
                 .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity)
-            arrow("chevron.right", Strings.Apartment.nextRoom) { scene.step(1) }
+            arrow(Symbols.forward, Strings.Apartment.nextRoom) { scene.step(1) }
         }
         .disabled(rooms.isEmpty)
     }
@@ -127,7 +127,7 @@ struct ModelLabels: View {
                             .font(Typography.planLabel)
                             .padding(.horizontal, Metrics.Space.s)
                             .padding(.vertical, Metrics.Space.xs)
-                            .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous))
+                            .glassPanel(in: Shapes.card)
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint(Strings.Apartment.enterRoom)
@@ -159,7 +159,7 @@ struct HourRow: View {
 
     var body: some View {
         HStack(spacing: Metrics.Space.m) {
-            Image(systemName: model.isDark(apartment) ? "moon.fill" : "sun.max.fill")
+            Image(systemName: model.isDark(apartment) ? Symbols.moonFilled : Symbols.sunFilled)
                 .font(Typography.control)
                 .foregroundStyle(theme.textSecondary)
                 .frame(width: Metrics.modeIcon)
@@ -197,7 +197,7 @@ struct RulerOverlay: View {
                             .font(Typography.planLabel)
                             .padding(.horizontal, Metrics.Space.s)
                             .padding(.vertical, Metrics.Space.xs)
-                            .background(theme.surface, in: Capsule())
+                            .background(theme.surface, in: Shapes.tag)
                             .position(seen[seen.count / 2])
                     }
                 }
@@ -238,8 +238,8 @@ struct Joystick: View {
             .frame(width: Metrics.joystickKnob, height: Metrics.joystickKnob)
             .offset(offset)
             .frame(width: Metrics.joystick, height: Metrics.joystick)
-            .glassPanel(in: Circle())
-            .contentShape(Circle())
+            .glassPanel(in: Shapes.round)
+            .contentShape(Shapes.round)
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
@@ -298,7 +298,7 @@ struct MiniMap: View {
         .frame(width: size.width, height: size.height)
         .contentShape(Rectangle())
         .onTapGesture { onTap(transform.plan($0)) }
-        .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous))
+        .glassPanel(in: Shapes.card)
         .accessibilityElement()
         .accessibilityLabel(Strings.Apartment.map)
         .accessibilityValue(roomName)
@@ -316,7 +316,7 @@ struct TourButton: View {
     var body: some View {
         Button { scene.toggleTour() } label: {
             Label(
-                scene.isTouring ? Strings.Apartment.stopTour : Strings.Apartment.tour, systemImage: scene.isTouring ? "pause.fill" : "play.fill"
+                scene.isTouring ? Strings.Apartment.stopTour : Strings.Apartment.tour, systemImage: scene.isTouring ? Symbols.pause : Symbols.play
             )
         }
         .buttonStyle(.mainPill)

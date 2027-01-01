@@ -19,8 +19,8 @@ struct ApartmentPanel: View {
                         SunTools(model: model, apartment: apartment)
                         WalkTools(apartment: apartment, scene: scene)
                         ButtonRow {
-                            Button(Strings.Show.shareShort, systemImage: "square.and.arrow.up") { model.sheet = .share }
-                            Button(Strings.Compare.short, systemImage: "rectangle.split.2x1") { model.compare(item.unit.number) }
+                            Button(Strings.Show.shareShort, systemImage: Symbols.share) { model.sheet = .share }
+                            Button(Strings.Compare.short, systemImage: Symbols.compare) { model.compare(item.unit.number) }
                         }
                         .buttonStyle(.pill)
                     }
@@ -39,7 +39,7 @@ struct ApartmentPanel: View {
                             Button(Strings.Bill.short) { model.sheet = .materials }
                                 .buttonStyle(.pill)
                             Button { apartment.startEditing() } label: {
-                                Label(Strings.Apartment.edit, systemImage: "pencil").frame(maxWidth: .infinity)
+                                Label(Strings.Apartment.edit, systemImage: Symbols.edit).frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.mainPill)
                         }
@@ -66,7 +66,7 @@ struct PlanSwitch: View {
 
     var body: some View {
         ChoiceBar(options: [false, true], selection: $apartment.showsModel) { $0 ? Strings.Apartment.model : Strings.Apartment.flat }
-            .background(theme.muted, in: Capsule())
+            .background(theme.muted, in: Shapes.tag)
     }
 }
 
@@ -91,12 +91,12 @@ struct EditingBadge: View {
     let isModel: Bool
 
     var body: some View {
-        Label(isModel ? Strings.Apartment.editHintModel : Strings.Apartment.dragHint, systemImage: "pencil")
+        Label(isModel ? Strings.Apartment.editHintModel : Strings.Apartment.dragHint, systemImage: Symbols.edit)
             .font(Typography.detail)
             .foregroundStyle(theme.onAccent)
             .padding(.horizontal, Metrics.Space.m)
             .padding(.vertical, Metrics.Space.s)
-            .background(theme.accent, in: Capsule())
+            .background(theme.accent, in: Shapes.tag)
             .dynamicTypeSize(...Typography.barLimit)
     }
 }
@@ -116,9 +116,9 @@ struct PlanTools: View {
                     .buttonStyle(.pill)
             } else {
                 addMenu
-                icon("arrow.uturn.backward", Strings.Apartment.undo) { model.undo() }
+                icon(Symbols.undo, Strings.Apartment.undo) { model.undo() }
                     .disabled(!model.canUndo)
-                icon("arrow.uturn.forward", Strings.Apartment.redo) { model.redo() }
+                icon(Symbols.redo, Strings.Apartment.redo) { model.redo() }
                     .disabled(!model.canRedo)
                 Spacer(minLength: 0)
                 selectionTools
@@ -128,10 +128,10 @@ struct PlanTools: View {
 
     private var addMenu: some View {
         Menu {
-            Button(Strings.Apartment.wall, systemImage: "line.diagonal") { model.tool = .wall }
-            Button(Strings.Apartment.door, systemImage: "door.left.hand.open") { model.addOpening(.door) }
-            Button(Strings.Apartment.window, systemImage: "window.vertical.closed") { model.addOpening(.window) }
-            Menu(Strings.Apartment.furniture, systemImage: "sofa") {
+            Button(Strings.Apartment.wall, systemImage: Symbols.wall) { model.tool = .wall }
+            Button(Strings.Apartment.door, systemImage: Symbols.door) { model.addOpening(.door) }
+            Button(Strings.Apartment.window, systemImage: Symbols.window) { model.addOpening(.window) }
+            Menu(Strings.Apartment.furniture, systemImage: Symbols.furniture) {
                 ForEach(FurnitureKind.Group.allCases, id: \.self) { group in
                     Menu(Strings.furnitureGroup(group)) {
                         ForEach(FurnitureKind.allCases.filter { $0.group == group }, id: \.self) { kind in
@@ -157,12 +157,12 @@ struct PlanTools: View {
             .buttonStyle(.pill)
             .accessibilityHint(Strings.Apartment.roomKind)
         }
-        if case .item = model.selection { icon("rotate.right", Strings.Apartment.turn) { model.turnSelected() } }
+        if case .item = model.selection { icon(Symbols.turn, Strings.Apartment.turn) { model.turnSelected() } }
         if case .opening = model.selection {
-            icon("arrow.left.and.right", Strings.Apartment.wider) { model.resizeOpening(by: 0.1) }
-            icon("arrow.right.and.line.vertical.and.arrow.left", Strings.Apartment.narrower) { model.resizeOpening(by: -0.1) }
+            icon(Symbols.wider, Strings.Apartment.wider) { model.resizeOpening(by: 0.1) }
+            icon(Symbols.narrower, Strings.Apartment.narrower) { model.resizeOpening(by: -0.1) }
         }
-        if model.canDelete { icon("trash", Strings.Apartment.delete) { model.deleteSelected() } }
+        if model.canDelete { icon(Symbols.remove, Strings.Apartment.delete) { model.deleteSelected() } }
     }
 
     private func icon(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
@@ -170,7 +170,7 @@ struct PlanTools: View {
             Image(systemName: symbol)
                 .font(Typography.control)
                 .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-                .contentShape(Circle())
+                .contentShape(Shapes.round)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -194,9 +194,9 @@ struct PlanCard: View {
             PlanCanvas(model: model)
         }
         .padding(Metrics.Space.s)
-        .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
+        .glassPanel(in: Shapes.panel)
         .overlay {
-            if model.isEditing { RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous).strokeBorder(theme.accent, lineWidth: Metrics.editBorder) }
+            if model.isEditing { Shapes.panel.strokeBorder(theme.accent, lineWidth: Metrics.editBorder) }
         }
         .dynamicTypeSize(...Typography.barLimit)
     }
@@ -217,7 +217,7 @@ struct ApartmentMore: View {
                         ForEach([set.finishes.floor, set.finishes.walls, set.finishes.tile], id: \.self) { id in
                             Circle().fill(Materials.material(id).color).frame(width: Metrics.swatch, height: Metrics.swatch)
                         }
-                        if apartment.plan.finishes == set.finishes { Image(systemName: "checkmark").accessibilityLabel(Strings.selected) }
+                        if apartment.plan.finishes == set.finishes { Image(systemName: Symbols.check).accessibilityLabel(Strings.selected) }
                     }
                 }
             }
@@ -229,12 +229,12 @@ struct ApartmentMore: View {
         } footer: {
             SectionHeader(text: Strings.Apartment.sunNote)
         }
-        Section { Button(Strings.Bill.title, systemImage: "list.bullet.rectangle") { model.sheet = .materials } }
+        Section { Button(Strings.Bill.title, systemImage: Symbols.list) { model.sheet = .materials } }
         if apartment.isEditing {
             layoutTools
         } else {
             Section {
-                Button(Strings.Apartment.editPlan, systemImage: "pencil") {
+                Button(Strings.Apartment.editPlan, systemImage: Symbols.edit) {
                     apartment.tab = .plan
                     apartment.startEditing()
                 }
@@ -242,7 +242,7 @@ struct ApartmentMore: View {
         }
         Section {
             if apartment.issueCount == 0 {
-                Label(Strings.Apartment.allGood, systemImage: "checkmark.circle")
+                Label(Strings.Apartment.allGood, systemImage: Symbols.checkCircle)
             }
             ForEach(apartment.report.flatIssues, id: \.self) { warning(Strings.issue($0)) }
             ForEach(Array(apartment.report.rooms.enumerated()), id: \.offset) { _, room in
@@ -281,6 +281,6 @@ struct ApartmentMore: View {
     }
 
     private func warning(_ text: String) -> some View {
-        Label { Text(text) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(theme.accent) }
+        Label { Text(text) } icon: { Image(systemName: Symbols.warning).foregroundStyle(theme.accent) }
     }
 }

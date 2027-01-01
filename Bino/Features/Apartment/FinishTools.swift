@@ -13,7 +13,7 @@ struct FinishTools: View {
                 }
                 .scrollIndicators(.hidden)
                 Button { apartment.isChoosingFinish = false } label: {
-                    Image(systemName: "xmark").font(Typography.control).frame(width: Metrics.touchTarget, height: Metrics.touchTarget).contentShape(Circle())
+                    Image(systemName: Symbols.close).font(Typography.control).frame(width: Metrics.touchTarget, height: Metrics.touchTarget).contentShape(Shapes.round)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Strings.Apartment.close)
@@ -71,7 +71,7 @@ struct MaterialChip: View {
                         if let pattern = material.pattern { Image("Tile-\(pattern)").resizable().scaledToFill().blendMode(.multiply) }
                     }
                     .frame(width: Metrics.chip, height: Metrics.chip)
-                    .clipShape(RoundedRectangle(cornerRadius: Metrics.cellRadius, style: .continuous))
+                    .clipShape(Shapes.cell)
                 Text(material.title)
                     .font(Typography.detail)
                     .foregroundStyle(theme.text)
@@ -79,7 +79,7 @@ struct MaterialChip: View {
             .padding(Metrics.Space.xs)
             .padding(.trailing, Metrics.Space.s)
             .overlay {
-                RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous)
+                Shapes.card
                     .strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.editBorder : Metrics.hairline)
             }
             .frame(minHeight: Metrics.touchTarget)
@@ -111,7 +111,7 @@ struct ShadeTools: View {
                     ColorPicker(Strings.Apartment.ownShade, selection: Binding { color } set: { pick($0.hex) }, supportsOpacity: false)
                         .labelsHidden()
                         .frame(minWidth: Metrics.touchTarget, minHeight: Metrics.touchTarget)
-                    Button(Strings.Apartment.keepColor, systemImage: own.contains(color.hex) ? "heart.fill" : "heart") { onKeep(color.hex) }
+                    Button(Strings.Apartment.keepColor, systemImage: own.contains(color.hex) ? Symbols.heartFilled : Symbols.heart) { onKeep(color.hex) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
                         .frame(minWidth: Metrics.touchTarget, minHeight: Metrics.touchTarget)
@@ -165,7 +165,7 @@ struct ShadeTools: View {
                 .overlay { Circle().strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline) }
                 .frame(width: Metrics.shade, height: Metrics.shade)
                 .frame(minWidth: Metrics.touchTarget, minHeight: Metrics.touchTarget)
-                .contentShape(Circle())
+                .contentShape(Shapes.round)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Strings.Apartment.shade(hex))

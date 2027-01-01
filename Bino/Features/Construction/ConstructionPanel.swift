@@ -43,7 +43,7 @@ struct ConstructionPanel: View {
         } label: {
             Label(
                 model.isSimulating ? Strings.Construction.stop : Strings.Construction.simulate,
-                systemImage: model.isSimulating ? "pause.fill" : "play.fill"
+                systemImage: model.isSimulating ? Symbols.pause : Symbols.play
             )
         }
         .buttonStyle(.mainPill)

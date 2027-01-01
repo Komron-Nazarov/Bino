@@ -102,7 +102,7 @@ struct FacadeSheet: View {
                 Section {
                     Picker(Strings.Project.glass, selection: $model.glass) {
                         ForEach(GlassTint.allCases, id: \.self) { tint in
-                            Label { Text(Strings.Project.tint(tint)) } icon: { Image(systemName: "circle.fill").foregroundStyle(tint.sample) }.tag(tint)
+                            Label { Text(Strings.Project.tint(tint)) } icon: { Image(systemName: Symbols.sample).foregroundStyle(tint.sample) }.tag(tint)
                         }
                     }
                     .pickerStyle(.inline)
@@ -110,7 +110,7 @@ struct FacadeSheet: View {
                 }
             } else {
                 Section {
-                    ShadeTools(id: $model.config.look.facade, shades: Self.shades, own: apartment.ownColors) { apartment.keepColor($0) }
+                    ShadeTools(id: $model.config.look.facade, shades: Paints.facade, own: apartment.ownColors) { apartment.keepColor($0) }
                     Button(Strings.Apartment.revert) { model.config.look.facade = model.plan.house.type.look.facade }
                         .disabled(model.config.look.facade == model.plan.house.type.look.facade)
                 }
@@ -121,7 +121,6 @@ struct FacadeSheet: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
     }
 
-    private static let shades = ["#ECE7DE", "#D9CFBF", "#C2B29B", "#B5764F", "#8A4B3A", "#9AA39A", "#7C8790", "#4A4B4D"]
 }
 
 extension GlassTint {
@@ -151,7 +150,7 @@ struct MaterialGrid: View {
 
     private func swatch(_ material: SurfaceMaterial) -> some View {
         let isSelected = material.id == selection
-        let shape = RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous)
+        let shape = Shapes.card
         return Button { selection = material.id } label: {
             shape.fill(material.color)
                 .frame(height: Metrics.material)
@@ -160,7 +159,7 @@ struct MaterialGrid: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
+                        Image(systemName: Symbols.checkFilled)
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(theme.onAccent, theme.accentText)
                             .padding(Metrics.Space.xs)

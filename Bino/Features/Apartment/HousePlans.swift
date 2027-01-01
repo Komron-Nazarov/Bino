@@ -23,10 +23,10 @@ extension SpacePurpose {
 
     var symbol: String {
         switch self {
-        case .flat: "bed.double"
-        case .office: "briefcase"
-        case .shop: "bag"
-        case .technical: "gearshape"
+        case .flat: Symbols.flat
+        case .office: Symbols.office
+        case .shop: Symbols.shop
+        case .technical: Symbols.settings
         }
     }
 }
@@ -65,7 +65,7 @@ struct HousePlanView: View {
                             }
                         }
                     }
-                    .frame(width: max(Metrics.touchTarget, min(Metrics.houseColumn, part.width * 5)))
+                    .frame(width: max(Metrics.touchTarget, min(Metrics.houseColumn, part.width * Metrics.houseScale)))
                 }
             }
             .padding(Metrics.Space.m)
@@ -77,7 +77,7 @@ struct HousePlanView: View {
 
     private func row(_ part: HousePart, _ floor: Int, _ units: [BinoCore.Unit], in house: House) -> some View {
         let purpose = house.purpose(of: part, floor: floor), isHere = units.contains { $0.number == model.selectedNumber }
-        let shape = RoundedRectangle(cornerRadius: Metrics.cellRadius, style: .continuous)
+        let shape = Shapes.cell
         return Button {
             apartment.showFloor(floor, of: part.id)
         } label: {
@@ -124,7 +124,7 @@ struct FloorPlanView: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                Label { Text(Strings.Plan.north) } icon: { Image(systemName: "arrow.up").rotationEffect(.degrees(plan.rotation)) }.font(Typography.caption).foregroundStyle(theme.textSecondary)
+                Label { Text(Strings.Plan.north) } icon: { Image(systemName: Symbols.north).rotationEffect(.degrees(plan.rotation)) }.font(Typography.caption).foregroundStyle(theme.textSecondary)
             }
             .padding(Metrics.Space.m)
             .planCard()
@@ -166,7 +166,7 @@ struct FloorPlanView: View {
             .minimumScaleFactor(Typography.tightScale)
             .lineLimit(1)
             .padding(.horizontal, Metrics.Space.xs)
-            .background(theme.surface.opacity(Metrics.furnitureOpacity), in: RoundedRectangle(cornerRadius: Metrics.cellRadius, style: .continuous))
+            .background(theme.surface.opacity(Metrics.furnitureOpacity), in: Shapes.cell)
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
@@ -194,7 +194,7 @@ struct FloorPlanView: View {
             context.fill(Path(box), with: .color(theme.line))
             context.stroke(Path(box), with: .color(theme.text), lineWidth: Metrics.hairline)
             guard plan.lifts > 2 else {
-                context.draw(Text(Image(systemName: "arrow.up.arrow.down")).font(Typography.caption).foregroundStyle(theme.text), at: CGPoint(x: box.midX, y: box.midY))
+                context.draw(Text(Image(systemName: Symbols.lifts)).font(Typography.caption).foregroundStyle(theme.text), at: CGPoint(x: box.midX, y: box.midY))
                 context.stroke(Path(whole), with: .color(theme.text), lineWidth: Metrics.selectionLine)
                 return
             }
@@ -249,7 +249,7 @@ struct FloorPlanView: View {
             guard let wall = graph.wall(opening.wall) else { continue }
             let segment = graph.segment(wall), half = opening.width / 2 / segment.length
             let path = line(segment.point(at: opening.position - half), segment.point(at: opening.position + half))
-            context.stroke(path, with: .color(opening.kind == .window ? theme.accentText : theme.surface), lineWidth: opening.kind == .window ? Metrics.selectionLine * 1.6 : Metrics.chartLine)
+            context.stroke(path, with: .color(opening.kind == .window ? theme.accentText : theme.surface), lineWidth: opening.kind == .window ? Metrics.planWindow : Metrics.chartLine)
         }
     }
 }
@@ -273,7 +273,7 @@ struct ScopePanel: View {
                         .accessibilityLabel("\(Strings.Plan.purpose(item.purpose)), \(Formats.number(item.area)) м²")
                         .padding(.horizontal, Metrics.Space.s)
                         .padding(.vertical, Metrics.Space.xs)
-                        .background(item.purpose == .flat ? theme.muted : item.purpose.fill(theme), in: Capsule())
+                        .background(item.purpose == .flat ? theme.muted : item.purpose.fill(theme), in: Shapes.tag)
                 }
                 Spacer(minLength: 0)
             }
@@ -320,20 +320,20 @@ struct AreaTools: View {
                         ChoiceBar(options: apartment.edges, selection: Binding { edge } set: { apartment.edge = $0 }) { side in
                             apartment.neighbour(at: side).map { Strings.Plan.side(side, $0) } ?? ""
                         }
-                        .background(theme.muted, in: Capsule())
+                        .background(theme.muted, in: Shapes.tag)
                     } else {
                         Text(Strings.Plan.side(edge, other)).font(Typography.control)
                     }
                 }
                 AreaSlider(apartment: apartment, edge: edge)
-                Label(caption(edge, other), systemImage: apartment.stop == nil ? "arrow.left.and.right" : "exclamationmark.triangle.fill")
+                Label(caption(edge, other), systemImage: apartment.stop == nil ? Symbols.wider : Symbols.warning)
                     .font(Typography.detail)
                     .foregroundStyle(apartment.stop == nil ? theme.textSecondary : theme.text)
                     .lineLimit(2, reservesSpace: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            Label(Strings.Plan.noNeighbour, systemImage: "lock")
+            Label(Strings.Plan.noNeighbour, systemImage: Symbols.lock)
                 .font(Typography.detail)
                 .foregroundStyle(theme.textSecondary)
         }
@@ -450,8 +450,8 @@ struct MaterialsSheet: View {
 
 private extension View {
     func planCard() -> some View {
-        glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
+        glassPanel(in: Shapes.panel)
+            .clipShape(Shapes.panel)
             .dynamicTypeSize(...Typography.barLimit)
     }
 }

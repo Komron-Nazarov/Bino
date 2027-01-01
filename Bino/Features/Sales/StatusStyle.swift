@@ -4,9 +4,9 @@ import SwiftUI
 extension UnitStatus {
     var symbol: String {
         switch self {
-        case .free: "circle"
-        case .reserved: "clock"
-        case .sold: "checkmark"
+        case .free: Symbols.free
+        case .reserved: Symbols.reserved
+        case .sold: Symbols.check
         }
     }
 

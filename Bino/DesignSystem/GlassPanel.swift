@@ -18,7 +18,7 @@ private struct GlassPanel<S: InsettableShape>: ViewModifier {
 }
 
 extension View {
-    func glassPanel(in shape: some InsettableShape = Capsule()) -> some View {
+    func glassPanel(in shape: some InsettableShape = Shapes.tag) -> some View {
         modifier(GlassPanel(shape: shape))
     }
 }

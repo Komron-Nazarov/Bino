@@ -58,4 +58,22 @@ enum Metrics {
     static let modeIcon: CGFloat = 20
     static let chartLine: CGFloat = 2
     static let selectionLine: CGFloat = 3
+    static let progressLine: CGFloat = 3
+    // Points for a metre of a house in the section.
+    static let houseScale: CGFloat = 5
+    static let planWindow: CGFloat = 4.8
+    static let planHighlight: CGFloat = 8.5
+    static let planNarrow: CGFloat = 88.4
+    static let planPlate = CGSize(width: 81.6, height: 30.6)
+    static let planPlateNarrow = CGSize(width: 40.8, height: 17)
+    static let planMark: CGFloat = 27.2
+    static let planMarkNarrow: CGFloat = 20.4
+
+    // The picture for sharing a flat.
+    enum Card {
+        static let size = CGSize(width: 420, height: 668)
+        static let photo: CGFloat = 300
+        static let plan: CGFloat = 250
+        static let scale: CGFloat = 3
+    }
 }

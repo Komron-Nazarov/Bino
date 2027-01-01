@@ -35,7 +35,7 @@ struct CompareSheet: View {
                                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Space.xs) {
                                         Text(row.values[index]).fixedSize(horizontal: false, vertical: true)
                                         if row.best.contains(index) {
-                                            Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accentText).accessibilityLabel(Strings.Compare.best)
+                                            Image(systemName: Symbols.checkFilled).foregroundStyle(theme.accentText).accessibilityLabel(Strings.Compare.best)
                                         }
                                     }
                                     .font(Typography.control)
@@ -62,7 +62,7 @@ struct CompareSheet: View {
                         Text("\(Strings.Sales.title(item.unit)), \(Formats.area(item.area))")
                         Spacer()
                         Text(Formats.shortMoney(item.price)).foregroundStyle(theme.textSecondary)
-                        Image(systemName: "plus.circle").accessibilityHidden(true)
+                        Image(systemName: Symbols.add).accessibilityHidden(true)
                     }
                 }
             }
@@ -81,7 +81,7 @@ struct CompareSheet: View {
                     model.mode = .apartment
                 }
                 Spacer(minLength: 0)
-                Button(Strings.Compare.remove, systemImage: "trash") { model.toggleCompared(item.unit.number) }.labelStyle(.iconOnly)
+                Button(Strings.Compare.remove, systemImage: Symbols.remove) { model.toggleCompared(item.unit.number) }.labelStyle(.iconOnly)
             }
             .font(Typography.detail)
             .buttonStyle(.borderless)

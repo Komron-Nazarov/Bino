@@ -27,7 +27,7 @@ struct SalesPanel: View {
                     ChoiceBar(options: BoardStyle.allCases, selection: $model.boardStyle) {
                         $0 == .house ? Strings.Sales.onHouse : Strings.Sales.grid
                     }
-                    .background(theme.muted, in: Capsule())
+                    .background(theme.muted, in: Shapes.tag)
                     Button(Strings.Sales.filters) { model.sheet = .filters }
                         .buttonStyle(.pill)
                     Spacer(minLength: 0)
@@ -74,10 +74,10 @@ struct UnitCard: View {
                 .accessibilityLabel(Strings.Sales.spoken(item))
                 .accessibilityAddTraits(.isHeader)
                 Button { model.selectedNumber = nil } label: {
-                    Image(systemName: "xmark")
+                    Image(systemName: Symbols.close)
                         .font(Typography.control)
                         .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-                        .contentShape(Circle())
+                        .contentShape(Shapes.round)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Strings.Sales.close)
@@ -94,7 +94,7 @@ struct UnitCard: View {
                 Label(status, systemImage: item.status.symbol)
                     .font(Typography.detail)
                     .foregroundStyle(theme.textSecondary)
-                Button(Strings.Compare.title, systemImage: "rectangle.split.2x1") { model.compare(item.unit.number) }
+                Button(Strings.Compare.title, systemImage: Symbols.compare) { model.compare(item.unit.number) }
                     .buttonStyle(.pill)
             }
         }

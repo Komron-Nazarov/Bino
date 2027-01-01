@@ -38,9 +38,9 @@ struct TimelineBar: View {
             .minimumScaleFactor(Typography.minimumScale)
             if typeSize > .large { phase.font(Typography.detail) }
             HStack(spacing: 0) {
-                stepButton("chevron.left", label: Strings.TimelineBar.previous, offset: -1)
+                stepButton(Symbols.back, label: Strings.TimelineBar.previous, offset: -1)
                 slider
-                stepButton("chevron.right", label: Strings.TimelineBar.next, offset: 1)
+                stepButton(Symbols.forward, label: Strings.TimelineBar.next, offset: 1)
             }
         }
     }

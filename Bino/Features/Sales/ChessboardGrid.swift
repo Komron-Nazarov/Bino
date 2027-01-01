@@ -17,8 +17,8 @@ struct ChessboardGrid: View {
             }
             .padding(Metrics.Space.m)
         }
-        .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
+        .glassPanel(in: Shapes.panel)
+        .clipShape(Shapes.panel)
         .dynamicTypeSize(...Typography.barLimit)
     }
 
@@ -53,7 +53,7 @@ struct ChessboardGrid: View {
     }
 
     private func cell(_ item: BoardUnit) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.cellRadius, style: .continuous)
+        let shape = Shapes.cell
         let isSelected = model.selectedNumber == item.unit.number
         let isMatching = model.filter.matches(item)
         return Button {
@@ -110,7 +110,7 @@ struct FloorJumps<Content: View>: View {
                                         .font(Typography.control.monospacedDigit())
                                         .foregroundStyle(theme.text)
                                         .frame(minWidth: Metrics.touchTarget, minHeight: Metrics.touchTarget)
-                                        .background(theme.muted, in: Capsule())
+                                        .background(theme.muted, in: Shapes.tag)
                                         .accessibilityLabel(Strings.Plan.floor(floor))
                                 }
                             }

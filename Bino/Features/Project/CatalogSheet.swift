@@ -35,7 +35,7 @@ struct CatalogSheet: View {
     private func card(_ type: HouseType) -> some View {
         let house = House(config: ProjectConfig(type: type))
         let isSelected = model.config.typeID == type.id
-        let shape = RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous)
+        let shape = Shapes.card
         return Button {
             model.choose(type)
             dismiss()
@@ -44,7 +44,7 @@ struct CatalogSheet: View {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
                     .overlay { Image("House-\(type.id)").resizable().scaledToFill() }
-                    .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous))
+                    .clipShape(Shapes.card)
                     .padding(.bottom, Metrics.Space.xs)
                     .accessibilityHidden(true)
                     .layoutPriority(1)

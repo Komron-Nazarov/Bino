@@ -26,7 +26,7 @@ struct HouseSketch: View {
                     x: shift + (box.left - left) * scale, y: size.height - Double(part.baseFloor + built) * House.floorHeight * scale,
                     width: box.width * scale, height: Double(built) * House.floorHeight * scale
                 )
-                context.fill(Path(frame), with: .color(isFinished ? wall : Color("Scene/Concrete")))
+                context.fill(Path(frame), with: .color(isFinished ? wall : SceneTheme.concrete))
                 context.stroke(Path(frame), with: .color(detail), lineWidth: Metrics.hairline)
                 let columns = max(2, Int(box.width / 4)), floor = House.floorHeight * scale, step = frame.width / Double(columns)
                 for row in 0..<built {
@@ -35,7 +35,7 @@ struct HouseSketch: View {
                             x: frame.minX + step * (Double(column) + 0.24), y: frame.minY + floor * (Double(row) + 0.2),
                             width: step * 0.52, height: floor * 0.55
                         )
-                        context.fill(Path(window), with: .color(Color("Scene/Glass")))
+                        context.fill(Path(window), with: .color(SceneTheme.glass))
                     }
                 }
                 guard isFinished else { continue }
@@ -46,7 +46,7 @@ struct HouseSketch: View {
                     roof.addLine(to: CGPoint(x: frame.maxX, y: frame.minY))
                     context.fill(roof, with: .color(detail))
                 } else {
-                    let color = look.roof == .garden ? Color("Scene/Leaves") : detail
+                    let color = look.roof == .garden ? SceneTheme.leaves : detail
                     context.fill(
                         Path(CGRect(x: frame.minX, y: frame.minY - scale, width: frame.width, height: scale * 1.2)), with: .color(color)
                     )

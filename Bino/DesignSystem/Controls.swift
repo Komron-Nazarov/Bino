@@ -13,9 +13,9 @@ struct PillButtonStyle: ButtonStyle {
             .foregroundStyle(isMain ? theme.onGold : theme.text)
             .padding(.horizontal, Metrics.Space.l)
             .frame(minHeight: Metrics.touchTarget)
-            .background(isMain ? theme.gold : theme.muted, in: Capsule())
+            .background(isMain ? theme.gold : theme.muted, in: Shapes.button)
             .opacity(configuration.isPressed || !isEnabled ? Metrics.pressedOpacity : 1)
-            .contentShape(Capsule())
+            .contentShape(Shapes.button)
     }
 }
 
@@ -47,8 +47,8 @@ struct ChoiceBar<Value: Hashable>: View {
                         .foregroundStyle(isSelected ? theme.text : theme.textSecondary)
                         .padding(.horizontal, isStretched ? Metrics.Space.s : Metrics.Space.m)
                         .frame(maxWidth: isStretched ? .infinity : nil, minHeight: Metrics.touchTarget)
-                        .background(isSelected ? theme.muted : .clear, in: Capsule())
-                        .contentShape(Capsule())
+                        .background(isSelected ? theme.muted : .clear, in: Shapes.button)
+                        .contentShape(Shapes.button)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -90,11 +90,11 @@ struct IconButton: View {
                 .font(Typography.control)
                 .foregroundStyle(isOn ? theme.onAccent : theme.text)
                 .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-                .background(isOn ? theme.accentText : .clear, in: Circle())
-                .contentShape(Circle())
+                .background(isOn ? theme.accentText : .clear, in: Shapes.round)
+                .contentShape(Shapes.round)
         }
         .buttonStyle(.plain)
-        .glassPanel(in: Circle())
+        .glassPanel(in: Shapes.round)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
@@ -112,7 +112,7 @@ struct StepPill: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            button("minus", offset: -1)
+            button(Symbols.less, offset: -1)
             if range.count > Self.longRange {
                 Button { draft = Double(value) } label: { label.frame(minHeight: Metrics.touchTarget).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
@@ -120,9 +120,9 @@ struct StepPill: View {
             } else {
                 label
             }
-            button("plus", offset: 1)
+            button(Symbols.more, offset: 1)
         }
-        .background(theme.muted, in: Capsule())
+        .background(theme.muted, in: Shapes.button)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue("\(value)")
@@ -190,7 +190,7 @@ struct InfoRow: View {
                 .foregroundStyle(theme.textSecondary)
             Spacer(minLength: Metrics.Space.s)
             if isWarning {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: Symbols.warning)
                     .foregroundStyle(theme.accent)
                     .accessibilityHidden(true)
             }

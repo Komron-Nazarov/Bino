@@ -30,7 +30,7 @@ struct TopBar: View {
             VStack(spacing: Metrics.Space.s) {
                 menu
                 if model.mode != .apartment { WeatherButton(model: model) }
-                if model.mode == .project, settings.showsScene { IconButton(symbol: "play.fill", title: Strings.Show.title, action: present) }
+                if model.mode == .project, settings.showsScene { IconButton(symbol: Symbols.play, title: Strings.Show.title, action: present) }
             }
         }
         .dynamicTypeSize(...Typography.barLimit)
@@ -43,30 +43,30 @@ struct TopBar: View {
                 ForEach(Role.allCases) { Text(Strings.role($0)).tag($0) }
             }
             .pickerStyle(.inline)
-            if settings.showsScene { Button(Strings.Show.title, systemImage: "play.rectangle", action: present) }
+            if settings.showsScene { Button(Strings.Show.title, systemImage: Symbols.presentation, action: present) }
             if let number = model.selectedNumber, model.mode == .apartment || model.mode == .sales {
-                if model.mode == .apartment { Button(Strings.Show.share, systemImage: "square.and.arrow.up") { model.sheet = .share } }
-                Button(Strings.Compare.title, systemImage: "rectangle.split.2x1") { model.compare(number) }
+                if model.mode == .apartment { Button(Strings.Show.share, systemImage: Symbols.share) { model.sheet = .share } }
+                Button(Strings.Compare.title, systemImage: Symbols.compare) { model.compare(number) }
             }
-            Button(Strings.allTools, systemImage: "slider.horizontal.3") { model.sheet = .more }
+            Button(Strings.allTools, systemImage: Symbols.tools) { model.sheet = .more }
             // Inside a flat the hour slider does this.
             if model.mode != .apartment {
-                Picker(Strings.neighbours, systemImage: "building.2", selection: $settings.neighbours) {
+                Picker(Strings.neighbours, systemImage: Symbols.building, selection: $settings.neighbours) {
                     ForEach(NeighbourMode.allCases, id: \.self) { Text(Strings.neighbours($0)).tag($0) }
                 }
                 .pickerStyle(.menu)
-                Button(model.isEvening ? Strings.Light.day : Strings.Light.evening, systemImage: model.isEvening ? "sun.max" : "moon") { model.toggleEvening() }
+                Button(model.isEvening ? Strings.Light.day : Strings.Light.evening, systemImage: model.isEvening ? Symbols.sun : Symbols.moon) { model.toggleEvening() }
             }
-            Button(Strings.Settings.title, systemImage: "gearshape") { model.sheet = .settings }
+            Button(Strings.Settings.title, systemImage: Symbols.settings) { model.sheet = .settings }
         } label: {
-            Image(systemName: "line.3.horizontal")
+            Image(systemName: Symbols.menu)
                 .font(Typography.control)
                 .foregroundStyle(theme.text)
                 .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-                .contentShape(Circle())
+                .contentShape(Shapes.round)
         }
         .buttonStyle(.plain)
-        .glassPanel(in: Circle())
+        .glassPanel(in: Shapes.round)
         .accessibilityLabel(Strings.menu)
     }
 }

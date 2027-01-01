@@ -94,6 +94,8 @@ struct UnitCard: View {
                 Label(status, systemImage: item.status.symbol)
                     .font(Typography.detail)
                     .foregroundStyle(theme.textSecondary)
+                Button(Strings.Compare.title, systemImage: "rectangle.split.2x1") { model.compare(item.unit.number) }
+                    .buttonStyle(.pill)
             }
         }
     }

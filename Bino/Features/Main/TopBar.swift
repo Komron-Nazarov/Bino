@@ -5,6 +5,7 @@ struct TopBar: View {
     @Environment(\.theme) private var theme
     @Environment(AppSettings.self) private var settings
     @Bindable var model: MainViewModel
+    let present: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.Space.s) {
@@ -29,6 +30,7 @@ struct TopBar: View {
             VStack(spacing: Metrics.Space.s) {
                 menu
                 if model.mode != .apartment { WeatherButton(model: model) }
+                if model.mode == .project, settings.showsScene { IconButton(symbol: "play.fill", title: Strings.Show.title, action: present) }
             }
         }
         .dynamicTypeSize(...Typography.barLimit)
@@ -41,6 +43,11 @@ struct TopBar: View {
                 ForEach(Role.allCases) { Text(Strings.role($0)).tag($0) }
             }
             .pickerStyle(.inline)
+            if settings.showsScene { Button(Strings.Show.title, systemImage: "play.rectangle", action: present) }
+            if let number = model.selectedNumber, model.mode == .apartment || model.mode == .sales {
+                if model.mode == .apartment { Button(Strings.Show.share, systemImage: "square.and.arrow.up") { model.sheet = .share } }
+                Button(Strings.Compare.title, systemImage: "rectangle.split.2x1") { model.compare(number) }
+            }
             Button(Strings.allTools, systemImage: "slider.horizontal.3") { model.sheet = .more }
             // Inside a flat the hour slider does this.
             if model.mode != .apartment {

@@ -40,6 +40,7 @@ struct CatalogSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous))
                     .padding(.bottom, Metrics.Space.xs)
                     .accessibilityHidden(true)
+                    .layoutPriority(1)
                 Text(type.name)
                     .font(Typography.control)
                 Text("\(Formats.counted(house.maxFloors, "этаж", "этажа", "этажей")) · \(Strings.Project.units(house))")
@@ -48,6 +49,7 @@ struct CatalogSheet: View {
                 Text(type.summary)
                     .font(Typography.detail)
                     .foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxHeight: .infinity, alignment: .top)
             }
             .multilineTextAlignment(.leading)

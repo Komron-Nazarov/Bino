@@ -18,6 +18,11 @@ struct ApartmentPanel: View {
                         PanelTitle(title: Strings.Sales.title(item.unit), detail: detail(item))
                         SunTools(model: model, apartment: apartment)
                         WalkTools(apartment: apartment, scene: scene)
+                        ButtonRow {
+                            Button(Strings.Show.shareShort, systemImage: "square.and.arrow.up") { model.sheet = .share }
+                            Button(Strings.Compare.short, systemImage: "rectangle.split.2x1") { model.compare(item.unit.number) }
+                        }
+                        .buttonStyle(.pill)
                     }
                 case .plan where apartment.scope != .flat: ScopePanel(model: model, apartment: apartment)
                 case .plan:

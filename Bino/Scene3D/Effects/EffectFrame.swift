@@ -29,6 +29,8 @@ struct EffectFrame: Sendable {
 final class EffectState: Sendable {
     private let frame = OSAllocatedUnfairLock(initialState: EffectFrame())
 
+    let photo = PhotoRequest()
+
     var current: EffectFrame { frame.withLock { $0 } }
     func update(_ change: @Sendable (inout EffectFrame) -> Void) { frame.withLock { change(&$0) } }
 }

@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 enum MainSheet: String, Identifiable {
-    case more, settings, catalog, facade, filters, materials
+    case more, settings, catalog, facade, filters, materials, share, compare
 
     var id: Self { self }
 }
@@ -31,6 +31,7 @@ final class MainViewModel {
         didSet {
             guard config != oldValue else { return }
             store.config = config
+            if config.building != oldValue.building { compared = [] }
             if config.typeID != oldValue.typeID { (selectedNumber, filter) = (nil, UnitFilter()) }
             replan()
         }
@@ -73,6 +74,7 @@ final class MainViewModel {
         if mode == .apartment, selectedNumber == nil { selectFirstFree() }
         #if DEBUG
         sheet = UserDefaults.standard.string(forKey: "sheet").flatMap(MainSheet.init)
+        compared = (UserDefaults.standard.string(forKey: "compared") ?? "").split(separator: ",").compactMap { Int($0) }
         #endif
     }
 
@@ -98,6 +100,9 @@ final class MainViewModel {
         stopSimulation()
         show(month: month + offset)
     }
+
+    // The show moves the months by itself and leaves the saved month alone.
+    func present(position: Double) { self.position = min(max(position, 0), Double(timeline.lastMonth)) }
 
     private func show(month: Int) {
         position = Double(timeline.clamped(month))
@@ -204,6 +209,33 @@ final class MainViewModel {
     func selectFirstFree() {
         let height = Double(plan.house.maxFloors) * 0.64, free = units.filter { $0.status == .free }
         selectedNumber = (free.isEmpty ? units : free).min { abs(Double($0.unit.floor) - height) < abs(Double($1.unit.floor) - height) }?.unit.number
+    }
+
+    // MARK: Comparing
+
+    static let compareLimit = 3
+    private(set) var compared: [Int] = []
+    var comparedUnits: [BoardUnit] { compared.compactMap { number in spaces.first { $0.unit.number == number } } }
+
+    func toggleCompared(_ number: Int) {
+        if compared.contains(number) { compared.removeAll { $0 == number } } else { compared = Array((compared + [number]).suffix(Self.compareLimit)) }
+    }
+
+    func compare(_ number: Int) {
+        if !compared.contains(number) { toggleCompared(number) }
+        sheet = .compare
+    }
+
+    // Free flats of about the same size first.
+    var suggestedUnits: [BoardUnit] {
+        let size = comparedUnits.last?.area ?? selectedUnit?.area ?? 60
+        let free = units.filter { $0.status == .free && !compared.contains($0.unit.number) }.sorted { (abs($0.area - size), $0.price) < (abs($1.area - size), $1.price) }
+        return Array((free.isEmpty ? units.filter { !compared.contains($0.unit.number) } : free).prefix(4))
+    }
+
+    func winterSun(_ unit: BinoCore.Unit) -> Int {
+        let date = date(.december)
+        return Insolation.minutes(year: date.year, month: date.month, day: date.day, facadeAzimuth: azimuth(unit), floor: unit.floor)
     }
 
     var apartmentKey: String { selectedNumber.flatMap(plan.house.space).map { ApartmentViewModel.key($0, typeID: config.typeID) } ?? "" }

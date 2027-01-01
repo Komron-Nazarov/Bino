@@ -389,9 +389,22 @@ final class SceneController {
     func endDrag() { camera.release() }
 
     // Slow pass around the house.
-    func startFlight() {
+    // The frame on the screen without panels; nil when the effects are off.
+    func photo() async -> CGImage? {
+        guard showsEffects, isShown else { return nil }
+        let request = effects.photo
+        return await withCheckedContinuation { next in
+            request.ask { next.resume(returning: $0) }
+            Task {
+                try? await Task.sleep(for: Motion.photoLimit)
+                request.take()?(nil)
+            }
+        }
+    }
+
+    func startFlight(duration: Double = Motion.flightDuration) {
         guard let house, applied?.interior == nil, !reduceMotion else { return }
-        camera.tour(around: opening(house.house), duration: Motion.flightDuration)
+        camera.tour(around: opening(house.house), duration: duration)
     }
 
     func followMotion(_ isOn: Bool) { motion.run(isOn) }

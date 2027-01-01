@@ -4,9 +4,11 @@ struct MainView: View {
     var onReady: () -> Void = {}
     @Environment(AppSettings.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
     @State private var model = MainViewModel()
     @State private var apartment = ApartmentViewModel()
     @State private var scene = SceneController()
+    @State private var show = Presentation()
 
     var body: some View {
         ZStack {
@@ -18,7 +20,7 @@ struct MainView: View {
                     withAnimation(Motion.interface(reduceMotion: reduceMotion)) { apartment.chooseFinish(part, at: point) }
                 } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() } onCancel: { apartment.cancelDrag() }
                     .ignoresSafeArea()
-                if model.mode != .apartment, scene.southPose != nil {
+                if !show.isOn, model.mode != .apartment, scene.southPose != nil {
                     NeighbourLabel(scene: scene).ignoresSafeArea()
                 }
                 if model.mode == .apartment, apartment.showsRuler, apartment.tab == .walk, scene.isWalking {
@@ -34,7 +36,7 @@ struct MainView: View {
                 }
             }
             VStack(spacing: Metrics.Space.s) {
-                TopBar(model: model)
+                TopBar(model: model) { show.start(model, apartment, scene, reduceMotion: reduceMotion) }
                 #if DEBUG
                 if settings.showsScene { FrameRateLabel(scene: scene) }
                 #endif
@@ -61,14 +63,25 @@ struct MainView: View {
             #if DEBUG
             .opacity(UserDefaults.standard.bool(forKey: "portrait") ? 0 : 1)
             #endif
+            .opacity(show.isOn ? 0 : 1)
+            .allowsHitTesting(!show.isOn)
+            .accessibilityHidden(show.isOn)
+            PresentationView(show: show, model: model, apartment: apartment)
         }
         .task(id: model.apartmentKey) { apartment.open(model.selectedNumber.flatMap(model.plan.house.space), in: model.plan.house) }
         .onChange(of: model.config) { apartment.adopt(model.plan.house) }
         .onChange(of: apartment.sharedSides) { _, sides in if let unit = apartment.unit, unit.number == model.selectedNumber { model.share(unit, sides: sides) } }
         .task { await settings.watchTemperature() }
-        .onChange(of: scene.isShown || !settings.showsScene, initial: true) { _, isReady in if isReady { onReady() } }
+        .onChange(of: scene.isShown || !settings.showsScene, initial: true) { _, isReady in
+            if isReady { onReady() }
+            #if DEBUG
+            if isReady, UserDefaults.standard.bool(forKey: "show") { show.start(model, apartment, scene, reduceMotion: reduceMotion) }
+            #endif
+        }
+        .onChange(of: phase) { if phase == .background, show.isOn { show.stop(model, apartment) } }
         // A finished step needs no hint any more.
         .onChange(of: model.mode) { old, new in
+            if show.isOn { return }
             settings.seenHints.insert(old)
             apartment.finishEditing()
             if new == .apartment, model.light.isEvening { apartment.sunMinutes = MainViewModel.lateHour }
@@ -82,6 +95,8 @@ struct MainView: View {
                 case .catalog: CatalogSheet(model: model)
                 case .facade: FacadeSheet(model: model, apartment: apartment)
                 case .filters: FilterSheet(model: model)
+                case .share: ShareSheet(model: model, apartment: apartment, scene: scene)
+                case .compare: CompareSheet(model: model, apartment: apartment)
                 case .materials: MaterialsSheet(model: model, apartment: apartment)
                 }
             }

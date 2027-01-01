@@ -17,7 +17,7 @@ struct PostEffect: PostProcessEffect, @unchecked Sendable {
         let source = context.sourceColorTexture, target = context.targetColorTexture
         let isDone = chain?.encode(
             from: source, depth: context.sourceDepthTexture, to: target, projection: context.projection,
-            time: Float(context.time.truncatingRemainder(dividingBy: 3_600)), frame: state.current, in: context.commandBuffer
+            time: Float(context.time.truncatingRemainder(dividingBy: 3_600)), frame: state.current, photo: state.photo, in: context.commandBuffer
         ) ?? false
         guard !isDone else { return }
         // Without the effects the picture still has to reach the screen.

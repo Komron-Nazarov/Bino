@@ -81,7 +81,7 @@ final class PostChain {
     // False means that nothing was encoded.
     func encode(
         from source: any MTLTexture, depth: any MTLTexture, to target: any MTLTexture, projection: float4x4, time: Float,
-        frame: EffectFrame, in buffer: any MTLCommandBuffer
+        frame: EffectFrame, photo: PhotoRequest? = nil, in buffer: any MTLCommandBuffer
     ) -> Bool {
         guard Self.canDraw(from: source, to: target), let sourceLinear = Self.isLinear(source.pixelFormat),
               let targetLinear = Self.isLinear(target.pixelFormat), pipeline("screen", target.pixelFormat) != nil,
@@ -139,7 +139,18 @@ final class PostChain {
             draw("shrink", [work.glow], to: work.small, &settings, buffer)
             blur.encode(commandBuffer: buffer, sourceTexture: work.small, destinationTexture: work.wide)
         }
-        return draw(hasDepth ? "screen" : "flatScreen", [source, work.distance, work.softShade, work.mirror, work.glow, depth, work.wide, work.rays, work.soft, lookup], to: target, &settings, buffer)
+        let pass = hasDepth ? "screen" : "flatScreen"
+        let parts = [source, work.distance, work.softShade, work.mirror, work.glow, depth, work.wide, work.rays, work.soft, lookup]
+        if let answer = photo?.take() {
+            var copy = settings
+            copy.glow.w = 0
+            if let print = PhotoRequest.texture(like: source, device: device), draw(pass, parts, to: print, &copy, buffer) {
+                buffer.addCompletedHandler { _ in answer(PhotoRequest.image(print)) }
+            } else {
+                answer(nil)
+            }
+        }
+        return draw(pass, parts, to: target, &settings, buffer)
     }
 
     // Kept between frames; the simulator cannot draw into temporary images.

@@ -10,6 +10,7 @@ enum Strings {
     static let moreTools = "Показать все инструменты"
     static let lessTools = "Свернуть панель"
     static let selected = "Выбрано"
+    static let appName = "Bino"
     static let flight = "Облёт дома"
     static let loading = "Готовим 3D-сцену"
 
@@ -413,6 +414,40 @@ enum Strings {
             case nil: "Дальше нельзя, \(owner): стены сойдутся"
             }
         }
+    }
+
+    enum Show {
+        static let title = "Презентация"
+        static let stop = "Закончить показ"
+        static let next = "Дальше"
+        static let construction = "Как он строится"
+        static let evening = "Вечером"
+        static let share = "Поделиться квартирой"
+        static let shareShort = "Поделиться"
+        static let picture = "Отправить картинкой"
+        static let document = "Отправить PDF"
+        static let failed = "Карточка не получилась, попробуйте ещё раз"
+        static let shareNote = "На снимке то, что сейчас на экране. Карточка уходит только туда, куда вы её отправите"
+
+        static func view(_ floor: Int) -> String { "Вид с \(floor) этажа" }
+        static func windows(_ side: Side) -> String { "окна на \(Strings.side(side))" }
+    }
+
+    enum Compare {
+        static let title = "Сравнить квартиры"
+        static let short = "Сравнить"
+        static let empty = "Выберите две или три квартиры"
+        static let add = "Добавить к сравнению"
+        static let remove = "Убрать"
+        static let best = "Лучше"
+        static let price = "Цена"
+        static let sun = "Солнце 21 декабря"
+        static let view = "Вид из окна"
+        static let place = "Где"
+        static let rooms = "Что внутри"
+        static let status = "Статус"
+
+        static func height(_ metres: Double) -> String { "\(Int(metres.rounded())) м над землёй" }
     }
 
     enum Bill {

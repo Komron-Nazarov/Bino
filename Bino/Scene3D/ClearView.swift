@@ -1,7 +1,6 @@
 import BinoCore
 import RealityKit
 import simd
-import UIKit
 
 enum NeighbourMode: String, CaseIterable { case auto, all, hidden }
 

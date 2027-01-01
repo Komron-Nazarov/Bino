@@ -24,7 +24,15 @@ struct ApartmentPanel: View {
                         PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
                         if scene.environment != nil { PlanSwitch(apartment: apartment) }
                     }
-                    PlanTools(model: apartment)
+                    if apartment.isEditing {
+                        PlanTools(model: apartment)
+                        EditingEnd(apartment: apartment)
+                    } else {
+                        Button { apartment.startEditing() } label: {
+                            Label(Strings.Apartment.edit, systemImage: "pencil").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.mainPill)
+                    }
                 case .view: ViewTools(model: model, apartment: apartment)
                 }
             }
@@ -48,6 +56,37 @@ struct PlanSwitch: View {
     var body: some View {
         ChoiceBar(options: [false, true], selection: $apartment.showsModel) { $0 ? Strings.Apartment.model : Strings.Apartment.flat }
             .background(theme.muted, in: Capsule())
+    }
+}
+
+// The way out of editing: keep everything or nothing.
+struct EditingEnd: View {
+    let apartment: ApartmentViewModel
+
+    var body: some View {
+        HStack(spacing: Metrics.Space.s) {
+            Button { apartment.cancelEditing() } label: { Text(Strings.Apartment.undoAll).frame(maxWidth: .infinity) }
+                .buttonStyle(.pill)
+                .disabled(!apartment.canUndo)
+            Button { apartment.finishEditing() } label: { Text(Strings.done).frame(maxWidth: .infinity) }
+                .buttonStyle(.mainPill)
+        }
+    }
+}
+
+// Says that the plan is open for changes and how the fingers work.
+struct EditingBadge: View {
+    @Environment(\.theme) private var theme
+    let isModel: Bool
+
+    var body: some View {
+        Label(isModel ? Strings.Apartment.editHintModel : Strings.Apartment.dragHint, systemImage: "pencil")
+            .font(Typography.detail)
+            .foregroundStyle(theme.onAccent)
+            .padding(.horizontal, Metrics.Space.m)
+            .padding(.vertical, Metrics.Space.s)
+            .background(theme.accent, in: Capsule())
+            .dynamicTypeSize(...Typography.barLimit)
     }
 }
 
@@ -93,7 +132,7 @@ struct PlanTools: View {
         } label: {
             Text(Strings.Apartment.add)
         }
-        .buttonStyle(.mainPill)
+        .buttonStyle(.pill)
     }
 
     @ViewBuilder
@@ -145,6 +184,9 @@ struct PlanCard: View {
         }
         .padding(Metrics.Space.s)
         .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
+        .overlay {
+            if model.isEditing { RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous).strokeBorder(theme.accent, lineWidth: Metrics.editBorder) }
+        }
         .dynamicTypeSize(...Typography.barLimit)
     }
 }
@@ -178,6 +220,38 @@ struct ApartmentMore: View {
         } footer: {
             SectionHeader(text: Strings.Apartment.sunNote)
         }
+        if apartment.isEditing {
+            layoutTools(low, high)
+        } else {
+            Section {
+                Button(Strings.Apartment.editPlan, systemImage: "pencil") {
+                    apartment.tab = .plan
+                    apartment.startEditing()
+                }
+            }
+        }
+        Section {
+            if apartment.issueCount == 0 {
+                Label(Strings.Apartment.allGood, systemImage: "checkmark.circle")
+            }
+            ForEach(apartment.report.flatIssues, id: \.self) { warning(Strings.issue($0)) }
+            ForEach(Array(apartment.report.rooms.enumerated()), id: \.offset) { _, room in
+                ForEach(room.issues, id: \.self) { warning("\(Strings.room(room.kind)): \(Strings.issue($0))") }
+            }
+            ForEach(apartment.items.filter { !apartment.placementIssues($0).isEmpty }) { item in
+                let reasons = apartment.placementIssues(item).map(Strings.placement).sorted().joined(separator: ", ")
+                warning("\(Strings.furniture(item.kind)) \(reasons)")
+            }
+        } header: {
+            SectionHeader(text: Strings.Apartment.checks)
+        } footer: {
+            SectionHeader(text: Strings.Apartment.rulesNote)
+        }
+    }
+
+    // Layout, size and ready furniture change the plan, so they wait for «Изменить».
+    @ViewBuilder
+    private func layoutTools(_ low: Point, _ high: Point) -> some View {
         Section {
             Menu(Strings.Apartment.presets) {
                 ForEach(Layouts.all) { layout in
@@ -201,23 +275,6 @@ struct ApartmentMore: View {
             }
         } header: {
             SectionHeader(text: Strings.Apartment.size)
-        }
-        Section {
-            if apartment.issueCount == 0 {
-                Label(Strings.Apartment.allGood, systemImage: "checkmark.circle")
-            }
-            ForEach(apartment.report.flatIssues, id: \.self) { warning(Strings.issue($0)) }
-            ForEach(Array(apartment.report.rooms.enumerated()), id: \.offset) { _, room in
-                ForEach(room.issues, id: \.self) { warning("\(Strings.room(room.kind)): \(Strings.issue($0))") }
-            }
-            ForEach(apartment.items.filter { !apartment.placementIssues($0).isEmpty }) { item in
-                let reasons = apartment.placementIssues(item).map(Strings.placement).sorted().joined(separator: ", ")
-                warning("\(Strings.furniture(item.kind)) \(reasons)")
-            }
-        } header: {
-            SectionHeader(text: Strings.Apartment.checks)
-        } footer: {
-            SectionHeader(text: Strings.Apartment.rulesNote)
         }
         Section {
             Button(Strings.Apartment.readyFurniture) { apartment.furnish() }

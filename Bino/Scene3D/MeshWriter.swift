@@ -316,6 +316,35 @@ struct MeshWriter {
     }
 
     @MainActor
+    // Everything under a height; what crosses it is cut off straight.
+    func cut(at height: Float) -> MeshWriter {
+        var result = MeshWriter()
+        typealias Corner = (position: Vector, normal: Vector, uv: SIMD2<Float>)
+        for start in stride(from: 0, to: indices.count, by: 3) {
+            let corners = (0..<3).map { offset -> Corner in
+                let index = Int(indices[start + offset])
+                return (positions[index], normals[index], uvs[index])
+            }
+            var kept: [Corner] = []
+            for index in 0..<3 {
+                let a = corners[index], b = corners[(index + 1) % 3]
+                if a.position.y <= height { kept.append(a) }
+                guard (a.position.y <= height) != (b.position.y <= height) else { continue }
+                let share = (height - a.position.y) / (b.position.y - a.position.y)
+                kept.append((a.position + (b.position - a.position) * share, a.normal + (b.normal - a.normal) * share, a.uv + (b.uv - a.uv) * share))
+            }
+            guard kept.count > 2 else { continue }
+            let base = UInt32(result.positions.count)
+            for corner in kept {
+                result.positions.append(corner.position)
+                result.normals.append(corner.normal)
+                result.uvs.append(corner.uv)
+            }
+            for index in 1..<UInt32(kept.count - 1) { result.indices += [base, base + index, base + index + 1] }
+        }
+        return result
+    }
+
     func mesh() throws -> MeshResource {
         var descriptor = MeshDescriptor()
         descriptor.positions = MeshBuffers.Positions(positions)

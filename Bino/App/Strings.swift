@@ -445,6 +445,10 @@ enum Strings {
         static let level = "Уровень"
         static let plan = "План квартиры"
         static let drawWall = "Проведите пальцем там, где нужна стена"
+        static let edit = "Изменить"
+        static let editPlan = "Изменить планировку и мебель"
+        static let undoAll = "Отменить всё"
+        static let editHintModel = "Одним пальцем мебель, двумя поворот"
         static let dragHint = "Тяните стены, окна, двери и мебель"
         static let cancel = "Отмена"
 

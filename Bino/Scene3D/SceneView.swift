@@ -12,11 +12,13 @@ struct SceneView: View {
     let onGrab: (Point) -> Bool
     let onCarry: (Point) -> Void
     let onDrop: () -> Void
+    let onCancel: () -> Void
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lastDrag = CGSize.zero
     @State private var zoomStart: Float?
     @State private var isCarrying = false
+    @State private var isTurning = false
 
     @State private var shown = Shown()
 
@@ -36,6 +38,17 @@ struct SceneView: View {
                 .gesture(taps(in: frame.size))
                 .gesture(drag(in: frame.size).simultaneously(with: zoom))
                 .simultaneousGesture(hold(in: frame.size))
+                .gesture(TwoFingerPan(isOn: input.interior?.view == .plan) { step in
+                    if !isTurning {
+                        isTurning = true
+                        if isCarrying { onCancel() }
+                        isCarrying = false
+                    }
+                    controller.drag(x: Float(step.x) * Self.turnPerPoint, y: Float(step.y) * Self.turnPerPoint)
+                } onEnd: {
+                    isTurning = false
+                    controller.endDrag()
+                })
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width / max($0.size.height, 1) } action: { controller.camera.aspect = Float($0) }
         .accessibilityHidden(true)
@@ -100,6 +113,8 @@ struct SceneView: View {
     private func drag(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { value in
+                defer { lastDrag = value.translation }
+                guard !isTurning else { return }
                 if lastDrag == .zero, input.interior?.view == .plan, let point = controller.floorPoint(at: value.startLocation, in: size) {
                     isCarrying = onGrab(point)
                 }
@@ -111,7 +126,6 @@ struct SceneView: View {
                         y: Float(value.translation.height - lastDrag.height) * Self.turnPerPoint
                     )
                 }
-                lastDrag = value.translation
             }
             .onEnded { _ in
                 if isCarrying { onDrop() } else { controller.endDrag() }
@@ -127,6 +141,36 @@ struct SceneView: View {
                 controller.camera.zoom(from: start, by: Float(value.magnification))
             }
             .onEnded { _ in zoomStart = nil }
+    }
+}
+
+// Two fingers turn the model while one of them may hold furniture.
+private struct TwoFingerPan: UIGestureRecognizerRepresentable {
+    let isOn: Bool
+    let onStep: (CGPoint) -> Void
+    let onEnd: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        (pan.minimumNumberOfTouches, pan.maximumNumberOfTouches, pan.delegate, pan.isEnabled) = (2, 2, context.coordinator, isOn)
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) { pan.isEnabled = isOn }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        switch pan.state {
+        case .began, .changed:
+            onStep(pan.translation(in: pan.view))
+            pan.setTranslation(.zero, in: pan.view)
+        default: onEnd()
+        }
     }
 }
 

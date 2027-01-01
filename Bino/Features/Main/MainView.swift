@@ -17,7 +17,7 @@ struct MainView: View {
                 } onPart: { part in
                     apartment.finishPart = part
                     withAnimation(Motion.interface(reduceMotion: reduceMotion)) { apartment.isChoosingFinish = true }
-                } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() }
+                } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() } onCancel: { apartment.cancelDrag() }
                     .ignoresSafeArea()
                 if model.mode != .apartment, scene.southPose != nil {
                     NeighbourLabel(scene: scene).ignoresSafeArea()
@@ -25,7 +25,7 @@ struct MainView: View {
                 if model.mode == .apartment, apartment.showsRuler, apartment.tab == .walk, scene.isWalking {
                     RulerOverlay(apartment: apartment, scene: scene).ignoresSafeArea()
                 }
-                if model.mode == .apartment, apartment.tab == .plan, apartment.showsModel, apartment.selection == nil, apartment.tool == .select {
+                if model.mode == .apartment, apartment.tab == .plan, apartment.showsModel, !apartment.isEditing {
                     ModelLabels(apartment: apartment, scene: scene).ignoresSafeArea()
                 }
                 if scene.isCrossing { SceneBackdrop().transition(.opacity) }
@@ -43,6 +43,7 @@ struct MainView: View {
                     ChessboardGrid(model: model)
                 } else if model.mode == .apartment {
                     ApartmentTabBar(apartment: apartment)
+                    if apartment.isEditing { EditingBadge(isModel: apartment.showsModel && settings.showsScene) }
                     apartmentScene
                 } else {
                     Spacer(minLength: 0)
@@ -65,6 +66,7 @@ struct MainView: View {
         // A finished step needs no hint any more.
         .onChange(of: model.mode) { old, new in
             settings.seenHints.insert(old)
+            apartment.finishEditing()
             if new == .apartment, model.light.isEvening { apartment.sunMinutes = MainViewModel.lateHour }
         }
         .animation(Motion.crossing, value: scene.isCrossing)

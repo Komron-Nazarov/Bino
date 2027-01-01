@@ -1,6 +1,7 @@
 import CoreGraphics
 
 enum Metrics {
+    static let editBorder: CGFloat = 2
     enum Space {
         static let xs: CGFloat = 4
         static let s: CGFloat = 8

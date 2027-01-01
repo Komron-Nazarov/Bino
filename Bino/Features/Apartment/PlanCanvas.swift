@@ -50,7 +50,7 @@ struct PlanCanvas: View {
 
     private var rooms: some View {
         ForEach(Array(model.report.rooms.enumerated()), id: \.offset) { _, room in
-            Button("\(Strings.room(room.kind)), \(Formats.area(room.shape.area))") { model.selection = .room(room.shape.label) }
+            Button("\(Strings.room(room.kind)), \(Formats.area(room.shape.area))") { if model.isEditing { model.selection = .room(room.shape.label) } }
                 .accessibilityValue(room.issues.map(Strings.issue).joined(separator: ", "))
         }
     }
@@ -63,7 +63,7 @@ struct PlanCanvas: View {
                 let start = transform.plan(value.startLocation), now = transform.plan(value.location)
                 let hasMoved = abs(value.translation.width) + abs(value.translation.height) > Metrics.Space.s
                 if case .none = action {
-                    guard hasMoved || model.tool == .wall else { return }
+                    guard model.isEditing, hasMoved || model.tool == .wall else { return }
                     frozen = transform
                     action = begin(at: start, reach: Metrics.planReach / transform.scale)
                 }
@@ -71,7 +71,9 @@ struct PlanCanvas: View {
             }
             .onEnded { value in
                 switch action {
-                case .none: model.selection = hit(transform.plan(value.location), reach: Metrics.planReach / transform.scale)
+                case .none:
+                    guard model.isEditing else { break }
+                    model.selection = hit(transform.plan(value.location), reach: Metrics.planReach / transform.scale)
                 case .draw:
                     if let draft { model.changeGraph { $0.addWall(from: draft.from, to: draft.to) } }
                     model.tool = .select

@@ -8,6 +8,8 @@ enum RoomSurface: Hashable {
 // Walls, floors and ceilings of one level in plan coordinates, y starts at the floor.
 struct RoomShell {
     static let slab: Float = 0.28
+    // Walls of the model seen from above.
+    static let modelHeight: Float = 1.2
 
     let graph: PlanGraph
     let ceiling: Float
@@ -288,10 +290,21 @@ struct RoomShell {
     }
 
     private mutating func addTop(_ wall: PlanWall) {
-        let line = graph.segment(wall), half = Float(wall.thickness) / 2
-        let a = Self.vector(line.start, ceiling), b = Self.vector(line.end, ceiling)
-        let along = normalize(b - a), side = Vector(-along.z, 0, along.x) * half, tail = along * half
-        tops.quad(a - tail + side, b + tail + side, b + tail - side, a - tail - side)
+        let line = graph.segment(wall), half = Float(wall.thickness) / 2, start = Self.vector(line.start, Self.modelHeight)
+        let along = normalize(Self.vector(line.end, Self.modelHeight) - start), side = Vector(-along.z, 0, along.x) * half, length = Float(line.length)
+        var gaps = graph.openings.filter { $0.wall == wall.id }.compactMap { item -> ClosedRange<Float>? in
+            guard let centre = graph.centre(of: item) else { return nil }
+            let middle = dot(Self.vector(centre, Self.modelHeight) - start, along), wide = Float(item.width) / 2
+            return (middle - wide)...(middle + wide)
+        }
+        gaps.sort { $0.lowerBound < $1.lowerBound }
+        gaps.append((length + half)...(length + half))
+        var from = -half
+        for gap in gaps {
+            let a = start + along * from, b = start + along * gap.lowerBound
+            if gap.lowerBound > from { tops.quad(a + side, b + side, b - side, a - side) }
+            from = gap.upperBound
+        }
     }
 
     // Outer skin and roof slab: nobody looks at them, they keep the sun out.

@@ -32,7 +32,7 @@ final class InteriorAssembly {
     private let materials: SceneMaterials
     private let sky: EnvironmentResource?
     private let days = Entity()
-    private let content = Entity(), shell = Entity(), cover = Entity(), tops = Entity(), furniture = Entity(), lights = Entity()
+    private let content = Entity(), shell = Entity(), cover = Entity(), tops = Entity(), low = Entity(), furniture = Entity(), lights = Entity()
     private var lamp: ModelEntity?
     private var glows: [Entity] = []
     private var doors: [(entity: Entity, centre: Point, closed: Float, swing: Float, share: Float)] = []
@@ -50,7 +50,7 @@ final class InteriorAssembly {
         self.sky = sky
         self.place = place
         self.materials = materials
-        for part in [shell, cover, tops, furniture, lights, days, mirrors] { content.addChild(part) }
+        for part in [shell, cover, tops, low, furniture, lights, days, mirrors] { content.addChild(part) }
         root.addChild(content)
         root.orientation = simd_quatf(angle: Float(place.rotation) * .pi / 180, axis: Vector(0, 1, 0))
     }
@@ -73,7 +73,8 @@ final class InteriorAssembly {
         }
         try placeFurniture(level.items)
         cover.isEnabled = input.view != .plan
-        tops.isEnabled = input.view == .plan
+        shell.isEnabled = input.view != .plan
+        for part in [tops, low] { part.isEnabled = input.view == .plan }
         // Without the ceiling the lamps hang higher, so the walls get no bright spots.
         let isModel = input.view == .plan
         for lamp in lights.children {
@@ -85,17 +86,16 @@ final class InteriorAssembly {
             beam.intensity = (Float(light.name) ?? 0) * (0.25 + 0.75 * daylight)
             light.components.set(beam)
         }
-        if isEvening != evening {
+        if isEvening != evening || (applied?.view == .plan) != isModel {
             isEvening = evening
             lights.isEnabled = evening
             days.isEnabled = !evening
             for glow in glows { glow.isEnabled = evening }
-            if let sky { content.components.set(ImageBasedLightComponent(source: .single(sky), intensityExponent: evening ? -1.55 : 1.15)) }
+            if let sky { content.components.set(ImageBasedLightComponent(source: .single(sky), intensityExponent: evening ? (isModel ? -0.8 : -1.55) : 1.15)) }
             lamp?.model?.materials = [evening ? UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.5)) : materials.plain(SceneColors.porcelain)]
         }
-        if input.view == .plan { for index in doors.indices { setDoor(index, to: 1) } }
         applied = input
-        for part in [shell, cover, furniture] { receiveLight(part) }
+        for part in [shell, cover, low, tops, furniture] { receiveLight(part) }
         try showMirrors(hasMirrors && input.view.isWalk ? level.items : [], input: input, isEvening: evening)
     }
 
@@ -236,7 +236,7 @@ final class InteriorAssembly {
     // MARK: Building
 
     private func rebuild(_ input: InteriorInput) throws {
-        for part in [shell, cover, tops, lights, days] { part.children.removeAll() }
+        for part in [shell, cover, tops, low, lights, days] { part.children.removeAll() }
         glows = []
         doors.removeAll()
         lamp = nil
@@ -250,6 +250,14 @@ final class InteriorAssembly {
                 if surface == .glow { glows.append(entity) }
                 parent.addChild(entity)
             }
+        }
+        // The model: the same walls up to the chest, with their outer side and the edge of the slab.
+        for (surface, writer) in rooms.inner.merging([.outside: rooms.cover[.outside] ?? MeshWriter()], uniquingKeysWith: { first, _ in first }) where ![.glow, .picture].contains(surface) {
+            let short = writer.cut(at: RoomShell.modelHeight)
+            guard !short.isEmpty else { continue }
+            let entity = ModelEntity(mesh: try short.mesh(), materials: [surface == .outside ? materials.indoor(materials.plain(SceneColors.porcelain, roughness: 0.9)) : material(surface, finishes)])
+            if [.glass, .shade, .sheer].contains(surface) { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+            low.addChild(entity)
         }
         if !rooms.tops.isEmpty {
             tops.addChild(ModelEntity(mesh: try rooms.tops.mesh(), materials: [materials.plain(SceneColors.screen.mixed(with: SceneColors.fabric, 0.25))]))

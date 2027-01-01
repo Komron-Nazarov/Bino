@@ -101,9 +101,11 @@ final class ApartmentViewModel {
         didSet {
             store.tab = tab
             isChoosingFinish = false
-            tool = .select
+            finishEditing()
         }
     }
+    // Walls and furniture move only between «Изменить» and «Готово».
+    private(set) var isEditing = false
     var finishPart = FinishPart.floor
     // Colours opened by a tap on a surface.
     var isChoosingFinish = false
@@ -134,6 +136,7 @@ final class ApartmentViewModel {
     @ObservationIgnored private let archive = PlanArchive()
     @ObservationIgnored private var key = ""
     @ObservationIgnored private var beforeDrag: FlatPlan?
+    @ObservationIgnored private var beforeEditing: FlatPlan?
 
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private var carried: (id: Int, offset: Point)?
@@ -152,6 +155,7 @@ final class ApartmentViewModel {
         guard let unit, let layout = Layouts.layout(unit.layoutID) else { return }
         let key = "\(typeID)-\(unit.number)"
         guard key != self.key else { return }
+        finishEditing()
         self.key = key
         self.unit = unit
         viewFloor = unit.floor
@@ -163,6 +167,33 @@ final class ApartmentViewModel {
         plan = archive.plan(for: key).flatMap { $0.levels.isEmpty ? nil : $0 } ?? FlatPlan(layout: layout)
         plan.restage()
         refresh()
+    }
+
+    // MARK: Editing
+
+    func startEditing() {
+        guard !isEditing else { return }
+        undoManager.removeAllActions()
+        (canUndo, canRedo) = (false, false)
+        (beforeEditing, selection, isEditing) = (plan, nil, true)
+    }
+
+    // Every step is already saved, so leaving in any way keeps the work.
+    func finishEditing() {
+        guard isEditing else { return }
+        drop()
+        (beforeEditing, selection, tool, isEditing) = (nil, nil, .select, false)
+        undoManager.removeAllActions()
+        (canUndo, canRedo) = (false, false)
+    }
+
+    func cancelEditing() {
+        guard let before = beforeEditing else { return }
+        (carried, beforeDrag) = (nil, nil)
+        plan = before
+        level = min(level, before.levels.count - 1)
+        refresh()
+        finishEditing()
     }
 
     // MARK: Changes with undo
@@ -178,9 +209,18 @@ final class ApartmentViewModel {
     }
 
     // A drag is one undo step however many times the finger moves.
-    func beginDrag() { if beforeDrag == nil { beforeDrag = plan } }
+    func beginDrag() { if isEditing, beforeDrag == nil { beforeDrag = plan } }
+
+    // A second finger turns the view, so the first one lets everything go back.
+    func cancelDrag() {
+        carried = nil
+        guard let before = beforeDrag else { return }
+        (plan, beforeDrag) = (before, nil)
+        report = PlanReport(graph)
+    }
 
     func drag(_ body: (inout FlatLevel) -> Void) {
+        guard beforeDrag != nil else { return }
         body(&plan.levels[level])
         report = PlanReport(graph)
     }
@@ -333,7 +373,7 @@ final class ApartmentViewModel {
 
     // Furniture moved with a finger in the 3D view.
     func grab(_ point: Point) -> Bool {
-        guard let item = items.last(where: { !$0.kind.isFlat && $0.contains(point) }) ?? items.last(where: { $0.contains(point) }) else { return false }
+        guard isEditing, let item = items.last(where: { !$0.kind.isFlat && $0.contains(point) }) ?? items.last(where: { $0.contains(point) }) else { return false }
         carried = (item.id, item.position - point)
         selection = .item(item.id)
         beginDrag()

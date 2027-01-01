@@ -43,10 +43,12 @@ struct TopBar: View {
     private var menu: some View {
         @Bindable var settings = settings
         return Menu {
-            Picker(Strings.role, selection: $model.role) {
-                ForEach(Role.allCases) { Text(Strings.role($0)).tag($0) }
+            // An inline picker would hide the heading.
+            Section(Strings.role) {
+                ForEach(Role.allCases) { role in
+                    Toggle(Strings.role(role), isOn: Binding { model.role == role } set: { _ in model.role = role })
+                }
             }
-            .pickerStyle(.inline)
             if settings.showsScene { Button(Strings.Show.title, systemImage: Symbols.presentation, action: present) }
             if let number = model.selectedNumber, model.mode == .apartment || model.mode == .sales {
                 if model.mode == .apartment { Button(Strings.Show.share, systemImage: Symbols.share) { model.sheet = .share } }

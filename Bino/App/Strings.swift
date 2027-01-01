@@ -4,7 +4,7 @@ import Foundation
 enum Strings {
     static let demoData = "Демо-данные"
     static let menu = "Меню"
-    static let role = "Кто вы"
+    static let role = "Режим"
     static let allTools = "Все инструменты"
     static let done = "Готово"
     static let moreTools = "Показать все инструменты"

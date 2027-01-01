@@ -5,7 +5,7 @@ import simd
 // metal ribs, glazed loggias, open balconies and a transparent ground floor.
 struct ShowpieceFacade {
     let key: StoreyKey
-    private let height = FacadeModule.height
+    let height = FacadeModule.height
 
     static let glass: Float = -0.16
     static let pier: Float = 0.34
@@ -22,8 +22,7 @@ struct ShowpieceFacade {
             let isTownhouse = bays == 2 && key.shape.width < 7
             return (isLong || key.shape.isOctagon || isTownhouse) && isDoor ? .entrance : .shop
         }
-        // Curved houses are made of narrow slices with one balcony each.
-        if bays == 2, key.finish == .typical, key.shape.width < 10 { return index == 1 ? (key.balconies == .balcony && key.variant % 2 == 0 ? .balcony : .loggia) : .window }
+        guard key.style.hasBalconies else { return .window }
         let place = bays > 8 ? index % 6 : (index == bays - 2 ? 4 : index)
         guard isLong, key.finish == .typical, index < bays - 1, place == 1 || place == 4 else { return .window }
         return switch key.balconies {
@@ -40,12 +39,17 @@ struct ShowpieceFacade {
         guard kind == .window, key.finish == .typical else {
             return (left...right, (kind == .entrance ? 0.06 : sill)...(kind == .entrance ? 2.6 : head))
         }
+        if key.style == .gable { return (index == 0 ? left...(left + 1.5) : left...right, sill...head) }
         let glass: Float = switch key.windows {
         case .narrow: 1.35
-        case .wide: 2.05
+        case .wide: key.style.isGlazed ? right - left : 2.05
         case .panoramic: right - left
         }
         let size = min(glass, right - left)
+        if key.style == .brick {
+            let middle = (left + right) / 2, half = min(size, 1.9) / 2
+            return ((middle - half)...(middle + half), 0.3...2.55)
+        }
         return (index % 2 == 0 ? left...(left + size) : (right - size)...right, sill...head)
     }
 
@@ -54,7 +58,16 @@ struct ShowpieceFacade {
         for (number, face) in FacadeModule.faces(of: key.shape).enumerated() {
             let bays = FacadeModule.bayCount(face), width = face.width / Float(bays)
             for index in 0..<bays { addBay(face, number: number, index: index, of: bays, width: width, to: &meshes) }
-            if key.isBanded, !isPodium { addBands(face, bays: bays, to: &meshes) } else { addGrid(face, bays: bays, to: &meshes) }
+            if isPodium {
+                addGrid(face, bays: bays, to: &meshes)
+            } else if key.style.isBanded {
+                addBands(face, bays: bays, to: &meshes)
+            } else if key.style == .grid {
+                addGrid(face, bays: bays, to: &meshes)
+            } else {
+                addCorners(face, to: &meshes)
+            }
+            if !isPodium { addStyle(face, bays: bays, to: &meshes) }
         }
         if key.balconies == .ring, key.finish == .typical { addRing(to: &meshes) }
         return meshes
@@ -62,6 +75,10 @@ struct ShowpieceFacade {
 
     private var isPodium: Bool { key.finish != .typical }
     private var isTopOfPair: Bool { key.variant % 2 == 1 }
+
+    private func addCorners(_ face: Face, to meshes: inout FacadeMeshes) {
+        for u in [0...Self.pierHalf, (face.width - Self.pierHalf)...face.width] { meshes[.wall, default: MeshWriter()].panel(face, u, 0...height, depth: 0.01) }
+    }
 
     // Pale floor bands with dark metal between the windows.
     private func addBands(_ face: Face, bays: Int, to meshes: inout FacadeMeshes) {
@@ -71,7 +88,7 @@ struct ShowpieceFacade {
             let u = index == 0 ? 0...Self.pierHalf : (index == bays ? (face.width - Self.pierHalf)...face.width : (middle - Self.pierHalf)...(middle + Self.pierHalf))
             meshes[index == 0 || index == bays ? .wall : .panel, default: MeshWriter()].block(face, u, 0...height, 0...0.07)
         }
-        guard key.balconies != .ring else { return }
+        guard key.balconies != .ring, key.style != .portal, key.style != .ribbon, !key.style.hasFloors || abs(face.normal.z) < 0.5 || key.balconies == .none else { return }
         meshes[.wall, default: MeshWriter()].block(face, -d...(face.width + d), -0.3...0.14, 0...d)
         shade(face, 0...face.width, dark: -0.3, clear: -0.9, depth: 0.075, to: &meshes)
     }
@@ -138,22 +155,24 @@ struct ShowpieceFacade {
         let kind = Self.kind(of: index, bays: bays, key: key), (u, v) = Self.opening(on: face, bay: index, key: key)
         let left = Float(index) * width + Self.pierHalf, right = Float(index + 1) * width - Self.pierHalf
         let depth = kind == .entrance ? -1.3 : Self.glass
-        var metal = meshes[.panel] ?? MeshWriter()
+        // Brick houses have walls where the others have metal.
+        let wall: FacadeSurface = key.style == .brick && !isPodium ? .wall : .panel
+        var metal = meshes[wall] ?? MeshWriter()
         metal.panel(face, left...right, 0...v.lowerBound)
         metal.panel(face, left...right, v.upperBound...height)
         for side in [left...u.lowerBound, u.upperBound...right] where side.upperBound - side.lowerBound > 0.1 {
             metal.panel(face, side, v)
-            if key.isBanded { continue }
+            if key.style.isBanded || key.style == .brick { continue }
             for x in stride(from: side.lowerBound + 0.05, to: side.upperBound - 0.04, by: 0.135) { metal.block(face, x...(x + 0.055), 0.12...(height - 0.2), 0...0.15) }
         }
-        meshes[.panel] = metal
+        meshes[wall] = metal
         addReveal(face, u, v, depth, to: &meshes)
         addRoom(face, number: number, index: index, of: bays, u: u, v: v, depth: depth, kind: kind, to: &meshes)
         meshes[.pane, default: MeshWriter()].panel(face, u, v, depth: depth)
         addFrame(face, u, v, depth: depth, kind: kind, to: &meshes)
         let wide = left...right
         switch kind {
-        case .window: if key.balconies != .ring || isPodium { addRailing(face, u, depth: 0.06, to: &meshes) }
+        case .window: if isPodium || (key.balconies != .ring && key.style != .portal && !(key.style.hasFloors && key.balconies != .none && abs(face.normal.z) > 0.5)) { addRailing(face, u, depth: 0.06, to: &meshes) }
         case .loggia: addLoggia(face, wide, seed: index + number * 3, to: &meshes)
         case .balcony: addBalcony(face, wide, seed: index + number * 3, to: &meshes)
         case .entrance: addEntrance(face, u, to: &meshes)
@@ -263,7 +282,7 @@ struct ShowpieceFacade {
     }
 
     // A chair with cushions, a low table and a plant; every floor keeps them a little differently.
-    private func furnish(_ face: Face, _ u: ClosedRange<Float>, depth: Float, seed: Int, to meshes: inout FacadeMeshes) {
+    func furnish(_ face: Face, _ u: ClosedRange<Float>, depth: Float, seed: Int, to meshes: inout FacadeMeshes) {
         let floor: Float = 0.125, width = u.upperBound - u.lowerBound, isMirrored = seed % 2 == 0
         func x(_ share: Float) -> Float { u.lowerBound + width * (isMirrored ? 1 - share : share) }
         func soft(_ surface: FacadeSurface, _ share: Float, _ y: Float, _ d: Float, _ size: Vector) {
@@ -312,12 +331,12 @@ struct ShowpieceFacade {
     }
 
     // A thin light line that looks down.
-    private func strip(_ face: Face, _ u: ClosedRange<Float>, at y: Float, depth d: ClosedRange<Float>, to meshes: inout FacadeMeshes) {
+    func strip(_ face: Face, _ u: ClosedRange<Float>, at y: Float, depth d: ClosedRange<Float>, to meshes: inout FacadeMeshes) {
         meshes[.lamp, default: MeshWriter()].block(face, u, (y - 0.02)...y, d)
     }
 
     // Soft shadow on a wall, darkest at one edge. Stands in for ambient occlusion baked into textures.
-    private func shade(_ face: Face, _ u: ClosedRange<Float>, dark: Float, clear: Float, depth: Float, to meshes: inout FacadeMeshes) {
+    func shade(_ face: Face, _ u: ClosedRange<Float>, dark: Float, clear: Float, depth: Float, to meshes: inout FacadeMeshes) {
         let (low, high) = (min(dark, clear), max(dark, clear)), up: Float = dark < clear ? 0 : 1
         meshes[.shade, default: MeshWriter()].picture(
             face.point(u.lowerBound, low, depth), face.point(u.upperBound, low, depth), face.point(u.upperBound, high, depth), face.point(u.lowerBound, high, depth),

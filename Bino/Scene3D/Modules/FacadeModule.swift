@@ -17,8 +17,9 @@ struct StoreyKey: Hashable {
     let finish: Finish
     let windows: WindowStyle
     let balconies: BalconyStyle
-    // Horizontal floor bands instead of the two-storey stone grid.
-    var isBanded = false
+    var style = FacadeStyle.grid
+    // Neighbouring blocks of one house may have walls of their own.
+    var tone = 0
     // Four storeys alternate, so rooms and balconies differ.
     var variant = 0
 

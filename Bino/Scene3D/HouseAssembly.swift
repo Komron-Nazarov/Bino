@@ -47,8 +47,11 @@ final class HouseAssembly {
                 ))
             }
             let roof = Entity()
-            for (surface, writer) in RoofModule(shape: Self.outline(part), style: house.look.roof).build() where !writer.isEmpty {
-                roof.addChild(ModelEntity(mesh: try writer.mesh(), materials: [palette[surface]!]))
+            let wall = Self.wall(tone: Self.tone(part, house), house, materials: materials)
+            for (surface, writer) in RoofModule(shape: Self.outline(part), style: house.look.roof, facade: FacadeStyle(house: house), index: part.id).build() where !writer.isEmpty {
+                let entity = ModelEntity(mesh: try writer.mesh(), materials: [surface == .wall ? wall ?? palette[surface]! : palette[surface]!])
+                if surface == .lamp { lamps.append(entity) }
+                roof.addChild(entity)
             }
             roof.transform = Self.transform(part, floor: part.topFloor - 1, lift: FacadeModule.height)
             roofs.append((part, roof))
@@ -58,9 +61,10 @@ final class HouseAssembly {
                 root.addChild(copies.entity)
             }
         }
+        let tones = (0..<4).map { Self.wall(tone: $0, house, materials: materials) }
         for key in Set(storeys.flatMap { [$0.finished, $0.bare] }) {
             shared[key] = try FacadeModule(key: key).build().compactMap { surface, writer in
-                let copies = try Copies(writer, material: palette[surface]!)
+                let copies = try Copies(writer, material: surface == .wall ? tones[key.tone] ?? palette[surface]! : palette[surface]!)
                 if let copies {
                     root.addChild(copies.entity)
                     if [.pane, .frosted, .guardrail].contains(surface) { panes.append(copies.entity) }
@@ -72,7 +76,11 @@ final class HouseAssembly {
             }
         }
         for (surface, writer) in HouseExtras(house: house).build() where !writer.isEmpty {
-            extras.addChild(ModelEntity(mesh: try writer.mesh(), materials: [palette[surface]!]))
+            let entity = ModelEntity(mesh: try writer.mesh(), materials: [palette[surface]!])
+            if surface == .lamp { lamps.append(entity) }
+            if surface == .pane || surface == .guardrail { panes.append(entity) }
+            if Self.shadowless.contains(surface) { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+            extras.addChild(entity)
         }
         root.addChild(extras)
     }
@@ -161,13 +169,21 @@ final class HouseAssembly {
 
     nonisolated static func isShowpiece(_ house: House) -> Bool { house.type.id == "sectional" }
 
-    private nonisolated static func isBanded(_ house: House) -> Bool { ["tower", "slab", "club", "wave", "villa"].contains(house.type.id) }
+    // Blocks of the courtyard differ in brick, sections in stone, and the bridge of the arch is copper.
+    private nonisolated static func tone(_ part: HousePart, _ house: House) -> Int {
+        switch house.type.id {
+        case "courtyard": part.id % 4
+        case "sectional": part.id % 2
+        case "arch": part.baseFloor > 0 ? 1 : 0
+        default: 0
+        }
+    }
 
     nonisolated static func key(_ part: HousePart, floor: Int, house: House, isBare: Bool) -> StoreyKey {
         let look = house.look
         let isShop = part.sides.isEmpty || (floor == 0 && look.shops && house.type.allowsShops)
         let finish: StoreyKey.Finish = isBare ? .bare : (isShop ? .shop : (floor == 0 ? .ground : (floor == 1 && !part.isWholeHouse && house.look.balconies != .ring ? .lower : .typical)))
-        return StoreyKey(shape: outline(part), finish: finish, windows: look.windows, balconies: look.balconies, isBanded: isBanded(house), variant: isBare ? 0 : floor % 4)
+        return StoreyKey(shape: outline(part), finish: finish, windows: look.windows, balconies: look.balconies, style: FacadeStyle(house: house), tone: isBare ? 0 : tone(part, house), variant: isBare ? 0 : floor % 4)
     }
 
     // Wall and base of each house, used until something else is picked in the facade settings.
@@ -183,9 +199,26 @@ final class HouseAssembly {
         case "club": (materials.surface(.limestone, tint: stone.mixed(with: SceneColors.linen, 0.3)), materials.surface(.limestone, tint: stone.mixed(with: .black, 0.45)))
         case "podium": (materials.plain(SceneColors.bronze.mixed(with: SceneColors.linen, 0.3), roughness: 0.4, metallic: 0.5), materials.surface(.limestone, tint: stone.mixed(with: SceneColors.concrete, 0.3)))
         case "wave": (materials.surface(.plaster, tint: SceneColors.porcelain), materials.surface(.limestone, tint: stone.mixed(with: .black, 0.3)))
-        case "arch": (materials.surface(.limestone, tint: stone.mixed(with: SceneColors.concrete, 0.6)), materials.surface(.clinker, tint: graphite.mixed(with: .white, 0.16)))
+        case "arch": (materials.surface(.limestone, tint: stone.mixed(with: SceneColors.porcelain, 0.55)), materials.surface(.clinker, tint: graphite.mixed(with: .white, 0.16)))
         case "villa": (materials.surface(.plaster, tint: SceneColors.porcelain), materials.surface(.limestone, tint: stone.mixed(with: SceneColors.concrete, 0.5)))
-        case "townhouses": (materials.surface(.clinker, tint: SceneColors.linen.mixed(with: SceneColors.concrete, 0.5)), materials.surface(.veneer, tint: graphite.mixed(with: .white, 0.06)))
+        case "townhouses": (materials.surface(.clinker, tint: SceneColors.linen.mixed(with: SceneColors.concrete, 0.5)), materials.plain(graphite.mixed(with: .white, 0.05), roughness: 0.5, metallic: 0.6))
+        default: nil
+        }
+    }
+
+    private static func copper(_ materials: SceneMaterials) -> PhysicallyBasedMaterial {
+        materials.plain(UIColor(red: 0.76, green: 0.47, blue: 0.33, alpha: 1), roughness: 0.42, metallic: 0.55)
+    }
+
+    private static func wall(tone: Int, _ house: House, materials: SceneMaterials) -> PhysicallyBasedMaterial? {
+        guard tone > 0, house.look.facade == house.type.look.facade else { return nil }
+        let stone = SceneColors.facadeStone, brick = SceneColors.townBrick
+        return switch (house.type.id, tone) {
+        case ("courtyard", 1): materials.surface(.clinker, tint: SceneColors.linen.mixed(with: SceneColors.concrete, 0.2))
+        case ("courtyard", 2): materials.surface(.clinker, tint: SceneColors.anthracite.mixed(with: .white, 0.22))
+        case ("courtyard", 3): materials.surface(.clinker, tint: brick.mixed(with: SceneColors.linen, 0.5))
+        case ("sectional", _): materials.surface(.limestone, tint: stone.mixed(with: SceneColors.bronze, 0.45))
+        case ("arch", _): copper(materials)
         default: nil
         }
     }
@@ -195,7 +228,7 @@ final class HouseAssembly {
         let wall = look.facade == usual.facade ? standard?.wall : nil, base = look.accent == usual.accent ? standard?.base : nil
         // Wood on small blocks, bronze or graphite on the others.
         let panel: any RealityKit.Material = switch house.type.id {
-        case "club", "cascade", "wave", "villa": materials.surface(.veneer, tint: SceneColors.trunk.mixed(with: SceneColors.linen, 0.3))
+        case "club", "cascade", "wave", "villa", "townhouses": materials.surface(.veneer, tint: SceneColors.trunk.mixed(with: SceneColors.linen, 0.3))
         case "tower", "corner", "arch": materials.plain(SceneColors.anthracite.mixed(with: .white, 0.08), roughness: 0.42, metallic: 0.5)
         default: materials.plain(SceneColors.bronze, roughness: 0.42, metallic: 0.5)
         }
@@ -215,7 +248,7 @@ final class HouseAssembly {
             .floor: materials.surface(.wood, tint: SceneColors.trunk.mixed(with: SceneColors.linen, 0.45)),
             .cloth: materials.surface(.linen, tint: SceneColors.linen),
             .foliage: materials.foliage(tint: SceneColors.leaves),
-            .lampMetal: materials.plain(SceneColors.lamp.mixed(with: SceneColors.bronze, 0.4), roughness: 0.3, metallic: 0.9),
+            .lampMetal: house.type.id == "arch" ? copper(materials) : materials.plain(SceneColors.lamp.mixed(with: SceneColors.bronze, 0.4), roughness: 0.3, metallic: 0.9),
             .reveal: materials.surface(.plaster, tint: SceneColors.porcelain.mixed(with: SceneColors.concrete, 0.45)),
             .pane: materials.pane(opacity: 0.16),
             .frosted: materials.pane(opacity: 0.45),

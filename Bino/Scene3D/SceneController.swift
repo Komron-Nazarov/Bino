@@ -555,7 +555,7 @@ final class SceneController {
         let corners = house.parts.flatMap { part in
             [part.baseFloor, part.topFloor].flatMap { floor in
                 let place = HouseAssembly.transform(part, floor: 0)
-                return FacadeModule.outline(of: HouseAssembly.outline(part), y: 0).map { place.rotation.act($0) + HouseAssembly.shift(part, floor: max(floor - 1, 0)) + Vector(0, Float(floor) * FacadeModule.height, 0) }
+                return FacadeModule.outline(of: HouseAssembly.outline(part), y: 0).map { place.rotation.act($0) + HouseAssembly.shift(part, floor: max(floor - 1, 0)) + Vector(0, Float(floor) * FacadeModule.height + (floor == part.topFloor && part.shape == .octagon ? RoofModule.crown : 0), 0) }
             }
         }
         // A small house keeps some garden around it.

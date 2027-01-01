@@ -128,6 +128,8 @@ actor SkyPainter {
         float3 ground = s.ground.rgb * mix(0.05, 0.85, day) + horizon * 0.10;
         // Seen from above, windows mirror pale streets and haze, not a black floor.
         if (s.ground.w > 0) ground = mix(ground, mix(horizon, zenith, 0.3) * mix(0.55, 0.92, day), 0.85 * smoothstep(-0.9, -0.05, dir.y));
+        // From a hundredth floor the land ends below eye level, and haze has to fill the gap.
+        else ground = mix(horizon, ground, smoothstep(-0.07, -0.22, dir.y));
         color = mix(color, ground, smoothstep(0.004, -0.02, dir.y));
         pixels[id.y * s.size.x + id.x] = half4(half3(color), 1);
     }

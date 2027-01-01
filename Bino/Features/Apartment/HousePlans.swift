@@ -17,6 +17,7 @@ extension SpacePurpose {
         case .flat: theme.surface
         case .office: theme.accent.opacity(Metrics.roomTint)
         case .shop: theme.gold.opacity(Metrics.roomTint)
+        case .technical: theme.muted
         }
     }
 
@@ -25,6 +26,7 @@ extension SpacePurpose {
         case .flat: "bed.double"
         case .office: "briefcase"
         case .shop: "bag"
+        case .technical: "gearshape"
         }
     }
 }
@@ -37,15 +39,23 @@ struct HousePlanView: View {
 
     var body: some View {
         let house = model.plan.house, spaces = Dictionary(grouping: house.spaces) { Key(part: $0.part, floor: $0.floor) }
-        ScrollView([.vertical, .horizontal]) {
+        FloorJumps(floors: house.maxFloors, start: model.selectedUnit?.unit.floor) {
             HStack(alignment: .bottom, spacing: Metrics.Space.xs) {
                 VStack(alignment: .trailing, spacing: Metrics.Space.xs) {
                     ForEach((1...house.maxFloors).reversed(), id: \.self) { floor in
-                        Text("\(floor)").font(Typography.detail).foregroundStyle(theme.textSecondary).frame(height: Metrics.storey)
+                        Text("\(floor)").font(Typography.detail).foregroundStyle(theme.textSecondary).frame(height: Metrics.storey).id(FloorMark(floor: floor))
                     }
                 }
                 .accessibilityHidden(true)
-                ForEach(house.parts) { part in
+                if house.isTower {
+                    VStack(spacing: Metrics.Space.xs) {
+                        ForEach((1...house.maxFloors).reversed(), id: \.self) { floor in
+                            if let part = house.parts.first(where: { $0.topFloor >= floor }) { row(part, floor, spaces[Key(part: part.id, floor: floor)] ?? [], in: house) }
+                        }
+                    }
+                    .frame(width: Metrics.houseColumn)
+                }
+                ForEach(house.isTower ? [] : house.parts) { part in
                     VStack(spacing: Metrics.Space.xs) {
                         ForEach((1...part.topFloor).reversed(), id: \.self) { floor in
                             if floor > part.baseFloor {
@@ -60,8 +70,6 @@ struct HousePlanView: View {
             }
             .padding(Metrics.Space.m)
         }
-        .defaultScrollAnchor(.bottom)
-        .defaultScrollAnchor(.center, for: .alignment)
         .planCard()
     }
 
@@ -110,12 +118,13 @@ struct FloorPlanView: View {
                             .position(x: box.midX, y: box.midY)
                     }
                     if plan.spaces.isEmpty {
-                        Label(Strings.Plan.purpose(.shop), systemImage: SpacePurpose.shop.symbol).font(Typography.control)
+                        let purpose = model.plan.house.purpose(of: place.part, floor: place.floor)
+                        Label(Strings.Plan.purpose(purpose), systemImage: purpose.symbol).font(Typography.control)
                     }
                 }
             }
             .overlay(alignment: .topTrailing) {
-                Label(Strings.Plan.north, systemImage: "arrow.up").font(Typography.caption).foregroundStyle(theme.textSecondary)
+                Label { Text(Strings.Plan.north) } icon: { Image(systemName: "arrow.up").rotationEffect(.degrees(plan.rotation)) }.font(Typography.caption).foregroundStyle(theme.textSecondary)
             }
             .padding(Metrics.Space.m)
             .planCard()
@@ -149,7 +158,7 @@ struct FloorPlanView: View {
         if let item {
             VStack(spacing: 0) {
                 HStack(spacing: Metrics.Space.xs) {
-                    Text("\(item.unit.shownNumber)").font(Typography.control)
+                    Text(verbatim: "\(item.unit.shownNumber)").font(Typography.control)
                     Image(systemName: item.status.symbol).font(Typography.planLabel)
                 }
                 Text(Formats.area(item.area)).font(Typography.planLabel)
@@ -184,14 +193,34 @@ struct FloorPlanView: View {
             let box = map.rect(core)
             context.fill(Path(box), with: .color(theme.line))
             context.stroke(Path(box), with: .color(theme.text), lineWidth: Metrics.hairline)
-            context.draw(Text(Image(systemName: "arrow.up.arrow.down")).font(Typography.caption).foregroundStyle(theme.text), at: CGPoint(x: box.midX, y: box.midY))
+            guard plan.lifts > 2 else {
+                context.draw(Text(Image(systemName: "arrow.up.arrow.down")).font(Typography.caption).foregroundStyle(theme.text), at: CGPoint(x: box.midX, y: box.midY))
+                context.stroke(Path(whole), with: .color(theme.text), lineWidth: Metrics.selectionLine)
+                return
+            }
+            drawLifts(plan.lifts, in: box, context)
         }
         context.stroke(Path(whole), with: .color(theme.text), lineWidth: Metrics.selectionLine)
     }
 
+    // Two rows of shafts with a hall between them.
+    private func drawLifts(_ count: Int, in box: CGRect, _ context: GraphicsContext) {
+        let columns = (count + 1) / 2, side = min(box.width / CGFloat(columns + 1), box.height / 3)
+        for index in 0..<count {
+            let isLow = index >= columns, x = box.midX + (CGFloat(index % columns) - CGFloat(columns - 1) / 2) * side, y = isLow ? box.maxY - side : box.minY
+            let shaft = CGRect(x: x - side / 2, y: y, width: side, height: side)
+            var cross = Path()
+            cross.addLines([shaft.origin, CGPoint(x: shaft.maxX, y: shaft.maxY)])
+            cross.addLines([CGPoint(x: shaft.maxX, y: shaft.minY), CGPoint(x: shaft.minX, y: shaft.maxY)])
+            context.fill(Path(shaft), with: .color(theme.surface))
+            context.stroke(Path(shaft), with: .color(theme.text), lineWidth: Metrics.hairline)
+            context.stroke(cross, with: .color(theme.textSecondary), lineWidth: Metrics.hairline)
+        }
+    }
+
     // Inner walls and windows, turned to the side the flat looks at.
     private func drawRooms(_ space: FloorPlan.Space, _ map: Map, _ context: GraphicsContext) {
-        guard let graph = apartment.plan(of: space.unit)?.levels.first?.graph else { return }
+        guard let graph = apartment.plan(of: space.unit)?.levels.first.map({ model.type.isGlass ? $0.graph.glazed() : $0.graph }) else { return }
         let (low, high) = graph.bounds, size = (x: high.x - low.x, z: high.z - low.z), box = space.box
         let across = space.unit.side == .west || space.unit.side == .east
         let room = (x: box.x.upperBound - box.x.lowerBound, z: box.z.upperBound - box.z.lowerBound)
@@ -253,12 +282,16 @@ struct ScopePanel: View {
         } else if let place = apartment.place(in: house) {
             let units = FloorPlan(house: house, part: place.part, floor: place.floor).spaces.map(\.unit)
             PanelTitle(
-                title: Strings.Plan.floor(place.floor) + (house.parts.count > 1 ? units.first.map { ", \(Strings.Sales.block($0, in: house).lowercased())" } ?? "" : ""),
-                detail: units.isEmpty ? Strings.Plan.purpose(.shop) : "\(Strings.Plan.purpose(house.purpose(of: place.part, floor: place.floor))) \(units.count) · \(Formats.area(units.reduce(0) { $0 + house.area(of: $1) }))"
+                title: Strings.Plan.floor(place.floor) + (house.parts.count > 1 && !house.isTower ? units.first.map { ", \(Strings.Sales.block($0, in: house).lowercased())" } ?? "" : ""),
+                detail: units.isEmpty ? Strings.Plan.purpose(house.purpose(of: place.part, floor: place.floor)) : "\(Strings.Plan.purpose(house.purpose(of: place.part, floor: place.floor))) \(units.count) · \(Formats.area(units.reduce(0) { $0 + house.area(of: $1) }))"
             )
             HStack(spacing: Metrics.Space.s) {
-                StepPill(title: Strings.Plan.scope(.floor), value: Binding { place.floor } set: { apartment.showFloor($0, of: place.part.id) }, range: (place.part.baseFloor + 1)...place.part.topFloor)
-                if house.parts.count > 1 {
+                StepPill(
+                    title: Strings.Plan.scope(.floor),
+                    value: Binding { place.floor } set: { floor in apartment.showFloor(floor, of: house.isTower ? house.parts.first { $0.topFloor >= floor }?.id ?? 0 : place.part.id) },
+                    range: house.isTower ? 1...house.maxFloors : (place.part.baseFloor + 1)...place.part.topFloor
+                )
+                if house.parts.count > 1, !house.isTower {
                     StepPill(title: Strings.Sales.section, value: Binding { place.part.id + 1 } set: { apartment.showFloor(place.floor, of: $0 - 1) }, range: 1...house.parts.count)
                 }
                 Spacer(minLength: 0)

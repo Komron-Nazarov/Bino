@@ -13,6 +13,8 @@ struct CityPlan {
     private(set) var lawns: [PlotRect] = []
     private(set) var parking: [PlotRect] = []
     private(set) var parks: [PlotRect] = []
+    // Squares away from the opening view, each with a house of glass in its middle.
+    private(set) var glass: [Building] = []
 
     static let step: Float = 96
     static let margin: Float = 7.6
@@ -32,6 +34,8 @@ struct CityPlan {
                     fixed(cell, neighbour, floors: neighbourFloors)
                 } else if isView(middle.x, middle.y) || (row * 7 + column * 3) % 17 == 5 {
                     parks.append(cell)
+                    guard !isView(middle.x, middle.y), glass.count < 3 else { continue }
+                    glass.append(Building(x: middle.x, z: middle.y, width: 26, depth: 26, floors: [34, 23, 28][glass.count], style: .tower))
                 } else {
                     fill(cell, kind: (row * 3 + column * 5) % 4, far: max(abs(row - rings), abs(column - rings)), &random)
                 }

@@ -140,9 +140,9 @@ final class SceneController {
             guard let house, let stages, let paint else { return }
             let progress = input.progress, evening = input.light.isEvening
             try house.update(progress)
-            house.light(isEvening: evening)
+            house.light(isEvening: evening, weather: input.graphics.contains(.weather) ? input.light.weather : .clear)
             try stages.update(progress, treeAge: input.treeAge)
-            try paint.update(board: input.board, selected: input.selected, lit: litUnits(input), built: input.progress.frameLevel(maxFloors: house.house.maxFloors), theme: statusColors)
+            try paint.update(board: input.board, selected: input.selected, lit: litUnits(input), built: input.progress.frameLevel(maxFloors: house.house.maxFloors), detailed: house.detailed, theme: statusColors)
             lights?.update(input.light, isFinished: progress[.handover] == 1)
             particles?.update(input, frameLevel: Float(progress.frameLevel(maxFloors: house.house.maxFloors)), isCalm: reduceMotion)
             site?.update(isEvening: evening, showsDistrict: input.graphics.contains(.district))
@@ -336,6 +336,7 @@ final class SceneController {
             if waited > 0.12 { (arrived, isCrossing) = (nil, false) }
         }
         particles?.advance(seconds)
+        showRooms()
         if !reduceMotion {
             site?.advance(seconds)
             stages?.sway(site?.clock ?? 0)
@@ -494,6 +495,18 @@ final class SceneController {
         }
     }
 
+    // A glass tower gets its rooms floor by floor as the camera comes near.
+    private func showRooms() {
+        guard let house, let paint, let input = applied, input.interior == nil, house.detailed != nil else { return }
+        let before = house.detailed
+        try? house.update(eye: camera.camera.position)
+        guard house.detailed != before else { return }
+        try? paint.update(
+            board: input.board, selected: input.selected, lit: litUnits(input), built: input.progress.frameLevel(maxFloors: house.house.maxFloors),
+            detailed: house.detailed, theme: statusColors
+        )
+    }
+
     private func litUnits(_ input: SceneInput) -> Set<Int> {
         guard let house, input.light.isEvening, input.progress[.handover] == 1 else { return [] }
         switch input.light.windows {
@@ -531,6 +544,7 @@ final class SceneController {
 
         for old in [site?.root, stages?.root, lights?.root, particles?.root] { old?.removeFromParent() }
         let surroundings = try SiteEnvironment(house: model, area: area, materials: materials)
+        for pane in surroundings.panes { pane.components.set(ImageBasedLightReceiverComponent(imageBasedLight: mirror)) }
         let work = try ConstructionStages(house: model, area: area, materials: materials)
         let lamps = try EveningLights(house: model, area: area, materials: materials)
         let air = try SceneParticles(area: area)
@@ -577,8 +591,13 @@ final class SceneController {
 
     // The whole house between the top bar and the panel, as big as it fits.
     private func opening(_ house: House) -> CameraPose {
+        camera.fieldOfView = house.height > 130 ? 56 : 38
         let corners = house.parts.flatMap { part in
             [part.baseFloor, part.topFloor].flatMap { floor in
+                if part.shape == .rounded {
+                    let place = HouseAssembly.transform(part, floor: floor), rise = floor == house.maxFloors ? RoofModule.glassCrown : 0
+                    return FacadeModule.outline(of: HouseAssembly.outline(part), y: 0).map { place.rotation.act($0 * place.scale) + place.translation + Vector(0, rise, 0) }
+                }
                 let place = HouseAssembly.transform(part, floor: 0)
                 return FacadeModule.outline(of: HouseAssembly.outline(part), y: 0).map { place.rotation.act($0) + HouseAssembly.shift(part, floor: max(floor - 1, 0)) + Vector(0, Float(floor) * FacadeModule.height + (floor == part.topFloor && part.shape == .octagon ? RoofModule.crown : 0), 0) }
             }
@@ -592,6 +611,10 @@ final class SceneController {
     private static func isInside(_ point: Vector, house: House) -> Bool {
         house.parts.contains { part in
             guard point.y < Float(part.topFloor) * FacadeModule.height + 2, point.y > Float(part.baseFloor) * FacadeModule.height - 2 else { return false }
+            if part.shape == .rounded {
+                let size = HouseAssembly.outline(part).width / 2, place = HouseAssembly.transform(part, floor: max(Int(point.y / FacadeModule.height), 0)).matrix.inverse * SIMD4(point.x, 0, point.z, 1)
+                return max(abs(place.x), abs(place.z)) < size + 1
+            }
             let place = HouseAssembly.transform(part, floor: 0).matrix.inverse * SIMD4(point.x, 0, point.z, 1)
             return abs(place.x) < Float(part.width) / 2 + 1 && abs(place.z) < Float(part.depth) / 2 + 1
         }
@@ -613,7 +636,7 @@ final class SceneController {
             guard let unit = house.house.space(number) else { break }
             let panes = UnitWindows(house: house.house).panes(of: unit)
             guard let first = panes.first else { break }
-            let centre = panes.reduce(Vector.zero) {
+            var centre = panes.reduce(Vector.zero) {
                 $0 + $1.face.point(($1.u.lowerBound + $1.u.upperBound) / 2, FacadeModule.height / 2)
             } / Float(panes.count)
             let built = input.progress.frameLevel(maxFloors: house.house.maxFloors)
@@ -621,7 +644,13 @@ final class SceneController {
                 pose.distance = base.distance * 0.86
                 break
             }
-            let yaw = atan2(first.face.normal.x, first.face.normal.z)
+            var yaw = atan2(first.face.normal.x, first.face.normal.z)
+            if house.house.type.isGlass {
+                // The glass may go round a corner: look at its middle, square to the corner.
+                let out = normalize(panes.reduce(Vector.zero) { $0 + $1.face.normal }), middle = panes[panes.count / 2]
+                centre = middle.face.point((middle.u.lowerBound + middle.u.upperBound) / 2, FacadeModule.height / 2)
+                yaw = atan2(out.x, out.z)
+            }
             pose = closeUp(of: centre, facing: yaw, house: house.house)
         }
         if case .unit = input.focus {} else if input.neighbours == .all { pose = unhidden(pose, house: house.house) }

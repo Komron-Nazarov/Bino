@@ -101,7 +101,7 @@ struct CompareSheet: View {
             Row(title: Strings.Compare.price, values: items.map { Formats.shortMoney($0.price) }, best: best(prices) { $0.min() }),
             Row(title: Strings.Bill.perMetre, values: metre.map { Formats.money(Money(somoni: Int64($0))) }, best: best(metre) { $0.min() }),
             Row(title: Strings.Compare.sun, values: sun.map { Formats.duration(Int($0)) }, best: best(sun) { $0.max() }),
-            Row(title: Strings.Compare.view, values: items.map { "\(Strings.side($0.unit.side).capitalizedFirst), \(Strings.Compare.height(Insolation.windowHeight(floor: $0.unit.floor)))" }),
+            Row(title: Strings.Compare.view, values: items.map { "\(Strings.side($0.unit.facing).capitalizedFirst), \(Strings.Compare.height(Insolation.windowHeight(floor: $0.unit.floor)))" }),
             Row(title: Strings.Compare.place, values: items.map { Strings.Sales.place($0.unit, in: model.plan.house).capitalizedFirst }),
             Row(title: Strings.Compare.rooms, values: items.map(Strings.Sales.kind)),
             Row(title: Strings.Compare.status, values: items.map { Strings.status($0.status) })

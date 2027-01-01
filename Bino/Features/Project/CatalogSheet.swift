@@ -10,7 +10,14 @@ struct CatalogSheet: View {
         NavigationStack {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: Metrics.catalogColumn), spacing: Metrics.Space.m)], spacing: Metrics.Space.m) {
-                    ForEach(Catalog.all) { card($0) }
+                    Section { ForEach(Catalog.all) { card($0) } }
+                    Section { ForEach(Catalog.glass) { card($0) } } header: {
+                        Text(Strings.Project.glassGroup)
+                            .font(Typography.title)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, Metrics.Space.m)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                 }
                 .padding(Metrics.Space.l)
             }

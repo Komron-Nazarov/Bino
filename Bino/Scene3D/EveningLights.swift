@@ -10,13 +10,14 @@ final class EveningLights {
 
     init(house: House, area: PlotArea, materials: SceneMaterials) throws {
         let width = area.house.east - area.house.west, height = Float(house.height)
-        let count = 2
+        // Glass houses shine from inside.
+        let count = house.type.isGlass ? 0 : 2
         for index in 0..<count {
             let x = area.house.west + (Float(index) + 0.5) / Float(count) * width
             facade.addChild(Self.spot(from: Vector(x, 0.4, area.house.south + 9), to: Vector(x, height * 0.55, area.house.south), height: height))
         }
         let z = (area.house.north + area.house.south) / 2
-        facade.addChild(Self.spot(from: Vector(area.house.east + 9, 0.4, z), to: Vector(area.house.east, height * 0.55, z), height: height))
+        if count > 0 { facade.addChild(Self.spot(from: Vector(area.house.east + 9, 0.4, z), to: Vector(area.house.east, height * 0.55, z), height: height)) }
 
         let plot = area.plot
         var spots: [float4x4] = []

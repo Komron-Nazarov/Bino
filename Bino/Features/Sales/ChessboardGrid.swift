@@ -7,8 +7,9 @@ struct ChessboardGrid: View {
 
     var body: some View {
         let units = model.spaces
-        let blocks = Dictionary(grouping: units, by: \.unit.part).sorted { $0.key < $1.key }
-        ScrollView([.horizontal, .vertical]) {
+        // One tower is one block, whatever its zones are.
+        let isTower = model.plan.house.isTower, blocks = Dictionary(grouping: units) { isTower ? 0 : $0.unit.part }.sorted { $0.key < $1.key }
+        FloorJumps(floors: model.plan.house.maxFloors, start: model.selectedUnit?.unit.floor) {
             HStack(alignment: .bottom, spacing: Metrics.Space.l) {
                 ForEach(blocks, id: \.key) { key, items in
                     block(items, title: blocks.count > 1 ? Strings.Sales.block(items[0].unit, in: model.plan.house) : nil)
@@ -16,8 +17,6 @@ struct ChessboardGrid: View {
             }
             .padding(Metrics.Space.m)
         }
-        .defaultScrollAnchor(.bottomLeading)
-        .defaultScrollAnchor(.center, for: .alignment)
         .glassPanel(in: RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.panel, style: .continuous))
         .dynamicTypeSize(...Typography.barLimit)
@@ -25,6 +24,8 @@ struct ChessboardGrid: View {
 
     private func block(_ items: [BoardUnit], title: String?) -> some View {
         let floors = Dictionary(grouping: items, by: \.unit.floor).sorted { $0.key > $1.key }
+        // Lazy rows do not know the widest of them.
+        let width = Metrics.swatch + CGFloat(floors.map(\.value.count).max() ?? 0) * (Metrics.cell + Metrics.Space.xs)
         return VStack(alignment: .leading, spacing: Metrics.Space.xs) {
             if let title {
                 Text(title)
@@ -38,9 +39,13 @@ struct ChessboardGrid: View {
                             .font(Typography.detail)
                             .foregroundStyle(theme.textSecondary)
                             .frame(width: Metrics.swatch, alignment: .trailing)
+                            .minimumScaleFactor(Typography.tightScale)
+                            .lineLimit(1)
                             .accessibilityHidden(true)
                         ForEach(row) { cell($0) }
                     }
+                    .frame(width: width, alignment: .leading)
+                    .id(FloorMark(floor: floor))
                 }
             }
         }
@@ -55,7 +60,7 @@ struct ChessboardGrid: View {
             model.selectedNumber = item.unit.number
         } label: {
             VStack(spacing: 0) {
-                Text("\(item.unit.shownNumber)")
+                Text(verbatim: "\(item.unit.shownNumber)")
                     .font(Typography.caption)
                     .minimumScaleFactor(Typography.tightScale)
                 HStack(spacing: Metrics.hairline) {
@@ -75,5 +80,48 @@ struct ChessboardGrid: View {
         .accessibilityLabel(Strings.Sales.spoken(item))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHidden(!isMatching)
+    }
+}
+
+struct FloorMark: Hashable { let floor: Int }
+
+// Scrolls a tall house; towers get a row of buttons, one for every ten floors.
+struct FloorJumps<Content: View>: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let floors: Int
+    var start: Int?
+    @ViewBuilder let content: Content
+
+    private static var tall: Int { 35 }
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView([.horizontal, .vertical]) { content }
+                .defaultScrollAnchor(.bottomLeading)
+                .defaultScrollAnchor(.center, for: .alignment)
+                .onAppear { if floors > Self.tall, let start { reader.scrollTo(FloorMark(floor: start), anchor: .leading) } }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if floors > Self.tall {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: Metrics.Space.xs) {
+                                ForEach(Array(stride(from: 10, through: floors, by: 10)), id: \.self) { floor in
+                                    Button("\(floor)") { withAnimation(Motion.interface(reduceMotion: reduceMotion)) { reader.scrollTo(FloorMark(floor: floor), anchor: .leading) } }
+                                        .font(Typography.control.monospacedDigit())
+                                        .foregroundStyle(theme.text)
+                                        .frame(minWidth: Metrics.touchTarget, minHeight: Metrics.touchTarget)
+                                        .background(theme.muted, in: Capsule())
+                                        .accessibilityLabel(Strings.Plan.floor(floor))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, Metrics.Space.m)
+                            .padding(.vertical, Metrics.Space.xs)
+                        }
+                        .scrollIndicators(.hidden)
+                        .background(.bar)
+                    }
+                }
+        }
     }
 }

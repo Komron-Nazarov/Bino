@@ -7,15 +7,22 @@ struct UnitWindows {
 
     private let house: House
     private let parts: [Int: HousePart]
+    private let glass: [Int: [[Vector]]]
 
     init(house: House) {
         self.house = house
         parts = Dictionary(uniqueKeysWithValues: house.parts.map { ($0.id, $0) })
+        glass = house.type.isGlass ? Dictionary(uniqueKeysWithValues: house.parts.map { ($0.id, GlassFacade.sides(of: HouseAssembly.outline($0))) }) : [:]
     }
 
     // Panes in world coordinates.
     func panes(of unit: BinoCore.Unit) -> [Pane] {
         guard let part = parts[unit.part] else { return [] }
+        if let strip = strip(of: unit) {
+            let middle = HouseAssembly.transform(part, floor: unit.floor - 1, share: 0.5)
+            let line = strip.line.map { middle.rotation.act($0 * middle.scale) + middle.translation }
+            return zip(line, line.dropFirst()).map { Pane(face: GlassFacade.face($0, $1), u: 0...distance($0, $1), v: GlassFacade.floor...GlassFacade.head, number: 0, bay: 0, bays: 1) }
+        }
         let outline = HouseAssembly.outline(part), faces = FacadeModule.faces(of: outline)
         let floors = part.isWholeHouse ? Array(0..<part.floors) : [unit.floor - 1]
         return floors.flatMap { floor in
@@ -26,6 +33,20 @@ struct UnitWindows {
             }
         }
     }
+
+    // The glass of a flat in the coordinates of its storey.
+    func strip(of unit: BinoCore.Unit) -> (line: [Vector], part: HousePart)? {
+        guard let part = parts[unit.part], let sides = glass[unit.part] else { return nil }
+        let side = Self.faceIndex(unit.side), count = sides[side].count - 1, span = house.span(of: unit)
+        func edge(_ share: Double, _ edge: PlanEdge, _ standard: Int) -> Int { house.gain(of: unit, at: edge) == 0 ? standard : min(max(Int((share * Double(count)).rounded()), 0), count) }
+        let low = edge(span.lowerBound, .left, unit.slot * count / unit.slotCount), high = edge(span.upperBound, .right, (unit.slot + 1) * count / unit.slotCount)
+        return (GlassFacade.strip(sides: sides, flats: Self.flats(part), side: side, slot: unit.slot, range: min(low, count - 1)..<max(high, low + 1)), part)
+    }
+
+    // The same order of rooms as in the storey behind.
+    static func seed(_ unit: BinoCore.Unit) -> Int { faceIndex(unit.side) * 7 + unit.slot * 3 + HouseAssembly.variant(unit.floor - 1) * 5 }
+
+    static func flats(_ part: HousePart) -> [Int] { [Side.south, .east, .north, .west].map { side in part.sides.count { $0 == side } } }
 
     private func bays(of unit: BinoCore.Unit, in part: HousePart, faces: [Face]) -> [(face: Int, bay: Int)] {
         guard part.shape == .octagon else {

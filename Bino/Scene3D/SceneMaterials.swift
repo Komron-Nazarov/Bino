@@ -1,3 +1,4 @@
+import BinoCore
 import ImageIO
 import RealityKit
 import SwiftUI
@@ -17,6 +18,8 @@ final class SceneMaterials {
     private var tileMaps: [String: TextureResource] = [:]
     private(set) lazy var litRooms = NightPainter.rooms()
     private(set) lazy var darkRooms = RoomPainter.material(isLit: false)
+    // Walls of glass let in more daylight.
+    private(set) lazy var airyRooms = RoomPainter.material(isLit: false, isAiry: true)
     private(set) lazy var brightRooms = RoomPainter.material(isLit: true)
     private(set) lazy var softShade = NightPainter.shade()
     private(set) lazy var roomShade = NightPainter.shade(0.34)
@@ -167,6 +170,103 @@ final class SceneMaterials {
         material.baseColor = .init(tint: UIColor(red: 0.80, green: 0.89, blue: 0.96, alpha: 1))
         material.metallic = 1.0
         return material
+    }
+
+    // The coat of a glass house: one tone, slightly different from panel to panel. Rain leaves streaks on it, snow a rim along the bottom.
+    func curtain(_ tint: GlassTint, isEvening: Bool, weather: Weather = .clear) -> PhysicallyBasedMaterial {
+        let color = SceneColors.glass(tint), coat: Float = switch tint {
+        case .clear: 0.5
+        case .blue: 0.68
+        case .smoked: 0.74
+        case .bronze: 0.66
+        }
+        let opacity = isEvening ? 0.06 + coat * 0.2 : coat
+        var material = isEvening ? pane(opacity: opacity) : mirrorPane(opacity: opacity)
+        let maps = paneMaps(weather, opacity: opacity)
+        material.baseColor = .init(tint: isEvening ? color.mixed(with: SceneColors.glass, 0.5) : color, texture: maps.color.map { .init($0) })
+        if let rough = maps.rough { material.roughness = .init(scale: 1, texture: .init(rough)) }
+        if let cover = maps.cover { material.blending = .transparent(opacity: .init(scale: 1, texture: .init(cover))) }
+        if !isEvening, let metal = maps.metal { material.metallic = .init(scale: 1, texture: .init(metal)) }
+        return material
+    }
+
+    // Opaque glass over the slabs.
+    func spandrel(_ tint: GlassTint) -> PhysicallyBasedMaterial {
+        let color: UIColor = switch tint {
+        case .clear: UIColor(red: 0.27, green: 0.32, blue: 0.36, alpha: 1)
+        case .blue: UIColor(red: 0.20, green: 0.27, blue: 0.35, alpha: 1)
+        case .smoked: UIColor(red: 0.16, green: 0.17, blue: 0.19, alpha: 1)
+        case .bronze: UIColor(red: 0.31, green: 0.24, blue: 0.18, alpha: 1)
+        }
+        return plain(color, roughness: 0.35)
+    }
+
+    private struct PaneMaps {
+        var color: TextureResource?, rough: TextureResource?, metal: TextureResource?, cover: TextureResource?
+    }
+
+    private var knownPanes: [String: PaneMaps] = [:]
+
+    // Sixteen panels, each with its own tone and its own drops or snow.
+    private func paneMaps(_ weather: Weather, opacity: Float) -> PaneMaps {
+        let isWet = weather == .rain, isSnowy = weather == .snow, key = isWet ? "rain" : isSnowy ? "snow \(opacity)" : "dry"
+        if let known = knownPanes[key] { return known }
+        let count = 4, side: CGFloat = isWet || isSnowy ? 192 : 16, format = UIGraphicsImageRendererFormat()
+        (format.scale, format.opaque, format.preferredRange) = (1, true, .standard)
+        func image(_ semantic: TextureResource.Semantic, _ ground: (Int) -> UIColor, _ mark: UIColor) -> TextureResource? {
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: side * CGFloat(count), height: side * CGFloat(count)), format: format).image { context in
+                for index in 0..<(count * count) {
+                    let cell = CGRect(x: CGFloat(index % count) * side, y: CGFloat(index / count) * side, width: side, height: side)
+                    var random = NoiseGenerator(state: UInt64(index) &+ 19)
+                    func next() -> CGFloat { CGFloat(random.next()) }
+                    ground(index).setFill()
+                    context.fill(cell)
+                    context.cgContext.saveGState()
+                    context.cgContext.clip(to: cell)
+                    mark.setFill()
+                    if isWet {
+                        for _ in 0..<16 {
+                            let x = cell.minX + next() * side, top = cell.minY + next() * side * 0.7, width = 1 + next() * 1.6
+                            UIBezierPath(roundedRect: CGRect(x: x, y: top, width: width, height: side * (0.15 + next() * 0.6)), cornerRadius: width / 2).fill()
+                        }
+                        for _ in 0..<70 {
+                            let size = 1.5 + next() * 3
+                            context.cgContext.fillEllipse(in: CGRect(x: cell.minX + next() * side, y: cell.minY + next() * side, width: size, height: size * 1.3))
+                        }
+                    } else if isSnowy {
+                        // A drift on the joint, higher in the corners, and single flakes.
+                        let path = UIBezierPath(), low = side * (0.03 + next() * 0.03)
+                        path.move(to: CGPoint(x: cell.minX, y: cell.maxY))
+                        for step in 0...16 {
+                            let x = CGFloat(step) / 16, corner = pow(abs(x * 2 - 1), 5) * side * 0.12
+                            path.addLine(to: CGPoint(x: cell.minX + x * side, y: cell.maxY - low - corner - next() * side * 0.015))
+                        }
+                        path.addLine(to: CGPoint(x: cell.maxX, y: cell.maxY))
+                        path.fill()
+                        for _ in 0..<26 {
+                            let size = 1 + next() * 2.4
+                            context.cgContext.fillEllipse(in: CGRect(x: cell.minX + next() * side, y: cell.minY + next() * side, width: size, height: size))
+                        }
+                    }
+                    context.cgContext.restoreGState()
+                }
+            }
+            return picture.cgImage.flatMap { try? TextureResource(image: $0, options: .init(semantic: semantic)) }
+        }
+        func gray(_ value: CGFloat) -> UIColor { UIColor(red: value, green: value, blue: value, alpha: 1) }
+        func tone(_ index: Int) -> UIColor {
+            let tone = 0.84 + 0.16 * CGFloat((index * 7) % 16) / 15
+            return UIColor(red: tone * 0.985, green: tone, blue: min(tone * 1.015, 1), alpha: 1)
+        }
+        var maps = PaneMaps(color: image(.color, tone, isSnowy ? .white : gray(0.94)))
+        if isWet { maps.rough = image(.raw, { _ in gray(0.07) }, gray(0.5)) }
+        if isSnowy {
+            maps.rough = image(.raw, { _ in gray(0.05) }, gray(0.95))
+            maps.metal = image(.raw, { _ in gray(1) }, gray(0))
+            maps.cover = image(.raw, { _ in gray(CGFloat(opacity)) }, gray(0.95))
+        }
+        knownPanes[key] = maps
+        return maps
     }
 
     func water() -> PhysicallyBasedMaterial {

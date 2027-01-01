@@ -7,6 +7,8 @@ enum FacadeStyle: Hashable {
     case grid, rings, galleries, brick, planted, screens
     // Metal fins from bottom to top, a white frame around the upper floor, a narrow town house, a smooth curved ribbon.
     case fins, portal, gable, ribbon
+    // Nothing but glass.
+    case curtain
 
     init(house: House) {
         self = switch house.type.id {
@@ -19,7 +21,7 @@ enum FacadeStyle: Hashable {
         case "villa": .portal
         case "townhouses": .gable
         case "wave": .ribbon
-        default: .grid
+        default: house.type.isGlass ? .curtain : .grid
         }
     }
 

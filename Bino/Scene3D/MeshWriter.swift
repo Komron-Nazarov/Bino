@@ -41,6 +41,10 @@ struct MeshWriter {
         indices += other.indices.map { $0 + base }
     }
 
+    func mapped(_ place: (Vector) -> Vector, normal: (Vector, Vector) -> Vector) -> MeshWriter {
+        MeshWriter(positions: positions.map(place), normals: zip(positions, normals).map(normal), uvs: uvs, indices: indices)
+    }
+
     // Flat picture whose light follows a normal of its own.
     mutating func card(centre: Vector, right: Vector, up: Vector, normal: Vector) {
         let base = UInt32(positions.count)
@@ -86,8 +90,8 @@ struct MeshWriter {
     }
 
     // Four corners with texture coordinates of their own.
-    mutating func picture(_ a: Vector, _ b: Vector, _ c: Vector, _ d: Vector, uv: [SIMD2<Float>]) {
-        let normal = normalize(cross(b - a, d - a)), base = UInt32(positions.count)
+    mutating func picture(_ a: Vector, _ b: Vector, _ c: Vector, _ d: Vector, uv: [SIMD2<Float>], normal: Vector? = nil) {
+        let normal = normal ?? normalize(cross(b - a, d - a)), base = UInt32(positions.count)
         positions += [a, b, c, d]
         normals += [normal, normal, normal, normal]
         uvs += uv

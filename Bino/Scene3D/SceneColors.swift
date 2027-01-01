@@ -1,3 +1,4 @@
+import BinoCore
 import UIKit
 
 @MainActor
@@ -38,6 +39,15 @@ enum SceneColors {
     static let duskLight = UIColor(red: 0.52, green: 0.71, blue: 1, alpha: 1)
     static let duskSky = UIColor(red: 0.20, green: 0.32, blue: 0.54, alpha: 1)
     static let lawn = grass.mixed(with: leaves, 0.62).mixed(with: .black, 0.12)
+    static func glass(_ tint: GlassTint) -> UIColor {
+        switch tint {
+        case .clear: UIColor(red: 0.95, green: 0.97, blue: 0.96, alpha: 1)
+        case .blue: UIColor(red: 0.80, green: 0.88, blue: 0.93, alpha: 1)
+        case .smoked: UIColor(red: 0.60, green: 0.60, blue: 0.60, alpha: 1)
+        case .bronze: UIColor(red: 0.86, green: 0.77, blue: 0.68, alpha: 1)
+        }
+    }
+
     // Air on the horizon, the same tones as in SkyPainter.
     static let dayHaze = UIColor(red: 0.80, green: 0.86, blue: 0.91, alpha: 1)
     static let eveningHaze = UIColor(red: 0.25, green: 0.35, blue: 0.53, alpha: 1)

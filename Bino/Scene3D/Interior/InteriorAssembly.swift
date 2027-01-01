@@ -19,6 +19,8 @@ struct InteriorInput: Equatable {
     var level: Int
     var ceiling: Double
     var view: View
+    // Behind a glass facade every outer wall is a window.
+    var isGlass = false
 }
 
 // One flat with its walls, doors, furniture and lamps, standing at its real place in the house.
@@ -251,7 +253,7 @@ final class InteriorAssembly {
         painted = []
         doors.removeAll()
         lamp = nil
-        let rooms = RoomShell(graph: graph, ceiling: input.ceiling, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items)
+        let rooms = RoomShell(graph: input.isGlass ? graph.glazed() : graph, isGlass: input.isGlass, ceiling: input.ceiling, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items)
         let shapes = graph.rooms()
         func body(_ mesh: MeshResource, _ surface: RoomSurface) -> ModelEntity {
             guard case .paint(let part, let number) = surface else { return ModelEntity(mesh: mesh, materials: [material(surface)]) }

@@ -32,15 +32,15 @@ enum RoomPainter {
         ]
     }()
 
-    static func material(isLit: Bool) -> UnlitMaterial {
+    static func material(isLit: Bool, isAiry: Bool = false) -> UnlitMaterial {
         var material = UnlitMaterial(color: isLit ? SceneColors.lamp : SceneColors.night)
-        if let image = paint(isLit: isLit), let texture = try? TextureResource(image: image, options: .init(semantic: .color)) {
+        if let image = paint(isLit: isLit, isAiry: isAiry), let texture = try? TextureResource(image: image, options: .init(semantic: .color)) {
             material.color = .init(tint: .white, texture: .init(texture))
         }
         return material
     }
 
-    private static func paint(isLit: Bool) -> CGImage? {
+    private static func paint(isLit: Bool, isAiry: Bool) -> CGImage? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -54,7 +54,7 @@ enum RoomPainter {
                     context.cgContext.clip(to: place)
                     context.cgContext.translateBy(x: place.minX, y: place.minY)
                     draw(row: row, kind: kind, look: look, in: context.cgContext)
-                    light(row: row, kind: kind, look: look, isLit: isLit, in: context.cgContext)
+                    light(row: row, kind: kind, look: look, isLit: isLit, isAiry: isAiry, in: context.cgContext)
                     context.cgContext.restoreGState()
                 }
             }
@@ -124,10 +124,10 @@ enum RoomPainter {
     }
 
     // Painted light: full lamps in the evening, only daylight from the window otherwise.
-    private static func light(row: Int, kind: Int, look: Look, isLit: Bool, in context: CGContext) {
+    private static func light(row: Int, kind: Int, look: Look, isLit: Bool, isAiry: Bool, in context: CGContext) {
         let side = CGFloat(cell), whole = CGRect(x: 0, y: 0, width: side, height: side)
         context.setBlendMode(.multiply)
-        let tone = isLit ? look.lamp.mixed(with: .white, 0.22).mixed(with: .black, (1 - look.level) * 0.55) : UIColor(red: 0.42, green: 0.45, blue: 0.48, alpha: 1)
+        let tone = isLit ? look.lamp.mixed(with: .white, 0.22).mixed(with: .black, (1 - look.level) * 0.55) : isAiry ? UIColor(red: 0.74, green: 0.76, blue: 0.78, alpha: 1) : UIColor(red: 0.42, green: 0.45, blue: 0.48, alpha: 1)
         context.setFillColor(tone.cgColor)
         context.fill(whole)
         func fade(_ from: CGPoint, _ to: CGPoint, _ start: CGFloat, _ end: CGFloat) {

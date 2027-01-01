@@ -261,6 +261,18 @@ enum Strings {
 
         static func officeFloors(_ count: Int) -> String { count == 0 ? "Нет" : Formats.counted(count, "этаж", "этажа", "этажей") }
 
+        static let glass = "Стекло"
+        static let glassGroup = "Стеклянные новостройки"
+
+        static func tint(_ tint: GlassTint) -> String {
+            switch tint {
+            case .clear: "Прозрачное"
+            case .blue: "Голубое"
+            case .smoked: "Дымчатое"
+            case .bronze: "Бронзовое"
+            }
+        }
+
         static let accent = "Детали"
         static let frame = "Рамы и карнизы"
         static let fixedFloors = "Этажность этого дома не меняется"
@@ -394,6 +406,7 @@ enum Strings {
             case .flat: "Квартиры"
             case .office: "Офисы"
             case .shop: "Магазины"
+            case .technical: "Технический этаж"
             }
         }
 

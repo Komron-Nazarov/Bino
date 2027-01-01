@@ -21,7 +21,8 @@ struct CameraPose: Equatable {
 @MainActor
 final class CameraRig {
     static let openingYaw: Float = 0.9
-    private static let fieldOfView: Float = 38
+    // Very tall houses need a wider lens, otherwise the camera would leave the city.
+    var fieldOfView: Float = 38 { didSet { if fieldOfView != oldValue, !isFirstPerson { setLens(fieldOfView, near: 0.5) } } }
 
     let camera = PerspectiveCamera()
     private(set) var pose = CameraPose(target: .zero, yaw: 0.75, pitch: 0.42, distance: 150)
@@ -37,7 +38,7 @@ final class CameraRig {
     var home: CameraPose?
 
     init() {
-        camera.camera = PerspectiveCameraComponent(near: 0.5, far: 5_000, fieldOfViewInDegrees: Self.fieldOfView)
+        camera.camera = PerspectiveCameraComponent(near: 0.5, far: 5_000, fieldOfViewInDegrees: fieldOfView)
         apply()
     }
 
@@ -69,7 +70,7 @@ final class CameraRig {
     }()
 
     func fitted(_ pose: CameraPose, to points: [Vector]) -> CameraPose {
-        let slope = tan(Self.fieldOfView / 2 * .pi / 180), wide = slope * min(aspect, 1)
+        let slope = tan(fieldOfView / 2 * .pi / 180), wide = slope * min(aspect, 1)
         var pose = pose
         for _ in 0..<12 {
             let back = Vector(sin(pose.yaw) * cos(pose.pitch), sin(pose.pitch), cos(pose.yaw) * cos(pose.pitch))
@@ -203,7 +204,7 @@ final class CameraRig {
     func leaveFirstPerson() {
         guard isFirstPerson else { return }
         isFirstPerson = false
-        setLens(Self.fieldOfView, near: 0.5)
+        setLens(fieldOfView, near: 0.5)
         apply()
     }
 

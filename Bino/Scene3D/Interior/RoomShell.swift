@@ -16,15 +16,16 @@ struct RoomShell {
     let graph: PlanGraph
     let ceiling: Float
     private let items: [PlacedItem]
-    // The show house has glass from floor to ceiling.
+    private let isGlass: Bool
 
     // Parts that would hide the rooms from above are kept apart.
     private(set) var inner: [RoomSurface: MeshWriter] = [:]
     private(set) var cover: [RoomSurface: MeshWriter] = [:]
     private(set) var tops = MeshWriter()
 
-    init(graph: PlanGraph, ceiling: Double, items: [PlacedItem] = []) {
+    init(graph: PlanGraph, isGlass: Bool = false, ceiling: Double, items: [PlacedItem] = []) {
         self.items = items
+        self.isGlass = isGlass
         self.graph = graph
         self.ceiling = Float(ceiling)
         let rooms = graph.rooms()
@@ -44,11 +45,11 @@ struct RoomShell {
     }
 
     private func sill(_ opening: PlanOpening) -> Float {
-        opening.kind == .window ? 0.1 : 0
+        opening.kind == .window ? (isGlass ? 0.03 : 0.1) : 0
     }
 
     private func head(_ opening: PlanOpening) -> Float {
-        opening.kind == .window ? ceiling - 0.14 : min(sill(opening) + Float(opening.height), ceiling - 0.05)
+        opening.kind == .window ? ceiling - (isGlass ? 0.05 : 0.14) : min(sill(opening) + Float(opening.height), ceiling - 0.05)
     }
 
     // Where a sofa or a bed stands with its back to the wall.
@@ -265,6 +266,17 @@ struct RoomShell {
         let bar: Float = 0.045, front = (-depth * 0.62)...(-depth * 0.62 + 0.06), width = u.upperBound - u.lowerBound
         inner[.glass, default: MeshWriter()].panel(face, u, v, depth: front.lowerBound + 0.02)
         var frame = inner[.frame] ?? MeshWriter()
+        if isGlass {
+            // The same panels as on the facade: joints of two fingers and nothing else.
+            let count = max(1, Int((width / 1.5).rounded())), thin: Float = 0.03
+            for index in 0...count {
+                let u = min(max(u.lowerBound + Float(index) / Float(count) * width - thin / 2, u.lowerBound), u.upperBound - thin)
+                frame.block(face, u...(u + thin), v, front)
+            }
+            for low in [v.lowerBound, v.upperBound - thin] { frame.block(face, u, low...(low + thin), front) }
+            inner[.frame] = frame
+            return curtain(face, (u.upperBound - min(width * 0.18, 0.7))...(u.upperBound - 0.02), folds: 7, depth: 0.03, .sheer)
+        }
         let split = u.lowerBound + width * (width > 1.8 ? 0.36 : 0.5)
         for left in [u.lowerBound, split - bar / 2, u.upperBound - bar] { frame.block(face, left...(left + bar), v, front) }
         for low in [v.lowerBound, v.upperBound - bar] { frame.block(face, u, low...(low + bar), front) }

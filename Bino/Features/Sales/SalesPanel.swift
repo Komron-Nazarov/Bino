@@ -89,7 +89,7 @@ struct UnitCard: View {
                     .font(Typography.number)
                 Text(Strings.Sales.place(item.unit, in: model.plan.house).capitalizedFirst)
                     .font(Typography.detail)
-                Text("\(Strings.Sales.kind(item)) · \(Strings.side(item.unit.side))")
+                Text("\(Strings.Sales.kind(item)) · \(Strings.side(item.unit.facing))")
                     .font(Typography.detail)
                 Label(status, systemImage: item.status.symbol)
                     .font(Typography.detail)
@@ -146,7 +146,7 @@ struct FilterSheet: View {
     var body: some View {
         let all = model.units
         let rooms = Set(all.map(\.rooms)).sorted()
-        let sides = Side.allCases.filter { side in all.contains { $0.unit.side == side } }
+        let sides = Side.allCases.filter { side in all.contains { $0.unit.facing == side } }
         let top = model.plan.house.maxFloors
         SheetFrame(title: Strings.Sales.filters) {
             Section {

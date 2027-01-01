@@ -14,6 +14,8 @@ final class HouseAssembly {
         let floor: Int
         let finished: StoreyKey
         let bare: StoreyKey
+        // The same storey with its rooms, for a camera close to it.
+        var near: StoreyKey?
     }
 
     // Too small or too deep to throw a shadow anybody would notice.
@@ -31,45 +33,62 @@ final class HouseAssembly {
     private var panes: [Entity] = []
     private var lamps: [ModelEntity] = []
 
-    private var windows: [ModelEntity] = []
+    private var windows: [ModelEntity] = [], halls: [ModelEntity] = [], crowns: [ModelEntity] = []
+    private let hallLight: (day: UnlitMaterial, night: UnlitMaterial)
+    private var progress: BuildProgress?
+    private var nearBlocks: Set<Int> = []
+    private static let block = 5
+    private static let nearDistance: Float = 90
+    // Storeys that show whole rooms; other houses always do.
+    private(set) var detailed: Set<Int>?
+
     private let dayPane: PhysicallyBasedMaterial, nightPane: PhysicallyBasedMaterial
+    private let coat: GlassTint?, materials: SceneMaterials
 
     init(house: House, materials: SceneMaterials) throws {
         self.house = house
+        let tint = house.type.isGlass ? house.look.glass ?? house.type.look.glass : nil
         (dayPane, nightPane) = (materials.mirrorPane(opacity: 0.46), materials.pane(opacity: 0.16))
+        detailed = tint == nil ? nil : []
+        (coat, self.materials) = (tint, materials)
+        hallLight = (materials.darkRooms, materials.brightRooms)
         daylightLamp = materials.plain(SceneColors.porcelain, roughness: 0.4)
         let palette = Self.palette(house, materials: materials)
         for part in house.parts {
             for floor in part.baseFloor..<part.topFloor {
-                storeys.append(Storey(
-                    part: part, floor: floor,
-                    finished: Self.key(part, floor: floor, house: house, isBare: false),
-                    bare: Self.key(part, floor: floor, house: house, isBare: true)
-                ))
+                let full = Self.key(part, floor: floor, house: house, isBare: false)
+                var plain = full
+                plain.isNear = tint == nil
+                storeys.append(Storey(part: part, floor: floor, finished: plain, bare: Self.key(part, floor: floor, house: house, isBare: true), near: tint == nil ? nil : full))
             }
+            // Zones of one tower carry each other.
+            if part.shape == .rounded, part.id != house.parts.last?.id { continue }
             let roof = Entity()
             let wall = Self.wall(tone: Self.tone(part, house), house, materials: materials)
             for (surface, writer) in RoofModule(shape: Self.outline(part), style: house.look.roof, facade: FacadeStyle(house: house), index: part.id).build() where !writer.isEmpty {
                 let entity = ModelEntity(mesh: try writer.mesh(), materials: [surface == .wall ? wall ?? palette[surface]! : palette[surface]!])
                 if surface == .lamp { lamps.append(entity) }
+                if surface == .cloth, tint != nil { crowns.append(entity) }
+                if surface == .pane { (panes, windows) = (panes + [entity], windows + [entity]) }
                 roof.addChild(entity)
             }
-            roof.transform = Self.transform(part, floor: part.topFloor - 1, lift: FacadeModule.height)
+            roof.transform = part.shape == .rounded ? Self.transform(part, floor: part.topFloor) : Self.transform(part, floor: part.topFloor - 1, lift: FacadeModule.height)
             roofs.append((part, roof))
             root.addChild(roof)
-            if let copies = try Copies(ScaffoldModule(shape: Self.outline(part)).build(), material: materials.material("MetalSteel")) {
+            if tint == nil, let copies = try Copies(ScaffoldModule(shape: Self.outline(part)).build(), material: materials.material("MetalSteel")) {
                 scaffold[part.id] = copies
                 root.addChild(copies.entity)
             }
         }
         let tones = (0..<4).map { Self.wall(tone: $0, house, materials: materials) }
-        for key in Set(storeys.flatMap { [$0.finished, $0.bare] }) {
+        for key in Set(storeys.flatMap { [$0.finished, $0.bare] + [$0.near].compactMap(\.self) }) {
             shared[key] = try FacadeModule(key: key).build().compactMap { surface, writer in
                 let copies = try Copies(writer, material: surface == .wall ? tones[key.tone] ?? palette[surface]! : palette[surface]!)
                 if let copies {
                     root.addChild(copies.entity)
                     if [.pane, .frosted, .guardrail].contains(surface) { panes.append(copies.entity) }
                     if surface == .pane { windows.append(copies.entity) }
+                    if surface == .lobby, tint != nil { halls.append(copies.entity) }
                     if surface == .lamp { lamps.append(copies.entity) }
                     if Self.shadowless.contains(surface) { copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
                 }
@@ -92,12 +111,33 @@ final class HouseAssembly {
     }
 
     // Light lines are pale plastic by day.
-    func light(isEvening: Bool) {
-        for window in windows { window.model?.materials = [isEvening ? nightPane : dayPane] }
+    func light(isEvening: Bool, weather: Weather) {
+        let pane = coat.map { materials.curtain($0, isEvening: isEvening, weather: weather) } ?? (isEvening ? nightPane : dayPane)
+        for window in windows { window.model?.materials = [pane] }
+        // The screen behind the crown glows softly, so the top is seen from the whole city.
+        for crown in crowns { crown.model?.materials = [isEvening ? UnlitMaterial(color: SceneColors.lamp.mixed(with: SceneColors.bronze, 0.35)) : materials.spandrel(coat ?? .clear)] }
+        for hall in halls { hall.model?.materials = [isEvening ? hallLight.night : hallLight.day] }
         for lamp in lamps { lamp.model?.materials = [isEvening ? UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.45)) : daylightLamp] }
     }
 
+    // Only storeys close to the camera need rooms with depth, and only glass houses are tall enough to care.
+    func update(eye: Vector) throws {
+        guard detailed != nil, let progress else { return }
+        var blocks: Set<Int> = []
+        for block in 0...(house.maxFloors / Self.block) {
+            let y = (Float(block) + 0.5) * Float(Self.block) * FacadeModule.height
+            let away = length(Vector(eye.x, eye.y - y, eye.z)) - Float(house.parts[0].width) / 2
+            // A little slack keeps storeys from switching back and forth.
+            if !house.isTower || away < Self.nearDistance + (nearBlocks.contains(block) ? 8 : 0) { blocks.insert(block) }
+        }
+        guard blocks != nearBlocks else { return }
+        nearBlocks = blocks
+        detailed = Set(storeys.map(\.floor).filter { blocks.contains($0 / Self.block) })
+        try update(progress)
+    }
+
     func update(_ progress: BuildProgress) throws {
+        self.progress = progress
         let frameLevel = progress.frameLevel(maxFloors: house.maxFloors)
         let facadeLevel = progress[.facade] * Double(house.maxFloors)
         let roof = progress[.roof]
@@ -106,7 +146,7 @@ final class HouseAssembly {
             let share = frameLevel - Double(storey.floor)
             guard share > 0.001 else { continue }
             guard share < 1 else {
-                let key = facadeLevel >= Double(storey.floor + 1) - 0.001 ? storey.finished : storey.bare
+                let key = facadeLevel >= Double(storey.floor + 1) - 0.001 ? (detailed?.contains(storey.floor) == true ? storey.near ?? storey.finished : storey.finished) : storey.bare
                 transforms[key, default: []].append(Self.transform(storey.part, floor: storey.floor).matrix)
                 continue
             }
@@ -152,11 +192,31 @@ final class HouseAssembly {
     }
 
     nonisolated static func outline(_ part: HousePart) -> StoreyKey.Outline {
-        StoreyKey.Outline(isOctagon: part.shape == .octagon, width: Float(part.width), depth: Float(part.depth))
+        // All zones of a tower share the meshes of its lowest storey.
+        let size = Float(part.width / pow(part.taper, Double(part.baseFloor)))
+        if part.shape == .rounded { return StoreyKey.Outline(isOctagon: false, width: size, depth: size, radius: size * (part.turn == 0 ? 0.27 : 0.17), turn: Float(part.turn), taper: Float(part.taper)) }
+        return StoreyKey.Outline(isOctagon: part.shape == .octagon, width: Float(part.width), depth: Float(part.depth), radius: part.isGlass ? 0 : nil)
+    }
+
+    // Place of a storey, or of a level inside it when a share is given.
+    nonisolated static func transform(_ part: HousePart, floor: Int, share: Float) -> Transform {
+        var result = transform(part, floor: floor)
+        guard part.shape == .rounded else { return result }
+        let size = pow(Float(part.taper), Float(floor) + share)
+        result.scale = Vector(size, 1, size)
+        result.rotation = simd_quatf(angle: Float(part.turn) * (Float(floor) + share) * .pi / 180, axis: Vector(0, 1, 0))
+        return result
     }
 
     nonisolated static func transform(_ part: HousePart, floor: Int, lift: Float = 0) -> Transform {
-        Transform(
+        if part.shape == .rounded {
+            let size = pow(Float(part.taper), Float(floor))
+            return Transform(
+                scale: Vector(size, 1, size), rotation: simd_quatf(angle: Float(part.turn) * Float(floor) * .pi / 180, axis: Vector(0, 1, 0)),
+                translation: Vector(Float(part.x), Float(floor) * FacadeModule.height + lift, Float(part.z))
+            )
+        }
+        return Transform(
             rotation: simd_quatf(angle: Float(part.rotation) * .pi / 180, axis: Vector(0, 1, 0)),
             translation: shift(part, floor: floor) + Vector(0, Float(floor) * FacadeModule.height + lift, 0)
         )
@@ -181,12 +241,26 @@ final class HouseAssembly {
     }
 
     nonisolated static func key(_ part: HousePart, floor: Int, house: House, isBare: Bool) -> StoreyKey {
+        if house.type.isGlass { return glassKey(part, floor: floor, house: house, isBare: isBare) }
         let look = house.look
         let isShop = part.sides.isEmpty || (floor == 0 && look.shops && house.type.allowsShops)
         let finish: StoreyKey.Finish = isBare ? .bare : (isShop ? .shop : (floor == 0 ? .ground : (floor == 1 && !part.isWholeHouse && house.look.balconies != .ring ? .lower : .typical)))
         // Offices have glass from wall to wall and no balconies.
         let isOffice = !isBare && !isShop && house.purpose(of: part, floor: part.baseFloor + floor + 1) == .office
         return StoreyKey(shape: outline(part), finish: finish, windows: isOffice ? .panoramic : look.windows, balconies: isOffice ? .none : look.balconies, style: isOffice ? .grid : FacadeStyle(house: house), tone: isBare ? 0 : tone(part, house), variant: isBare ? 0 : floor % 4)
+    }
+
+    nonisolated static func variant(_ floor: Int) -> Int { (floor &* 5 &+ floor / 7) % 6 }
+
+    private nonisolated static func glassKey(_ part: HousePart, floor: Int, house: House, isBare: Bool) -> StoreyKey {
+        let purpose = house.purpose(of: part, floor: floor + 1), isHall = purpose == .shop
+        let finish: StoreyKey.Finish = isBare ? .bare : (isHall ? .shop : (purpose == .technical ? .lower : (floor == 0 ? .ground : .typical)))
+        var key = StoreyKey(shape: outline(part), finish: finish, windows: .panoramic, balconies: .none, style: .curtain)
+        guard !isBare else { return key }
+        // The hall is as high as all its floors together.
+        (key.tone, key.variant) = isHall ? (part.sides.isEmpty ? part.floors : 1, floor - part.baseFloor) : (0, purpose == .technical ? 0 : variant(floor))
+        (key.flats, key.isOffice) = (isHall || purpose == .technical ? [] : UnitWindows.flats(part), purpose == .office)
+        return key
     }
 
     // Wall and base of each house, used until something else is picked in the facade settings.
@@ -246,7 +320,7 @@ final class HouseAssembly {
             .water: materials.water(),
             .base: materials.surface(.stone, tint: SceneColors.asphalt.mixed(with: SceneColors.paving, 0.35)),
             .trim: materials.surface(.plaster, tint: SceneColors.porcelain),
-            .panel: panel,
+            .panel: house.type.isGlass ? materials.spandrel(house.look.glass ?? .clear) : panel,
             .guardrail: materials.pane(opacity: 0.2),
             .floor: materials.surface(.wood, tint: SceneColors.trunk.mixed(with: SceneColors.linen, 0.45)),
             .cloth: materials.surface(.linen, tint: SceneColors.linen),
@@ -255,7 +329,7 @@ final class HouseAssembly {
             .reveal: materials.surface(.plaster, tint: SceneColors.porcelain.mixed(with: SceneColors.concrete, 0.45)),
             .pane: materials.pane(opacity: 0.16),
             .frosted: materials.pane(opacity: 0.45),
-            .room: materials.darkRooms,
+            .room: house.type.isGlass ? materials.airyRooms : materials.darkRooms,
             .lobby: materials.brightRooms,
             .lamp: UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.45)),
             .shade: materials.softShade,

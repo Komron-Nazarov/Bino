@@ -3,6 +3,7 @@ import simd
 
 struct RoofModule {
     static let crown: Float = 4.6
+    static let glassCrown: Float = 13
     let shape: StoreyKey.Outline
     let style: RoofStyle
     var facade = FacadeStyle.grid
@@ -12,6 +13,10 @@ struct RoofModule {
     // Local coordinates, zero is the top of the last storey.
     func build() -> FacadeMeshes {
         var meshes: FacadeMeshes = [:]
+        if facade == .curtain {
+            addGlassTop(to: &meshes)
+            return shape.isStraight ? meshes : meshes.mapValues { $0.warped(turn: shape.turn, taper: shape.taper) }
+        }
         if style == .pitched, !shape.isOctagon {
             if facade == .gable { addFrontGable(to: &meshes) } else { addGable(to: &meshes) }
             return meshes
@@ -32,6 +37,41 @@ struct RoofModule {
         }
         addGarden(to: &meshes)
         return meshes
+    }
+
+    // The glass goes on past the roof and hides everything that stands on it. Towers end in a slanting crown with light inside.
+    private func addGlassTop(to meshes: inout FacadeMeshes) {
+        let isTower = (shape.radius ?? 0) > 0, half = shape.width / 2
+        func rim(_ point: Vector) -> Float { isTower ? 9 + 4.5 * (point.x * 0.8 - point.z * 0.6) / half : 2.1 }
+        meshes[style == .garden ? .green : .base, default: MeshWriter()].cap(FacadeModule.outline(of: shape, y: 0.05))
+        for (side, line) in GlassFacade.sides(of: shape).enumerated() {
+            for index in 0..<(line.count - 1) {
+                let face = GlassFacade.face(line[index], line[index + 1]), a = rim(line[index]), b = rim(line[index + 1])
+                GlassFacade.addGlass(face, 0...face.width, 0...a, seed: side * 31 + index + 900, top: b, to: &meshes)
+                // The same sheet from behind.
+                let inner = Face(origin: face.point(face.width, 0, -0.05), right: -face.right, normal: -face.normal, width: face.width)
+                GlassFacade.addGlass(inner, 0...face.width, 0...b, seed: side * 17 + index, top: a, to: &meshes)
+                let out = face.normal * 0.02, back = face.normal * -0.07, left = line[index] + Vector(0, a, 0), right = line[index + 1] + Vector(0, b, 0), up = Vector(0, 0.06, 0)
+                meshes[.frame, default: MeshWriter()].quad(left + out, right + out, right + out + up, left + out + up)
+                meshes[.frame, default: MeshWriter()].quad(left + out + up, right + out + up, right + back + up, left + back + up)
+                meshes[.frame, default: MeshWriter()].quad(right + back, left + back, left + back + up, right + back + up)
+                guard isTower else { continue }
+                let screen = [line[index], line[index + 1], line[index + 1] + Vector(0, b - 0.5, 0), line[index] + Vector(0, a - 0.5, 0)].map { $0 - face.normal * 0.9 }
+                meshes[.cloth, default: MeshWriter()].quad(screen[0], screen[1], screen[2], screen[3])
+                meshes[.cloth, default: MeshWriter()].quad(screen[1], screen[0], screen[3], screen[2])
+                // Slender bars of light follow the slant.
+                for share in face.width > 2.5 ? [Float(0.25), 0.75] : [0.5] {
+                    let u = face.width * share, top = a + (b - a) * share - 0.7
+                    meshes[.lamp, default: MeshWriter()].block(face, (u - 0.07)...(u + 0.07), 0.3...top, -0.6 ... -0.5)
+                    meshes[.lamp, default: MeshWriter()].block(inner, (face.width - u - 0.07)...(face.width - u + 0.07), 0.3...top, 1...1.1)
+                }
+            }
+        }
+        if style == .garden { return addGarden(to: &meshes) }
+        let size = Vector(shape.width * 0.42, isTower ? 5.5 : 1.8, shape.depth * 0.42), centre = Vector(0, size.y / 2, 0)
+        meshes[.reveal, default: MeshWriter()].box(centre: centre, size: size)
+        for x in [-size.x * 0.25, size.x * 0.25] { meshes[.frame, default: MeshWriter()].cylinder(base: Vector(x, size.y, 0), radius: min(1.2, size.x * 0.12), height: 0.15, sides: 18) }
+        if isTower { meshes[.frame, default: MeshWriter()].cylinder(base: Vector(0, size.y, 0), radius: 0.35, top: 0.06, height: shape.turn == 0 ? 26 : 15, sides: 10) }
     }
 
     // A private house: gravel, a low parapet and two skylights.

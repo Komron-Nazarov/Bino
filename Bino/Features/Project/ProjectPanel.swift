@@ -51,26 +51,32 @@ struct ProjectMore: View {
                 Text(Strings.Project.fixedFloors)
                     .foregroundStyle(theme.textSecondary)
             }
-            choice(Strings.Project.windows, WindowStyle.allCases, $model.config.look.windows, Strings.windows)
-            choice(Strings.Project.roof, RoofStyle.allCases, $model.config.look.roof, Strings.roof)
-            choice(Strings.Project.balconies, BalconyStyle.allCases, $model.config.look.balconies, Strings.balconies)
+            if model.type.isGlass {
+                choice(Strings.Project.glass, GlassTint.allCases, $model.glass, Strings.Project.tint)
+            } else {
+                choice(Strings.Project.windows, WindowStyle.allCases, $model.config.look.windows, Strings.windows)
+                choice(Strings.Project.roof, RoofStyle.allCases, $model.config.look.roof, Strings.roof)
+                choice(Strings.Project.balconies, BalconyStyle.allCases, $model.config.look.balconies, Strings.balconies)
+            }
             if model.type.allowsShops { Toggle(Strings.Project.shops, isOn: $model.config.look.shops) }
             if model.type.allowsOffices {
                 Picker(Strings.Project.offices, selection: $model.officeFloors) {
-                    ForEach(0...DemoRates.officeFloors, id: \.self) { Text(Strings.Project.officeFloors($0)).tag($0) }
+                    ForEach(model.type.officeChoices, id: \.self) { Text(Strings.Project.officeFloors($0)).tag($0) }
                 }
             }
             Button(Strings.Bill.house) { model.sheet = .materials }
         }
-        Section {
-            MaterialGrid(selection: $model.config.look.accent)
-        } header: {
-            SectionHeader(text: Strings.Project.accent)
-        }
-        Section {
-            MaterialGrid(selection: $model.config.look.frame)
-        } header: {
-            SectionHeader(text: Strings.Project.frame)
+        if !model.type.isGlass {
+            Section {
+                MaterialGrid(selection: $model.config.look.accent)
+            } header: {
+                SectionHeader(text: Strings.Project.accent)
+            }
+            Section {
+                MaterialGrid(selection: $model.config.look.frame)
+            } header: {
+                SectionHeader(text: Strings.Project.frame)
+            }
         }
         Section {
             Button(Strings.Project.reset) { model.resetLook() }
@@ -92,18 +98,35 @@ struct FacadeSheet: View {
 
     var body: some View {
         SheetFrame(title: Strings.Project.facade) {
-            Section {
-                ShadeTools(id: $model.config.look.facade, shades: Self.shades, own: apartment.ownColors) { apartment.keepColor($0) }
-                Button(Strings.Apartment.revert) { model.config.look.facade = model.plan.house.type.look.facade }
-                    .disabled(model.config.look.facade == model.plan.house.type.look.facade)
+            if model.type.isGlass {
+                Section {
+                    Picker(Strings.Project.glass, selection: $model.glass) {
+                        ForEach(GlassTint.allCases, id: \.self) { tint in
+                            Label { Text(Strings.Project.tint(tint)) } icon: { Image(systemName: "circle.fill").foregroundStyle(tint.sample) }.tag(tint)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+            } else {
+                Section {
+                    ShadeTools(id: $model.config.look.facade, shades: Self.shades, own: apartment.ownColors) { apartment.keepColor($0) }
+                    Button(Strings.Apartment.revert) { model.config.look.facade = model.plan.house.type.look.facade }
+                        .disabled(model.config.look.facade == model.plan.house.type.look.facade)
+                }
+                Section { MaterialGrid(selection: $model.config.look.facade) }
             }
-            Section { MaterialGrid(selection: $model.config.look.facade) }
         }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
     }
 
     private static let shades = ["#ECE7DE", "#D9CFBF", "#C2B29B", "#B5764F", "#8A4B3A", "#9AA39A", "#7C8790", "#4A4B4D"]
+}
+
+extension GlassTint {
+    // The same coats as on the house.
+    @MainActor var sample: Color { Color(uiColor: SceneColors.glass(self)) }
 }
 
 struct MaterialGrid: View {

@@ -18,6 +18,7 @@ enum Metrics {
 
     static let storey: CGFloat = 34
     static let houseColumn: CGFloat = 92
+    static let popover: CGFloat = 300
     static let touchTarget: CGFloat = 44
     static let hairline: CGFloat = 1
     static let splashIcon: CGFloat = 120

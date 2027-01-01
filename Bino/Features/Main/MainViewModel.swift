@@ -130,13 +130,18 @@ final class MainViewModel {
         if isFinished { show(month: plan.schedule.handoverMonth) }
     }
 
+    var glass: GlassTint {
+        get { config.look.glass ?? type.look.glass ?? .clear }
+        set { config.look.glass = newValue }
+    }
+
     // Common walls on the floors that change their purpose go back to the middle.
     var officeFloors: Int {
         get { config.officeFloors ?? 0 }
         set {
             var new = config
             new.officeFloors = newValue == 0 ? nil : newValue
-            let low = (1 + DemoRates.officeFloors)
+            let low = max(1 + DemoRates.officeFloors, plan.house.offices.map(\.floor).max() ?? 0)
             new.borders = new.borders.map { $0.filter { $0.floor > low } }.flatMap { $0.isEmpty ? nil : $0 }
             config = new
         }
@@ -262,7 +267,7 @@ final class MainViewModel {
         case .plan: .plan
         case .view: .window(floor: apartment.viewFloor)
         }
-        return InteriorInput(unit: number, plan: apartment.plan, level: apartment.level, ceiling: apartment.layout.ceiling, view: view)
+        return InteriorInput(unit: number, plan: apartment.plan, level: apartment.level, ceiling: apartment.layout.ceiling, view: view, isGlass: type.isGlass)
     }
 
     // MARK: Sun in the flat

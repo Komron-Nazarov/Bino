@@ -105,14 +105,21 @@ struct StepPill: View {
     let title: String
     @Binding var value: Int
     let range: ClosedRange<Int>
+    @State private var draft: Double?
+
+    // Tall towers have too many floors to step through.
+    private static let longRange = 35
 
     var body: some View {
         HStack(spacing: 0) {
             button("minus", offset: -1)
-            Text("\(title) \(value)")
-                .font(Typography.control.monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(Typography.minimumScale)
+            if range.count > Self.longRange {
+                Button { draft = Double(value) } label: { label.frame(minHeight: Metrics.touchTarget).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: Binding { draft != nil } set: { if !$0 { draft = nil } }) { slider }
+            } else {
+                label
+            }
             button("plus", offset: 1)
         }
         .background(theme.muted, in: Capsule())
@@ -126,6 +133,31 @@ struct StepPill: View {
             @unknown default: break
             }
         }
+    }
+
+    private var label: some View {
+        Text("\(title) \(value)")
+            .font(Typography.control.monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(Typography.minimumScale)
+    }
+
+    private var slider: some View {
+        VStack(spacing: Metrics.Space.s) {
+            Text("\(title) \(Int(draft ?? Double(value)))").font(Typography.title.monospacedDigit())
+            Slider(value: Binding { draft ?? Double(value) } set: { draft = $0 }, in: Double(range.lowerBound)...Double(range.upperBound), step: 1) {
+                Text(title)
+            } minimumValueLabel: {
+                Text("\(range.lowerBound)").font(Typography.detail)
+            } maximumValueLabel: {
+                Text("\(range.upperBound)").font(Typography.detail)
+            } onEditingChanged: { isEditing in
+                if !isEditing, let draft { value = Int(draft) }
+            }
+        }
+        .padding(Metrics.Space.l)
+        .frame(width: Metrics.popover)
+        .presentationCompactAdaptation(.popover)
     }
 
     private func button(_ symbol: String, offset: Int) -> some View {

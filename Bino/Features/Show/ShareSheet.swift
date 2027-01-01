@@ -29,7 +29,7 @@ struct FlatCard: View {
                     Text(Formats.money(item.price)).font(Typography.title)
                 }
                 Text("\(house.type.name) · \(Strings.Sales.place(item.unit, in: house))").font(Typography.detail)
-                Text("\(Formats.area(item.area)) · \(Strings.Sales.kind(item)) · \(Strings.Show.windows(item.unit.side))").font(Typography.detail)
+                Text("\(Formats.area(item.area)) · \(Strings.Sales.kind(item)) · \(Strings.Show.windows(item.unit.facing))").font(Typography.detail)
             }
             .padding(.horizontal, Metrics.Space.l)
             PlanCanvas(model: apartment).frame(height: 250).padding(.horizontal, Metrics.Space.s)

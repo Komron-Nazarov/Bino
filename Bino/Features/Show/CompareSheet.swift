@@ -17,6 +17,7 @@ struct CompareSheet: View {
     var body: some View {
         let items = model.comparedUnits
         SheetFrame(title: Strings.Compare.title) {
+            if items.count < 2 { suggestions }
             if items.isEmpty {
                 Section { Text(Strings.Compare.empty).foregroundStyle(theme.textSecondary) }
             } else {
@@ -48,22 +49,24 @@ struct CompareSheet: View {
                     SectionHeader(text: Strings.demoData)
                 }
             }
-            if items.count < MainViewModel.compareLimit {
-                Section {
-                    ForEach(model.suggestedUnits) { item in
-                        Button { model.toggleCompared(item.unit.number) } label: {
-                            HStack {
-                                Text("\(Strings.Sales.title(item.unit)), \(Formats.area(item.area))")
-                                Spacer()
-                                Text(Formats.shortMoney(item.price)).foregroundStyle(theme.textSecondary)
-                                Image(systemName: "plus.circle").accessibilityHidden(true)
-                            }
-                        }
-                    }
-                } header: { SectionHeader(text: Strings.Compare.add) }
-            }
+            if items.count == 2 { suggestions }
         }
         .dynamicTypeSize(...Typography.barLimit)
+    }
+
+    private var suggestions: some View {
+        Section {
+            ForEach(model.suggestedUnits) { item in
+                Button { model.toggleCompared(item.unit.number) } label: {
+                    HStack {
+                        Text("\(Strings.Sales.title(item.unit)), \(Formats.area(item.area))")
+                        Spacer()
+                        Text(Formats.shortMoney(item.price)).foregroundStyle(theme.textSecondary)
+                        Image(systemName: "plus.circle").accessibilityHidden(true)
+                    }
+                }
+            }
+        } header: { SectionHeader(text: Strings.Compare.add) }
     }
 
     private func header(_ item: BoardUnit) -> some View {

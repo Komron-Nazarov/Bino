@@ -136,4 +136,78 @@ struct GlassTests {
             }
         }
     }
+
+    // MARK: Corner flats
+
+    @Test func oldHousesKeepOneOuterWall() {
+        for type in Catalog.all {
+            let house = House(config: ProjectConfig(type: type))
+            for unit in house.spaces {
+                #expect(house.openEdges(of: unit).isEmpty && house.windowSides(of: unit) == [unit.facing])
+                #expect(house.windowAzimuths(of: unit) == [UnitPlace(unit, in: house)?.azimuth ?? unit.side.azimuth])
+            }
+        }
+    }
+
+    @Test(arguments: ["skyscraper", "glassHouse", "spiral"]) func cornerFlatsTouchTwoSides(id: String) throws {
+        let house = House(config: try config(id))
+        for part in house.parts where !part.sides.isEmpty {
+            for floor in [part.baseFloor + 1, part.topFloor] {
+                let plan = FloorPlan(house: house, part: part, floor: floor)
+                for space in plan.spaces where part.shape == .rounded {
+                    let edges = house.openEdges(of: space.unit), box = space.box, half = (plan.width / 2, plan.depth / 2)
+                    let outer: [(Side, Bool)] = [
+                        (.south, abs(box.z.upperBound - half.1) < 1e-6), (.east, abs(box.x.upperBound - half.0) < 1e-6),
+                        (.north, abs(box.z.lowerBound + half.1) < 1e-6), (.west, abs(box.x.lowerBound + half.0) < 1e-6)
+                    ]
+                    #expect(outer.count { $0.1 } == edges.count + 1, "\(space.unit)")
+                    for edge in edges {
+                        let azimuth = (space.unit.side.azimuth + (edge == .left ? 90 : 270)).truncatingRemainder(dividingBy: 360)
+                        #expect(outer.contains { $0.1 && $0.0.azimuth == azimuth })
+                    }
+                }
+                // No corner belongs to two flats or to nobody.
+                if part.shape == .rounded { #expect(plan.spaces.reduce(0) { $0 + house.openEdges(of: $1.unit).count } == 4) }
+            }
+        }
+    }
+
+    @Test func lowerBlockOpensTheWallAboveItsRoof() throws {
+        let house = House(config: try config("glassHouse"))
+        let end = try #require(house.units.last { $0.part == 0 && $0.side == .south && $0.slot == 1 })
+        #expect(house.openEdges(of: end) == [.right])
+        let low = try #require(house.spaces.first { $0.part == 0 && $0.side == .south && $0.slot == 1 })
+        #expect(house.openEdges(of: low).isEmpty)
+        #expect(house.openEdges(of: try #require(house.spaces.first { $0.part == 1 && $0.side == .north && $0.slot == 0 })) == [.left])
+    }
+
+    @Test func sunCountsBothSidesOnce() throws {
+        let house = House(config: try config("skyscraper"))
+        let corner = try #require(house.units.first { $0.floor == 50 && $0.side == .south && $0.slot == 0 })
+        let sides = house.windowAzimuths(of: corner)
+        #expect(sides == [180, 270] && house.windowSides(of: corner) == [.south, .west])
+        for (month, day) in [(3, 21), (6, 21), (12, 21)] {
+            let single = sides.map { Insolation.minutes(year: 2026, month: month, day: day, facadeAzimuth: $0, floor: 50) }
+            let both = Insolation.minutes(year: 2026, month: month, day: day, azimuths: sides, floor: 50)
+            #expect(both >= single.max()! && both < single[0] + single[1])
+            #expect(Insolation.minutes(year: 2026, month: month, day: day, azimuths: [180], floor: 50) == single[0])
+        }
+        // A north flat on the west corner sees the evening sun in winter, its neighbour does not.
+        let north = try #require(house.units.first { $0.floor == 50 && $0.side == .north && $0.slot == 2 })
+        #expect(Insolation.minutes(year: 2026, month: 12, day: 21, azimuths: house.windowAzimuths(of: north), floor: 50) > 0)
+        #expect(Insolation.minutes(year: 2026, month: 12, day: 21, facadeAzimuth: 0, floor: 50) == 0)
+    }
+
+    @Test(arguments: Layouts.all, [PlanEdge.left, .right]) func openWallBecomesGlass(layout: Layout, edge: PlanEdge) {
+        for level in layout.levels {
+            let plan = PlanGraph(level: level), usual = plan.glazed(), open = plan.glazed([edge])
+            #expect(Array(open.openings.prefix(usual.openings.count)) == usual.openings)
+            #expect(Set(open.openings.map(\.id)).count == open.openings.count)
+            #expect(open.rooms() == plan.rooms() && PlanReport(open).area == PlanReport(plan).area)
+            let x = edge == .left ? plan.bounds.min.x : plan.bounds.max.x
+            let added = open.openings.dropFirst(usual.openings.count), glass = added.reduce(0) { $0 + $1.width }
+            #expect(added.allSatisfy { open.centre(of: $0).map { abs($0.x - x) < 1e-6 } == true })
+            #expect(!added.isEmpty && glass > plan.depth * 0.6)
+        }
+    }
 }

@@ -107,7 +107,8 @@ public struct PlanGraph: Equatable, Codable, Sendable {
     }
 
     // The same plan behind a glass facade: every window takes the whole wall of its room.
-    public func glazed() -> PlanGraph {
+    // At the open edges, the second outer walls of a corner flat, every wall gets one.
+    public func glazed(_ edges: Set<PlanEdge> = []) -> PlanGraph {
         var result = self, seen: Set<Int> = []
         result.openings = openings.compactMap { item in
             guard item.kind == .window, let wall = wall(item.wall) else { return item }
@@ -115,6 +116,18 @@ public struct PlanGraph: Equatable, Codable, Sendable {
             var wide = item
             (wide.position, wide.width) = (0.5, max(segment(wall).length - Self.glazingEdge, item.width))
             return wide
+        }
+        let (low, high) = bounds
+        for edge in PlanEdge.allCases where edges.contains(edge) {
+            let x = edge == .left ? low.x : high.x
+            for wall in walls where wall.isOuter && !seen.contains(wall.id) && !openings.contains(where: { $0.wall == wall.id }) {
+                let line = segment(wall)
+                guard abs(line.start.x - x) < 1e-3, abs(line.end.x - x) < 1e-3, line.length > Self.shortestWall + Self.glazingEdge else { continue }
+                result.nextID += 1
+                result.openings.append(PlanOpening(
+                    id: result.nextID, kind: .window, wall: wall.id, position: 0.5, width: line.length - Self.glazingEdge, height: 1.5
+                ))
+            }
         }
         return result
     }

@@ -201,7 +201,7 @@ public struct FloorPlan: Equatable, Sendable {
             }
             if !far.contains(where: { $0.side == back }) { far.sort { Self.order($0.side) < Self.order($1.side) } }
         }
-        let isSingle = far.isEmpty && !isRing, core = Self.core(of: house, part: part), band = isRing ? core.half + 1.5 : Self.corridorHalf
+        let isSingle = far.isEmpty && !isRing, core = Self.core(of: house, part: part), band = isRing || part.isWheel ? core.half + 1.5 : Self.corridorHalf
         // The south row lies at positive z, the west row at negative x.
         let sign: Double = isTurned ? -1 : 1
         func depthRange(_ isNear: Bool) -> ClosedRange<Double> {
@@ -228,8 +228,20 @@ public struct FloorPlan: Equatable, Sendable {
                 found.append(Space(unit: unit, box: box(a, depthRange(isNear))))
             }
         }
-        lay(near, isNear: true)
-        if !isSingle { lay(far, isNear: false) }
+        if part.isWheel {
+            let half = across / 2
+            found = here.map { unit in
+                switch unit.side {
+                case .south: Space(unit: unit, box: PlanBox(x: -half...band, z: band...half))
+                case .east: Space(unit: unit, box: PlanBox(x: band...half, z: -band...half))
+                case .north: Space(unit: unit, box: PlanBox(x: -band...half, z: -half...(-band)))
+                case .west: Space(unit: unit, box: PlanBox(x: -half...(-band), z: -half...band))
+                }
+            }
+        } else {
+            lay(near, isNear: true)
+            if !isSingle { lay(far, isNear: false) }
+        }
         if isRing {
             for end in ends {
                 let isLow = end.side == .west || end.side == .north
@@ -239,7 +251,10 @@ public struct FloorPlan: Equatable, Sendable {
         (self.part, self.floor, spaces) = (part, floor, found)
         (width, depth) = isTurned ? (part.width, part.depth) : (length, part.depth)
         (rotation, lifts) = (part.turn == 0 ? 0 : part.rotation(at: floor), core.lifts)
-        if isRing {
+        if part.isWheel {
+            corridor = PlanBox(x: -band...band, z: -band...band)
+            self.core = PlanBox(x: -core.half...core.half, z: -core.half...core.half)
+        } else if isRing {
             corridor = box((-band - 0.6)...(band + 0.6), -band...band)
             self.core = box((-core.half - 0.6)...(core.half + 0.6), -core.half...core.half)
         } else if isSingle {
@@ -251,6 +266,9 @@ public struct FloorPlan: Equatable, Sendable {
             self.core = box((middle - half)...(middle + half), depthRange(false))
         }
     }
+
+    // From the middle of a tower to its rows of flats.
+    static func band(of house: House, part: HousePart) -> Double { core(of: house, part: part).half + 1.5 }
 
     // Taller houses need more lifts and a wider core. Demo rule: a lift for every ten floors, two at least.
     private static func core(of house: House, part: HousePart) -> (half: Double, lifts: Int) {

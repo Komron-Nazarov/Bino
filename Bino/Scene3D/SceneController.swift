@@ -9,11 +9,14 @@ import UIKit
 final class SceneController {
     private(set) var environment: EnvironmentResource?
     private(set) var showsEffects = false
+    private(set) var renderScale = 1.0
+    @ObservationIgnored private var sharpness = Sharpness()
     private(set) var isShown = false
     // The first frames come without sky and effects, so they stay covered.
     @ObservationIgnored private var firstFrames = 0
     #if DEBUG
     private(set) var frameRate = 0
+    @ObservationIgnored private var bench = SceneBench()
     @ObservationIgnored private var frames = (count: 0, seconds: 0.0)
     #endif
     private(set) var walkPose = WalkPose()
@@ -62,6 +65,8 @@ final class SceneController {
     @ObservationIgnored private var streetSky: EnvironmentResource?
     @ObservationIgnored private var skyKey = ""
     @ObservationIgnored private var isPainting = false
+    @ObservationIgnored private var isBuilding = false
+    @ObservationIgnored private var built: ProjectConfig?
     @ObservationIgnored private var applied: SceneInput?
     @ObservationIgnored private var pending: SceneInput?
 
@@ -104,7 +109,29 @@ final class SceneController {
             (entering, isCrossing) = (nil, false)
         }
         if startEntering(input) { return }
-        show(input)
+        present(input)
+    }
+
+    // Another house is built in short steps while the old one stays on the screen.
+    private func present(_ input: SceneInput) {
+        guard !isBuilding else { return }
+        guard needsHouse(input) else { return show(input) }
+        isBuilding = true
+        Task {
+            do {
+                try await build(input.config)
+            } catch {
+                failed(error)
+            }
+            isBuilding = false
+            show(input)
+            if let pending, pending != input { apply(pending) }
+        }
+    }
+
+    private func failed(_ error: any Error) {
+        Logger().error("Scene update failed: \(error)")
+        assertionFailure("Scene update failed: \(error)")
     }
 
     // From outside the camera flies up to the window of the flat and goes in through the glass.
@@ -119,7 +146,7 @@ final class SceneController {
     private func finishEntering() {
         guard let input = entering?.input else { return }
         entering = nil
-        show(input)
+        present(input)
         walk?.enter(isInstant: reduceMotion)
         if walk != nil { showWalk() }
         arrived = 0
@@ -138,8 +165,9 @@ final class SceneController {
         let previous = applied
         applied = input
         do {
-            try rebuildIfNeeded(input, previous: previous)
+            moveWalls(input)
             guard let house, let stages, let paint else { return }
+            if previous?.graphics != input.graphics { sharpness.reset() }
             let progress = input.progress, evening = input.light.isEvening
             try house.update(progress)
             house.light(isEvening: evening, weather: input.graphics.contains(.weather) ? input.light.weather : .clear)
@@ -161,8 +189,7 @@ final class SceneController {
             }
             updateEffects(input)
         } catch {
-            Logger().error("Scene update failed: \(error)")
-            assertionFailure("Scene update failed: \(error)")
+            failed(error)
         }
     }
 
@@ -285,6 +312,17 @@ final class SceneController {
         for child in entity.children { receive(child, isInside: isInside) }
     }
 
+    private func keepPace(_ seconds: Double) {
+        guard isShown, !isBuilding, let applied else { return }
+        #if targetEnvironment(simulator)
+        let scale = UserDefaults.standard.object(forKey: "scale") as? String ?? "1"
+        if let forced = Double(scale), forced != renderScale { renderScale = forced }
+        #else
+        sharpness.count(seconds, isInside: applied.interior != nil, goal: applied.graphics.contains(.fullResolution) ? 30 : 60)
+        if sharpness.scale != renderScale { renderScale = sharpness.scale }
+        #endif
+    }
+
     private func keepViewClear(_ seconds: Double) {
         guard let site, let applied else { return }
         let isOutside = applied.interior == nil
@@ -319,13 +357,21 @@ final class SceneController {
     }
 
     func advance(_ seconds: Double) {
+        #if DEBUG
+        let begin = ContinuousClock.now
+        defer { bench?.count(seconds, work: (ContinuousClock.now - begin) / .milliseconds(1), self) }
+        #endif
         if !isShown, environment != nil {
             firstFrames += 1
             isShown = firstFrames > 12
+            #if DEBUG
+            if isShown, UserDefaults.standard.bool(forKey: "load") { Task { await measureLoad() } }
+            #endif
         }
         #if DEBUG
         countFrame(seconds)
         #endif
+        keepPace(seconds)
         camera.advance(seconds)
         if var trip = entering {
             trip.elapsed += min(seconds, 0.1)
@@ -340,7 +386,7 @@ final class SceneController {
         particles?.advance(seconds)
         showRooms()
         if !reduceMotion {
-            site?.advance(seconds)
+            site?.advance(seconds, eye: camera.camera.position)
             stages?.sway(site?.clock ?? 0)
             if !isInside { paint?.advance(seconds) }
         }
@@ -353,10 +399,15 @@ final class SceneController {
             let near = camera.isFirstPerson ? 0 : 1 - simd_smoothstep(38, 75, camera.pose.distance), focus = SIMD2(camera.pose.distance, near)
             effects.update { ($0.cameraToWorld, $0.focus) = (place, focus) }
         }
+        #if DEBUG
+        if isShown, bench != nil, applied?.interior == nil { camera.orbit(yaw: Float(seconds) * 0.25, pitch: 0) }
+        if isShown, bench != nil, isInside, !isTouring { toggleTour() }
+        #endif
         if isInside, let walk, let interior {
             let step = min(seconds, 0.1)
             if !walk.isTouring, let turn = motion.turn(step) { walk.look(yaw: turn.x, pitch: turn.y) }
             walk.advance(step)
+            interior.watchMirrors(from: camera.camera.position)
             interior.moveDoors(seconds: Float(step), isInstant: reduceMotion, swing: walk.swing)
             if walk.pose != walkPose || walk.isTouring != isTouring { showWalk() }
         } else if isAtWindow, var height = windowHeight, height.now != height.goal {
@@ -368,6 +419,52 @@ final class SceneController {
     }
 
     #if DEBUG
+    // -load YES goes through all houses by day and in the evening, or measures the open flat.
+    private func measureLoad() async {
+        guard let start = applied else { return }
+        var lines = [SceneLoad.heading()]
+        func measure(_ name: String, _ input: SceneInput) async {
+            let start = ContinuousClock.now
+            if needsHouse(input) { try? await build(input.config) }
+            let whole = (ContinuousClock.now - start) / .milliseconds(1), build = SceneLoad.milliseconds { show(input) }
+            camera.goHome()
+            for _ in 0..<90 { advance(1 / 30) }
+            let still = SceneLoad.milliseconds { for _ in 0..<120 { advance(1 / 60) } } / 120
+            var worst = 0.0, sum = 0.0
+            for _ in 0..<180 {
+                let step = SceneLoad.milliseconds {
+                    if isInside { walk?.look(yaw: 0.02, pitch: 0) } else { camera.orbit(yaw: 0.02, pitch: 0) }
+                    advance(1 / 60)
+                }
+                (worst, sum) = (max(worst, step), sum + step)
+            }
+            try? await Task.sleep(for: .seconds(1.2))
+            let eye = camera.camera.position(relativeTo: nil), view = camera.camera.transformMatrix(relativeTo: nil).inverse, half = camera.camera.camera.fieldOfViewInDegrees * .pi / 360
+            let load = SceneLoad(of: root) { box in
+                let radius = length(box.extents) / 2
+                guard distance(box.center, eye) > radius else { return true }
+                let p = view * SIMD4(box.center, 1), up = tan(half), side = up * camera.aspect
+                return p.z < radius && abs(p.y) < -p.z * up + radius * sqrt(1 + up * up) && abs(p.x) < -p.z * side + radius * sqrt(1 + side * side)
+            }
+            if lines.count == 1 { try? load.heaviest.sorted { $0.triangles > $1.triangles }.prefix(60).map { "\($0.triangles)\t\($0.draws)\t\($0.name)" }.joined(separator: "\n").write(to: .documentsDirectory.appending(path: "heavy.tsv"), atomically: true, encoding: .utf8) }
+            lines.append(load.line(name, build: build, whole: whole, still: still, turn: sum / 180, worst: worst))
+        }
+        if start.interior == nil {
+            for type in Catalog.all + Catalog.glass {
+                for isEvening in [false, true] {
+                    var input = start
+                    input.config = ProjectConfig(type: type)
+                    input.light.isEvening = isEvening
+                    input.selected = nil
+                    await measure("\(type.id) \(isEvening ? "evening" : "day")", input)
+                }
+            }
+        } else {
+            await measure("flat", start)
+        }
+        try? lines.joined(separator: "\n").write(to: .documentsDirectory.appending(path: "load.tsv"), atomically: true, encoding: .utf8)
+    }
+
     private func countFrame(_ seconds: Double) {
         frames = (frames.count + 1, frames.seconds + seconds)
         guard frames.seconds >= 1 else { return }
@@ -460,7 +557,7 @@ final class SceneController {
 
     // The flat under a finger; both sizes are in points.
     func unit(at point: CGPoint, in size: CGSize) -> Int? {
-        guard let house else { return nil }
+        guard !isBuilding, let house else { return nil }
         let ray = camera.ray(through: point, in: size)
         return UnitWindows(house: house.house).unit(from: ray.origin, along: ray.direction)?.number
     }
@@ -519,39 +616,46 @@ final class SceneController {
         }
     }
 
-    private func rebuildIfNeeded(_ input: SceneInput, previous: SceneInput?) throws {
-        guard previous?.config != input.config || house == nil else { return }
-        let model = House(config: input.config)
-        // Only the common walls moved: the windows change their owner, the building stays.
-        if let house, let previous, previous.config.building == input.config.building {
-            house.house = model
-            paint?.root.removeFromParent()
-            let sheet = FacadePaint(house: model, materials: materials)
-            root.addChild(sheet.root)
-            paint = sheet
-            return
-        }
-        let isSameShape = house?.house.parts == model.parts && previous?.config.typeID == input.config.typeID
-        let area = PlotArea(house: model)
-        let assembly = try HouseAssembly(house: model, materials: materials)
-        house?.root.removeFromParent()
-        root.addChild(assembly.root)
-        assembly.mirrors(mirror)
-        house = assembly
+    private func needsHouse(_ input: SceneInput) -> Bool { built?.building != input.config.building }
+
+    // Only the common walls moved: the windows change their owner, the building stays.
+    private func moveWalls(_ input: SceneInput) {
+        guard let house, let built, built != input.config, built.building == input.config.building else { return }
+        self.built = input.config
+        house.house = House(config: input.config)
+        place(FacadePaint(house: house.house, materials: materials))
+    }
+
+    private func place(_ sheet: FacadePaint) {
         paint?.root.removeFromParent()
-        let sheet = FacadePaint(house: model, materials: materials)
         root.addChild(sheet.root)
         paint = sheet
-        guard !isSameShape else { return }
+    }
 
-        for old in [site?.root, stages?.root, lights?.root, particles?.root] { old?.removeFromParent() }
-        let surroundings = try SiteEnvironment(house: model, area: area, materials: materials)
+    private func build(_ config: ProjectConfig) async throws {
+        let model = House(config: config), area = PlotArea(house: model)
+        let isSameShape = house?.house.parts == model.parts && built?.typeID == config.typeID
+        let assembly = try await HouseAssembly(house: model, materials: materials)
+        assembly.mirrors(mirror)
+        guard !isSameShape else { return replace(assembly, config) }
+
+        let surroundings = try await SiteEnvironment(house: model, area: area, materials: materials)
         for pane in surroundings.panes { pane.components.set(ImageBasedLightReceiverComponent(imageBasedLight: mirror)) }
         let work = try ConstructionStages(house: model, area: area, materials: materials)
         let lamps = try EveningLights(house: model, area: area, materials: materials)
         let air = try SceneParticles(area: area)
+        for old in [site?.root, stages?.root, lights?.root, particles?.root] { old?.removeFromParent() }
         for new in [surroundings.root, work.root, lamps.root, air.root] { root.addChild(new) }
         (site, stages, lights, particles) = (surroundings, work, lamps, air)
+        isStreetLit = false
+        replace(assembly, config)
+    }
+
+    private func replace(_ assembly: HouseAssembly, _ config: ProjectConfig) {
+        house?.root.removeFromParent()
+        root.addChild(assembly.root)
+        (house, built) = (assembly, config)
+        place(FacadePaint(house: assembly.house, materials: materials))
     }
 
     // Turns and lifts the look at the house until no neighbour stands in front of it.

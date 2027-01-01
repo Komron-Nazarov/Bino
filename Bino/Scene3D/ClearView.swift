@@ -47,8 +47,10 @@ final class ClearView {
     private var groves: [Grove] = []
     private var trees: [Tree] = []
     private let marks: [Vector]
+    private let hull: (low: Vector, high: Vector)
     private var seen: (eye: Vector?, mode: NeighbourMode)?
     private var isMoving = false
+    private var isJudging = false
     private var wait = 0.0
 
     private static let duration: Float = 0.45
@@ -68,6 +70,7 @@ final class ClearView {
             }
         }
         self.marks = marks
+        hull = marks.dropFirst().reduce((marks[0], marks[0])) { (simd_min($0.low, $1), simd_max($0.high, $1)) }
     }
 
     func add(_ entity: Entity, ghost: Entity, area: PlotRect, height: Float) {
@@ -92,9 +95,9 @@ final class ClearView {
     func update(eye: Vector?, mode: NeighbourMode, seconds: Double, isInstant: Bool) {
         wait -= seconds
         let isFirst = seen == nil
-        if isFirst || seen?.mode != mode || (seen?.eye == nil) != (eye == nil) || (wait <= 0 && eye.map { distance($0, seen?.eye ?? $0) > 0.6 } ?? false) {
+        if isFirst || seen?.mode != mode || (seen?.eye == nil) != (eye == nil) || (wait <= 0 && !isJudging && eye.map { distance($0, seen?.eye ?? $0) > 0.6 } ?? false) {
             (seen, wait, isMoving) = ((eye, mode), 0.12, true)
-            judge(eye, mode)
+            judge(eye, mode, isInstant: isFirst || isInstant)
         }
         guard isMoving else { return }
         move(isInstant || isFirst || eye == nil ? 1 : Float(min(seconds, 0.05)) / Self.duration)
@@ -104,18 +107,41 @@ final class ClearView {
         bodies.contains { $0.share == 0 && $0.box.low.x < place.x && $0.box.high.x > place.x && $0.box.low.z < place.z && $0.box.high.z > place.z }
     }
 
-    private func judge(_ eye: Vector?, _ mode: NeighbourMode) {
-        let isFree = mode == .all || eye == nil, eye = eye ?? .zero
-        // What has gone comes back only with some room to spare, so nothing flickers at the edge.
-        func goal(_ box: Box, now: Float) -> Float {
-            if isFree { return 1 }
+    private func judge(_ eye: Vector?, _ mode: NeighbourMode, isInstant: Bool) {
+        guard mode != .all, let eye else {
+            for index in bodies.indices { bodies[index].goal = 1 }
+            for index in trees.indices { trees[index].goal = 1 }
+            for index in groves.indices { groves[index].goals = groves[index].goals.map { _ in 1 } }
+            return
+        }
+        let groups = [(bodies.map(\.box), bodies.map(\.goal)), (trees.map(\.box), trees.map(\.goal))] + groves.map { ($0.boxes, $0.goals) }
+        let marks = marks, hull = hull, isHidden = mode == .hidden
+        guard !isInstant else { return accept(groups.map { Self.goals($0.0, now: $0.1, from: eye, marks: marks, hull: hull) }, isHidden: isHidden) }
+        isJudging = true
+        Task {
+            let goals = await Task.detached { groups.map { Self.goals($0.0, now: $0.1, from: eye, marks: marks, hull: hull) } }.value
+            isJudging = false
+            // The camera may have entered a flat meanwhile.
+            guard seen?.eye != nil, seen?.mode == mode else { return }
+            accept(goals, isHidden: isHidden)
+        }
+    }
+
+    private func accept(_ goals: [[Float]], isHidden: Bool) {
+        for index in bodies.indices { bodies[index].goal = isHidden ? 0 : goals[0][index] }
+        for index in trees.indices { trees[index].goal = goals[1][index] }
+        for index in groves.indices { groves[index].goals = goals[index + 2] }
+        isMoving = true
+    }
+
+    private nonisolated static func goals(_ boxes: [Box], now: [Float], from eye: Vector, marks: [Vector], hull: (low: Vector, high: Vector)) -> [Float] {
+        let low = simd_min(hull.low, eye) - 2.5, high = simd_max(hull.high, eye) + 2.5
+        return zip(boxes, now).map { box, now in
+            // Most of the city is nowhere near the lines between the eye and the house.
+            guard all(box.low .<= high), all(box.high .>= low) else { return 1 }
+            // What has gone comes back only with some room to spare, so nothing flickers at the edge.
             let margin: Float = now < 1 ? 2.5 : 0
             return marks.contains { box.meets(eye, $0, margin: margin) } ? 0 : 1
-        }
-        for index in bodies.indices { bodies[index].goal = mode == .hidden && !isFree ? 0 : goal(bodies[index].box, now: bodies[index].goal) }
-        for index in trees.indices { trees[index].goal = goal(trees[index].box, now: trees[index].goal) }
-        for index in groves.indices {
-            for tree in groves[index].boxes.indices { groves[index].goals[tree] = goal(groves[index].boxes[tree], now: groves[index].goals[tree]) }
         }
     }
 

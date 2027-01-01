@@ -30,12 +30,15 @@ final class HouseAssembly {
     private var scaffold: [Int: Copies] = [:]
     private var scaffoldPlaced: [Int: Int] = [:]
     private let extras = Entity()
+    // All storeys of the finished house in one mesh for every material.
+    private let whole = Entity(), pieces = Entity()
     private var panes: [Entity] = []
     private var lamps: [ModelEntity] = []
 
     private var windows: [ModelEntity] = [], halls: [ModelEntity] = [], crowns: [ModelEntity] = []
     private let hallLight: (day: UnlitMaterial, night: UnlitMaterial)
     private var progress: BuildProgress?
+    private var lit: (isEvening: Bool, weather: Weather)?
     private var nearBlocks: Set<Int> = []
     private static let block = 5
     private static let nearDistance: Float = 90
@@ -45,7 +48,14 @@ final class HouseAssembly {
     private let dayPane: PhysicallyBasedMaterial, nightPane: PhysicallyBasedMaterial
     private let coat: GlassTint?, materials: SceneMaterials
 
-    init(house: House, materials: SceneMaterials) throws {
+    private nonisolated static func meshes(of keys: Set<StoreyKey>) async -> [StoreyKey: FacadeMeshes] {
+        await withTaskGroup(of: (StoreyKey, FacadeMeshes).self) { group in
+            for key in keys { group.addTask { (key, FacadeModule(key: key).build()) } }
+            return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+        }
+    }
+
+    init(house: House, materials: SceneMaterials) async throws {
         self.house = house
         let tint = house.type.isGlass ? house.look.glass ?? house.type.look.glass : nil
         (dayPane, nightPane) = (materials.mirrorPane(opacity: 0.46), materials.pane(opacity: 0.16))
@@ -54,6 +64,7 @@ final class HouseAssembly {
         hallLight = (materials.darkRooms, materials.brightRooms)
         daylightLamp = materials.plain(SceneColors.porcelain, roughness: 0.4)
         let palette = Self.palette(house, materials: materials)
+        let pace = Pace()
         for part in house.parts {
             for floor in part.baseFloor..<part.topFloor {
                 let full = Self.key(part, floor: floor, house: house, isBare: false)
@@ -81,20 +92,31 @@ final class HouseAssembly {
             }
         }
         let tones = (0..<4).map { Self.wall(tone: $0, house, materials: materials) }
-        for key in Set(storeys.flatMap { [$0.finished, $0.bare] + [$0.near].compactMap(\.self) }) {
-            shared[key] = try FacadeModule(key: key).build().compactMap { surface, writer in
+        root.addChild(pieces)
+        let meshes = await Self.meshes(of: Set(storeys.flatMap { [$0.finished, $0.bare] + [$0.near].compactMap(\.self) }))
+        for (key, writers) in meshes {
+            try await pace.rest()
+            shared[key] = try writers.compactMap { surface, writer in
                 let copies = try Copies(writer, material: surface == .wall ? tones[key.tone] ?? palette[surface]! : palette[surface]!)
                 if let copies {
-                    root.addChild(copies.entity)
-                    if [.pane, .frosted, .guardrail].contains(surface) { panes.append(copies.entity) }
-                    if surface == .pane { windows.append(copies.entity) }
-                    if surface == .lobby, tint != nil { halls.append(copies.entity) }
-                    if surface == .lamp { lamps.append(copies.entity) }
-                    if Self.shadowless.contains(surface) { copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+                    pieces.addChild(copies.entity)
+                    register(copies.entity, surface)
                 }
                 return copies
             }
         }
+        if tint == nil {
+            let places = storeys.map { ($0.finished, Self.transform($0.part, floor: $0.floor).matrix) }
+            for (piece, writer) in await Self.joined(meshes, at: places) where !writer.isEmpty {
+                try await pace.rest()
+                let entity = ModelEntity(mesh: try writer.mesh(), materials: [piece.surface == .wall ? tones[piece.tone] ?? palette[.wall]! : palette[piece.surface]!])
+                whole.addChild(entity)
+                register(entity, piece.surface)
+            }
+        }
+        whole.isEnabled = false
+        root.addChild(whole)
+        try await pace.rest()
         for (surface, writer) in HouseExtras(house: house).build() where !writer.isEmpty {
             let entity = ModelEntity(mesh: try writer.mesh(), materials: [palette[surface]!])
             if surface == .lamp { lamps.append(entity) }
@@ -105,6 +127,26 @@ final class HouseAssembly {
         root.addChild(extras)
     }
 
+    private struct Piece: Hashable { let surface: FacadeSurface, tone: Int }
+
+    private nonisolated static func joined(_ meshes: [StoreyKey: FacadeMeshes], at places: [(key: StoreyKey, matrix: float4x4)]) async -> [Piece: MeshWriter] {
+        var all: [Piece: MeshWriter] = [:]
+        for (key, matrix) in places {
+            for (surface, writer) in meshes[key] ?? [:] {
+                all[Piece(surface: surface, tone: surface == .wall ? key.tone : 0), default: MeshWriter()].append(writer.placed(at: matrix))
+            }
+        }
+        return all
+    }
+
+    private func register(_ entity: ModelEntity, _ surface: FacadeSurface) {
+        if [.pane, .frosted, .guardrail].contains(surface) { panes.append(entity) }
+        if surface == .pane { windows.append(entity) }
+        if surface == .lobby, coat != nil { halls.append(entity) }
+        if surface == .lamp { lamps.append(entity) }
+        if Self.shadowless.contains(surface) { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+    }
+
     // Glass takes its reflections from a light of its own.
     func mirrors(_ light: Entity) {
         for entity in panes { entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: light)) }
@@ -112,6 +154,8 @@ final class HouseAssembly {
 
     // Light lines are pale plastic by day.
     func light(isEvening: Bool, weather: Weather) {
+        guard lit?.isEvening != isEvening || lit?.weather != weather else { return }
+        lit = (isEvening, weather)
         let pane = coat.map { materials.curtain($0, isEvening: isEvening, weather: weather) } ?? (isEvening ? nightPane : dayPane)
         for window in windows { window.model?.materials = [pane] }
         // The screen behind the crown glows softly, so the top is seen from the whole city.
@@ -141,6 +185,8 @@ final class HouseAssembly {
         let frameLevel = progress.frameLevel(maxFloors: house.maxFloors)
         let facadeLevel = progress[.facade] * Double(house.maxFloors)
         let roof = progress[.roof]
+        let isWhole = coat == nil && frameLevel >= Double(house.maxFloors) - 0.001 && facadeLevel >= Double(house.maxFloors) - 0.001
+        (whole.isEnabled, pieces.isEnabled) = (isWhole, !isWhole)
         var transforms: [StoreyKey: [float4x4]] = [:], stillRising: Set<Int> = []
         for storey in storeys {
             let share = frameLevel - Double(storey.floor)

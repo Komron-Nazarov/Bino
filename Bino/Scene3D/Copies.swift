@@ -10,27 +10,33 @@ final class Copies {
     private let original: MeshResource
     private let material: any RealityKit.Material
 
-    init?(_ writer: MeshWriter, material: any RealityKit.Material, at transforms: [float4x4] = []) throws {
+    convenience init?(_ writer: MeshWriter, material: any RealityKit.Material, at transforms: [float4x4] = []) throws {
         guard !writer.isEmpty else { return nil }
-        let mesh = try writer.mesh()
+        try self.init(mesh: try writer.mesh(), material: material, at: transforms)
+    }
+
+    init?(mesh: MeshResource, material: any RealityKit.Material, at transforms: [float4x4]) throws {
         original = mesh
         self.material = material
         contents = mesh.contents
         guard let model = contents.models.first(where: { _ in true }) else { return nil }
         modelID = model.id
+        if !transforms.isEmpty { contents.instances = Self.instances(of: model.id, at: transforms) }
         entity = ModelEntity(mesh: try MeshResource.generate(from: contents), materials: [material])
-        try place(at: transforms)
+        entity.isEnabled = !transforms.isEmpty
     }
 
     // One free-standing copy that can be moved without touching the others.
     func single() -> ModelEntity { ModelEntity(mesh: original, materials: [material]) }
 
+    private static func instances(of model: String, at transforms: [float4x4]) -> MeshInstanceCollection {
+        MeshInstanceCollection(transforms.enumerated().map { index, matrix in MeshResource.Instance(id: "copy\(index)", model: model, at: matrix) })
+    }
+
     func place(at transforms: [float4x4]) throws {
         entity.isEnabled = !transforms.isEmpty
         guard !transforms.isEmpty else { return }
-        contents.instances = MeshInstanceCollection(transforms.enumerated().map { index, matrix in
-            MeshResource.Instance(id: "copy\(index)", model: modelID, at: matrix)
-        })
+        contents.instances = Self.instances(of: modelID, at: transforms)
         try entity.model?.mesh.replace(with: contents)
     }
 }

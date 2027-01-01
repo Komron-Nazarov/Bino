@@ -14,6 +14,9 @@ struct PostEffect: PostProcessEffect, @unchecked Sendable {
     }
 
     mutating func postProcess(context: borrowing PostProcessEffectContext<any MTLCommandBuffer>) {
+        #if DEBUG
+        context.commandBuffer.addCompletedHandler { [state] in state.addDrawing($0.gpuEndTime - $0.gpuStartTime) }
+        #endif
         let source = context.sourceColorTexture, target = context.targetColorTexture
         let isDone = chain?.encode(
             from: source, depth: context.sourceDepthTexture, to: target, projection: context.projection,

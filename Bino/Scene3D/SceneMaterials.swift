@@ -39,6 +39,8 @@ final class SceneMaterials {
         if let texture = ArtPainter.texture() { material.baseColor = .init(texture: .init(texture)) }
         return material
     }()
+    // Painted walls of the distant city, the same around every house.
+    var paintedHouses: [SIMD3<Int>: PhysicallyBasedMaterial] = [:]
     private var leafColor: TextureResource?
     private var leafMask: TextureResource?
     private var occlusions: [CGFloat: TextureResource] = [:]

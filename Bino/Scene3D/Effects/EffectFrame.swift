@@ -31,6 +31,12 @@ final class EffectState: Sendable {
 
     let photo = PhotoRequest()
 
+    #if DEBUG
+    private let drawing = OSAllocatedUnfairLock(initialState: [Double]())
+    func addDrawing(_ seconds: Double) { drawing.withLock { $0.append(seconds) } }
+    func takeDrawing() -> [Double] { drawing.withLock { times in defer { times = [] }; return times } }
+    #endif
+
     var current: EffectFrame { frame.withLock { $0 } }
     func update(_ change: @Sendable (inout EffectFrame) -> Void) { frame.withLock { change(&$0) } }
 }

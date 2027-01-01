@@ -29,7 +29,7 @@ struct SceneView: View {
 
     var body: some View {
         GeometryReader { frame in
-            let scale = input.graphics.renderScale
+            let scale = input.graphics.renderScale * controller.renderScale
             scene
                 .frame(width: frame.size.width * scale, height: frame.size.height * scale)
                 .scaleEffect(1 / scale)

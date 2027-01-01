@@ -55,7 +55,12 @@ final class PostChain {
         self.lookup = lookup
         blur = MPSImageGaussianBlur(device: device, sigma: Self.glowRadius / Float(Self.scale))
         blur.edgeMode = .clamp
-        guard pipeline("bright", .rgba16Float) != nil, pipeline("shade", .rg8Unorm) != nil, pipeline("mirror", .rgba16Float) != nil else { return nil }
+        // Everything is compiled at the start, so the first rain or evening does not stop the picture.
+        let passes: [(String, MTLPixelFormat)] = [
+            ("distance", .r32Float), ("shade", .rg8Unorm), ("softShade", .rg8Unorm), ("rays", .rg8Unorm), ("mirror", .rgba16Float),
+            ("bright", .rgba16Float), ("shrink", .rgba16Float), ("shrinkScene", .rgba16Float)
+        ]
+        guard passes.allSatisfy({ pipeline($0.0, $0.1) != nil }) else { return nil }
     }
 
     // Whether the texture holds linear light; the rest is already encoded for the screen.
@@ -145,7 +150,9 @@ final class PostChain {
             var copy = settings
             copy.glow.w = 0
             if let print = PhotoRequest.texture(like: source, device: device), draw(pass, parts, to: print, &copy, buffer) {
-                buffer.addCompletedHandler { _ in answer(PhotoRequest.image(print)) }
+                // Nobody writes into the picture after this pass.
+                nonisolated(unsafe) let finished = print
+                buffer.addCompletedHandler { _ in answer(PhotoRequest.image(finished)) }
             } else {
                 answer(nil)
             }

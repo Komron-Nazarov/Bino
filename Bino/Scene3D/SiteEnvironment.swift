@@ -8,14 +8,18 @@ final class SiteEnvironment {
     let root = Entity()
     private let materials: SceneMaterials
     private var generator = NoiseGenerator(state: 77)
+    private let pace = Pace()
 
     private var facades: [ModelEntity] = []
     // Roughness and evening windows of the painted houses, shared by all distances.
     private var paintedMaps: [NeighbourModule.Style: (rough: MaterialParameters.Texture?, lit: MaterialParameters.Texture?)] = [:]
-    private var painted: [SIMD3<Int>: PhysicallyBasedMaterial] = [:]
     private var parts: [NeighbourSurface: any RealityKit.Material] = [:]
     private let distant = Entity()
+    // Trees by the house twice: as one mesh for a view from afar and one by one for a close look at the wind.
+    private let calm = Entity(), swaying = Entity()
+    private static let windDistance: ClosedRange<Float> = 52...70
     private var pools: Entity?
+    private var isEvening: Bool?
     private var traffic: [(entity: Entity, direction: Vector)] = []
     private(set) var clock = 0.0
     private var wind = Wind()
@@ -34,7 +38,7 @@ final class SiteEnvironment {
     private static let roadWidth: Float = 9
     private static let walkWidth: Float = 3
 
-    init(house: House, area: PlotArea, materials: SceneMaterials) throws {
+    init(house: House, area: PlotArea, materials: SceneMaterials) async throws {
         self.materials = materials
         isHigh = house.height > 130
         clearView = ClearView(house: house)
@@ -42,7 +46,8 @@ final class SiteEnvironment {
         let southRoad = south + 13 + Self.walkWidth + Self.roadWidth / 2
         let eastRoad = plot.x.upperBound + Self.walkWidth + Self.roadWidth / 2
 
-        root.addChild(distant)
+        for part in [distant, calm, swaying] { root.addChild(part) }
+        swaying.isEnabled = false
         roads = SIMD4(southRoad, plot.z.lowerBound - 12, eastRoad, plot.x.lowerBound - 12)
         let north = Float(house.neighbourNorthEdge)
         southern = Vector(0, ClearView.ghostHeight, north + 7)
@@ -50,14 +55,18 @@ final class SiteEnvironment {
             roads: roads, neighbour: PlotRect(x: -27...27, z: north...(north + 14)), neighbourFloors: Int(House.neighbourHeight / House.floorHeight),
             isView: Self.blocksView
         )
+        try await pace.rest()
         try addGround(plot: plot, roads: (southRoad, plot.z.lowerBound - 12, eastRoad, plot.x.lowerBound - 12))
         try addRoads(alongX: plan.alongX, alongZ: plan.alongZ, plot: plot)
-        try addNeighbours()
+        try await addNeighbours()
         try addGardens()
-        try addTrees(plot: plot)
+        try await addTrees(plot: plot)
         if isHigh { try addFarTrees() }
+        try await pace.rest()
         try addTraffic()
+        try await pace.rest()
         try addStreet(plot: plot)
+        try await pace.rest()
         try addMountains()
     }
 
@@ -153,17 +162,30 @@ final class SiteEnvironment {
         try add(marking, materials.plain(SceneColors.marking), castsShadow: false)
     }
 
-    private func addNeighbours() throws {
+    // Windows and balconies of the houses nearby are counted away from the main thread.
+    private nonisolated static func detailed(_ houses: [CityPlan.Building]) async -> [Int: [NeighbourSurface: MeshWriter]] {
+        await withTaskGroup(of: (Int, [NeighbourSurface: MeshWriter]).self) { group in
+            for (index, house) in houses.enumerated() where max(abs(house.x), abs(house.z)) < detailReach {
+                group.addTask {
+                    var near: [NeighbourSurface: MeshWriter] = [:]
+                    NeighbourModule(centre: Vector(house.x, 0, house.z), width: house.width, depth: house.depth, floors: house.floors, style: house.style, seed: index + 1).build(into: &near)
+                    return (index, near)
+                }
+            }
+            return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+        }
+    }
+
+    private func addNeighbours() async throws {
+        let detailed = await Self.detailed(plan.buildings)
         var walls: [SIMD3<Int>: MeshWriter] = [:], roofs = MeshWriter()
         let roof = materials.surface(.concrete, tint: SceneColors.concrete)
         func block(_ house: CityPlan.Building, base: Float = 0) throws {
             let height = Float(house.floors) * FacadeModule.height, (x, z, width, depth) = (house.x, house.z, house.width, house.depth), far = max(abs(x), abs(z))
             obstacles.append((house.area, height))
             if far < Self.detailReach {
-                var near: [NeighbourSurface: MeshWriter] = [:]
                 let entity = Entity()
-                NeighbourModule(centre: Vector(x, 0, z), width: width, depth: depth, floors: house.floors, style: house.style, seed: obstacles.count).build(into: &near)
-                for (surface, writer) in near { try addNeighbourPart(surface, writer, to: entity) }
+                for (surface, writer) in detailed[obstacles.count - 1] ?? [:] { try addNeighbourPart(surface, writer, to: entity) }
                 return try stand(entity, house.area, height: height)
             }
             var random = NoiseGenerator(state: UInt64(obstacles.count) &* 6_151 &+ 29)
@@ -172,7 +194,12 @@ final class SiteEnvironment {
             let module = FacadeModule.height, shift = SIMD2(Float(Int(random.next() * 16)), Float(Int(random.next() * 16))) * module
             let isAlone = far < Self.cityReach, key = SIMD3(house.style.rawValue, far < 280 ? 0 : far < 420 ? 1 : 2, random.next() > 0.5 ? 1 : 0)
             var own = MeshWriter(), top = MeshWriter()
-            defer { if !isAlone { (walls[key], roofs) = (walls[key].map { merged($0, own) } ?? own, merged(roofs, top)) } }
+            defer {
+                if !isAlone {
+                    walls[key, default: MeshWriter()].append(own)
+                    roofs.append(top)
+                }
+            }
             func volume(_ middle: Vector, _ size: Vector) {
                 let centre = middle + Vector(0, base, 0)
                 for face in MeshWriter.boxFaces(centre: centre, size: size) {
@@ -201,7 +228,10 @@ final class SiteEnvironment {
             try add(top, roof, castsShadow: false, to: entity)
             try stand(entity, house.area, height: height)
         }
-        for house in plan.buildings { try block(house) }
+        for house in plan.buildings {
+            try block(house)
+            try await pace.rest()
+        }
         // Loose houses fill the distance behind the last planned street.
         let spacing: Float = 58
         var wide = NoiseGenerator(state: 913)
@@ -223,9 +253,15 @@ final class SiteEnvironment {
                 try block(CityPlan.Building(x: x, z: z, width: isTurned ? short : long, depth: isTurned ? long : short, floors: floors, style: NeighbourModule.Style(rawValue: style) ?? .loft), base: land(x, z) - 1.5)
             }
         }
-        for (key, writer) in walls { try addPainted(writer, key, to: root) }
+        for (key, writer) in walls {
+            try addPainted(writer, key, to: root)
+            try await pace.rest()
+        }
         try add(roofs, roof, castsShadow: false)
-        for (index, house) in plan.glass.enumerated() { try addGlassHouse(house, index: index) }
+        for (index, house) in plan.glass.enumerated() {
+            try await pace.rest()
+            try addGlassHouse(house, index: index)
+        }
     }
 
     // The same flat panels as on our glass houses, with pictures of rooms close behind them.
@@ -286,18 +322,13 @@ final class SiteEnvironment {
             guard !plan.isRoad(x, z, margin: 9) else { continue }
             places.append(Transform(scale: Vector(size * 1.5, size, size * 1.5), rotation: simd_quatf(angle: angle * 9, axis: Vector(0, 1, 0)), translation: Vector(x, land(x, z), z)).matrix)
         }
-        try addInstances(crown, materials.surface(.leaves, tint: SceneColors.leaves.mixed(with: SceneColors.hills, 0.3)), places, castsShadow: false)
-    }
-
-    private func merged(_ a: MeshWriter, _ b: MeshWriter) -> MeshWriter {
-        var all = a
-        all.append(b)
-        return all
+        let material = materials.surface(.leaves, tint: SceneColors.leaves.mixed(with: SceneColors.hills, 0.3))
+        try addInstances(crown, material, places, castsShadow: false)
     }
 
     private func addPainted(_ writer: MeshWriter, _ key: SIMD3<Int>, to parent: Entity) throws {
-        let material = try painted[key] ?? simpleFacade(NeighbourModule.Style(rawValue: key.x) ?? .loft, isPale: key.z == 1, isFar: key.y > 0, haze: Self.haze(at: [200, 340, 560][key.y]))
-        painted[key] = material
+        let material = try materials.paintedHouses[key] ?? simpleFacade(NeighbourModule.Style(rawValue: key.x) ?? .loft, isPale: key.z == 1, isFar: key.y > 0, haze: Self.haze(at: [200, 340, 560][key.y]))
+        materials.paintedHouses[key] = material
         let facade = ModelEntity(mesh: try writer.mesh(), materials: [material])
         if key.y > 0 { facade.components.set(DynamicLightShadowComponent(castsShadow: false)) }
         facades.append(facade)
@@ -323,7 +354,7 @@ final class SiteEnvironment {
         clearView.add(entity, ghost: ghost, area: area, height: height)
     }
 
-    private static let detailReach: Float = 170
+    private nonisolated static let detailReach: Float = 170
     // One wall for every kind of house.
     private static let tones: [(surface: SurfaceKind, color: UIColor)] = [
         (.clinker, UIColor(red: 0.60, green: 0.43, blue: 0.36, alpha: 1)), (.metal, UIColor(red: 0.33, green: 0.37, blue: 0.41, alpha: 1)),
@@ -452,6 +483,8 @@ final class SiteEnvironment {
 
     func update(isEvening: Bool, showsDistrict: Bool) {
         distant.isEnabled = showsDistrict
+        guard self.isEvening != isEvening else { return }
+        self.isEvening = isEvening
         pools?.isEnabled = isEvening
         for lamp in lamps { lamp.entity.model?.materials = [isEvening ? lamp.night : lamp.day] }
         for facade in facades {
@@ -502,7 +535,7 @@ final class SiteEnvironment {
     // Nothing grows right in front of the opening camera.
     private static let openingEye = SIMD2<Float>(145, 115)
 
-    private func addTrees(plot: PlotRect) throws {
+    private func addTrees(plot: PlotRect) async throws {
         var places: [(position: Vector, size: Float)] = []
         func plant(_ x: Float, _ z: Float, _ size: Float) { places.append((Vector(x, 0, z), size * (0.75 + generator.next() * 0.5))) }
         func isFree(_ x: Float, _ z: Float) -> Bool {
@@ -547,14 +580,14 @@ final class SiteEnvironment {
             for detail in [TreeModule.Detail.near, .middle, .far] {
                 var trunk = MeshWriter(), crown = MeshWriter(), cards = MeshWriter()
                 TreeModule(variant: variant).build(trunk: &trunk, crown: &crown, leaves: &cards, detail: detail)
+                try await pace.rest()
+                let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh(), crownMesh = try crown.mesh()
                 if detail == .near {
                     // Trees by the house stand on their own, so the wind can move them; the others share one mesh.
-                    let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh(), crownMesh = try crown.mesh(), all = matrices(.near)
+                    let all = matrices(.near)
                     func moves(_ matrix: float4x4) -> Bool { length(SIMD2(matrix.columns.3.x, matrix.columns.3.z)) < Self.windReach }
-                    let still = all.filter { !moves($0) }
-                    clearView.add([
-                        try addInstances(trunk, bark, still), try addInstances(crown, core, still), try addInstances(cards, leaves, still, castsShadow: false)
-                    ].compactMap(\.self), at: still)
+                    try addGrove([(trunkMesh, bark, true), (crownMesh, core, true), (leafMesh, leaves, false)], all.filter { !moves($0) }, to: root)
+                    try addGrove([(trunkMesh, bark, true), (crownMesh, core, true), (leafMesh, leaves, false)], all.filter(moves), to: calm)
                     for matrix in all.filter(moves) {
                         let tree = Entity()
                         tree.addChild(ModelEntity(mesh: trunkMesh, materials: [bark]))
@@ -563,20 +596,30 @@ final class SiteEnvironment {
                         tree.addChild(crownLeaves)
                         tree.addChild(ModelEntity(mesh: crownMesh, materials: [core]))
                         tree.transform = Transform(matrix: matrix)
-                        root.addChild(tree)
+                        swaying.addChild(tree)
                         wind.add(tree)
                         clearView.add(tree: tree)
                     }
                     continue
                 }
-                let parent = detail == .middle ? root : distant
-                let all = matrices(detail)
-                clearView.add([
-                    try addInstances(trunk, bark, all, to: parent, castsShadow: false), try addInstances(crown, core, all, to: parent, castsShadow: detail == .middle),
-                    try addInstances(cards, leaves, all, to: parent, castsShadow: false)
-                ].compactMap(\.self), at: all)
+                try addGrove(
+                    [(trunkMesh, bark, false), (crownMesh, core, detail == .middle), (leafMesh, leaves, false)], matrices(detail),
+                    to: detail == .middle ? root : distant
+                )
             }
         }
+    }
+
+    private func addGrove(
+        _ parts: [(mesh: MeshResource?, material: any RealityKit.Material, castsShadow: Bool)], _ matrices: [float4x4], to parent: Entity
+    ) throws {
+        guard !matrices.isEmpty else { return }
+        clearView.add(try parts.compactMap { part in
+            guard let mesh = part.mesh, let copies = try Copies(mesh: mesh, material: part.material, at: matrices) else { return nil }
+            if !part.castsShadow { copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+            parent.addChild(copies.entity)
+            return copies
+        }, at: matrices)
     }
 
     @discardableResult
@@ -601,7 +644,8 @@ final class SiteEnvironment {
                 let place = crossing + forward * shift + Float(index) * Self.gap, across = lane.road + lane.side * 2.2
                 return Transform(rotation: turn, translation: lane.isAlongX ? Vector(place, 0.02, across) : Vector(across, 0.02, place)).matrix
             }
-            try addCar(car, paint: lane.tone, places, to: entity)
+            try addPaint(car.body, lane.tone, places, to: entity)
+            try addParts(car, places, to: entity)
             root.addChild(entity)
             traffic.append((entity, lane.isAlongX ? Vector(forward, 0, 0) : Vector(0, 0, forward)))
         }
@@ -610,10 +654,12 @@ final class SiteEnvironment {
     private static let gap: Float = 116
     private static let speed: Double = 8.5
 
-    func advance(_ seconds: Double) {
+    func advance(_ seconds: Double, eye: Vector) {
+        let away = length(eye), strength = 1 - simd_smoothstep(Self.windDistance.lowerBound, Self.windDistance.upperBound, away), isClose = strength > 0
+        if swaying.isEnabled != isClose { (swaying.isEnabled, calm.isEnabled) = (isClose, !isClose) }
         clock += min(seconds, 0.1)
         let way = Float((clock * Self.speed).truncatingRemainder(dividingBy: Double(Self.gap)))
-        wind.advance(clock)
+        if isClose { wind.advance(clock, strength: strength) }
         for lane in traffic { lane.entity.position = lane.direction * way }
     }
 
@@ -637,11 +683,6 @@ final class SiteEnvironment {
         }
     }
 
-    private func addCar(_ car: StreetModule.Car, paint: Int, _ transforms: [float4x4], to parent: Entity) throws {
-        try addPaint(car.body, paint, transforms, to: parent)
-        try addParts(car, transforms, to: parent)
-    }
-
     private func addPaint(_ body: MeshWriter, _ index: Int, _ transforms: [float4x4], to parent: Entity) throws {
         var coat = materials.plain(Self.paints[index].color, roughness: 0.32, metallic: Self.paints[index].metal)
         coat.clearcoat = .init(floatLiteral: 1)
@@ -659,11 +700,8 @@ final class SiteEnvironment {
     }
 
     private func addLights(_ writer: MeshWriter, day: UIColor, night: UIColor, _ transforms: [float4x4], to parent: Entity? = nil) throws {
-        let material = materials.plain(day, roughness: 0.3)
-        guard !transforms.isEmpty, let copies = try Copies(writer, material: material, at: transforms) else { return }
-        copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false))
-        lamps.append((copies.entity, material, UnlitMaterial(color: night)))
-        (parent ?? root).addChild(copies.entity)
+        let material = materials.plain(day, roughness: 0.3), dark = UnlitMaterial(color: night)
+        if let copies = try addInstances(writer, material, transforms, to: parent, castsShadow: false) { lamps.append((copies.entity, material, dark)) }
     }
 
     // Street lamps and cars parked along the kerbs and in the yards.

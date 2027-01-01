@@ -349,7 +349,7 @@ struct MeshWriter {
         return result
     }
 
-    func mesh() throws -> MeshResource {
+    @MainActor func mesh() throws -> MeshResource {
         var descriptor = MeshDescriptor()
         descriptor.positions = MeshBuffers.Positions(positions)
         descriptor.normals = MeshBuffers.Normals(normals)

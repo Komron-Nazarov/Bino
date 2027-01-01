@@ -51,6 +51,7 @@ final class InteriorAssembly {
     private var fabric = ""
     private let mirrors = Entity()
     private var mirrorKey: MirrorKey?
+    private var panes: [(pane: Entity, world: Entity)] = []
     private var twins: [(light: Entity, twin: Entity)] = []
 
     init(place: UnitPlace, materials: SceneMaterials, sky: EnvironmentResource?) {
@@ -121,13 +122,23 @@ final class InteriorAssembly {
         if key != mirrorKey {
             mirrorKey = key
             mirrors.children.removeAll()
-            twins = []
+            (twins, panes) = ([], [])
             for item in items where item.kind == .sink { try addMirror(item) }
         }
         for (light, twin) in twins {
             if let beam = light.components[SpotLightComponent.self] { twin.components.set(beam) }
         }
     }
+
+    // The second flat is drawn only for somebody who stands in front of the glass and not far away.
+    func watchMirrors(from eye: Vector) {
+        for (pane, world) in panes {
+            let local = pane.convert(position: eye, from: nil), isSeen = local.z > 0 && length(local) < Self.mirrorReach
+            if pane.isEnabled != isSeen { (pane.isEnabled, world.isEnabled) = (isSeen, isSeen) }
+        }
+    }
+
+    private static let mirrorReach: Float = 7
 
     private func addMirror(_ item: PlacedItem) throws {
         let turn = simd_quatf(angle: Float(item.rotation) * .pi / 180, axis: Vector(0, 1, 0)), normal = turn.act(Vector(0, 0, 1))
@@ -156,6 +167,7 @@ final class InteriorAssembly {
         glass.card(centre: .zero, right: Vector(size.x, 0, 0), up: Vector(0, size.y, 0), normal: Vector(0, 0, 1))
         let pane = ModelEntity(mesh: try glass.mesh(), materials: [PortalMaterial()])
         pane.components.set(PortalComponent(target: world, clippingPlane: .init(position: .zero, normal: Vector(0, 0, -1))))
+        panes.append((pane, world))
         pane.position = centre
         pane.orientation = turn
         mirrors.addChild(pane)

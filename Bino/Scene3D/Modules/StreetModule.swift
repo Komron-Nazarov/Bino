@@ -36,8 +36,10 @@ enum StreetModule {
     }
 
     // Smooth body for the cars close to the house.
+    private static let suv = ModelFile.parts("suv"), sedan = ModelFile.parts("sedan")
+
     static func detailedCar(isVan: Bool) -> Car {
-        let parts = ModelFile.parts(isVan ? "suv" : "sedan")
+        let parts = isVan ? suv : sedan
         guard let body = parts["body"], let glass = parts["glass"], let dark = parts["dark"], let front = parts["front"], let rear = parts["rear"], let rim = parts["rim"] else {
             return car(isVan: isVan)
         }

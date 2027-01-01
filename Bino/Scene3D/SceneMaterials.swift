@@ -191,6 +191,16 @@ final class SceneMaterials {
         return material
     }
 
+    // What is left of a neighbour that stood in the way.
+    lazy var ghost: UnlitMaterial = Self.pale(0.16)
+    lazy var ghostEdge: UnlitMaterial = Self.pale(0.62)
+
+    private static func pale(_ opacity: Float) -> UnlitMaterial {
+        var material = UnlitMaterial(color: SceneColors.porcelain)
+        material.blending = .transparent(opacity: .init(floatLiteral: opacity))
+        return material
+    }
+
     private func sampled(_ texture: TextureResource) -> MaterialParameters.Texture {
         let descriptor = MTLSamplerDescriptor()
         descriptor.sAddressMode = .repeat

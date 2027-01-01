@@ -56,6 +56,30 @@ final class CameraRig {
         )
     }
 
+    // Width to height of the picture.
+    var aspect: Float = 0.46
+    // The part of the picture that no panel covers, from -1 to 1.
+    private static let free = (side: Float(0.9), low: Float(-0.42), high: Float(0.66))
+
+    func fitted(_ pose: CameraPose, to points: [Vector]) -> CameraPose {
+        let slope = tan(Self.fieldOfView / 2 * .pi / 180), wide = slope * min(aspect, 1)
+        var pose = pose
+        for _ in 0..<12 {
+            let back = Vector(sin(pose.yaw) * cos(pose.pitch), sin(pose.pitch), cos(pose.yaw) * cos(pose.pitch))
+            let right = Vector(cos(pose.yaw), 0, -sin(pose.yaw)), up = cross(back, right)
+            var low = SIMD2<Float>(repeating: .infinity), high = -low
+            for point in points {
+                let local = point - pose.target, depth = max(pose.distance - dot(local, back), 1)
+                let place = SIMD2(dot(local, right) / depth / wide, dot(local, up) / depth / slope)
+                (low, high) = (simd_min(low, place), simd_max(high, place))
+            }
+            let size = high - low, middle = (low + high) / 2
+            pose.target += (right * middle.x * wide + up * (middle.y - (Self.free.high + Self.free.low) / 2) * slope) * pose.distance
+            pose.distance *= max(size.x / (2 * Self.free.side), size.y / (Self.free.high - Self.free.low))
+        }
+        return pose
+    }
+
     func ray(through point: CGPoint, in size: CGSize) -> (origin: Vector, direction: Vector) {
         let slope = tan(camera.camera.fieldOfViewInDegrees / 2 * .pi / 180)
         let x = Float(2 * point.x / size.width - 1) * slope * Float(size.width / size.height)

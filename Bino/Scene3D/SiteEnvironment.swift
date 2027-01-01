@@ -12,6 +12,8 @@ final class SiteEnvironment {
     private var facades: [ModelEntity] = []
     // Roughness and evening windows of the painted houses, shared by all distances.
     private var paintedMaps: [NeighbourModule.Style: (rough: MaterialParameters.Texture?, lit: MaterialParameters.Texture?)] = [:]
+    private var painted: [SIMD3<Int>: PhysicallyBasedMaterial] = [:]
+    private var parts: [NeighbourSurface: any RealityKit.Material] = [:]
     private let distant = Entity()
     private var pools: Entity?
     private var traffic: [(entity: Entity, direction: Vector)] = []
@@ -20,6 +22,9 @@ final class SiteEnvironment {
     private var lamps: [(entity: ModelEntity, day: any RealityKit.Material, night: any RealityKit.Material)] = []
 
     private(set) var obstacles: [(area: PlotRect, height: Float)] = []
+    let clearView: ClearView
+    // The house that shades our southern windows, for its caption.
+    private(set) var southern: Vector = .zero
 
     // Middle lines: two along x, then two along z.
     let roads: SIMD4<Float>
@@ -29,6 +34,7 @@ final class SiteEnvironment {
 
     init(house: House, area: PlotArea, materials: SceneMaterials) throws {
         self.materials = materials
+        clearView = ClearView(house: house)
         let south = Float(house.southEdge), plot = area.plot
         let southRoad = south + 13 + Self.walkWidth + Self.roadWidth / 2
         let eastRoad = plot.x.upperBound + Self.walkWidth + Self.roadWidth / 2
@@ -36,6 +42,7 @@ final class SiteEnvironment {
         root.addChild(distant)
         roads = SIMD4(southRoad, plot.z.lowerBound - 12, eastRoad, plot.x.lowerBound - 12)
         let north = Float(house.neighbourNorthEdge)
+        southern = Vector(0, ClearView.ghostHeight, north + 7)
         plan = CityPlan(
             roads: roads, neighbour: PlotRect(x: -27...27, z: north...(north + 14)), neighbourFloors: Int(House.neighbourHeight / House.floorHeight),
             isView: Self.blocksView
@@ -57,11 +64,11 @@ final class SiteEnvironment {
 
     private static func haze(at distance: Float) -> CGFloat { CGFloat(min(max((distance - 120) / 900, 0), 0.8)) }
 
-    private func add(_ writer: MeshWriter, _ material: any RealityKit.Material, castsShadow: Bool = true) throws {
+    private func add(_ writer: MeshWriter, _ material: any RealityKit.Material, castsShadow: Bool = true, to parent: Entity? = nil) throws {
         guard !writer.isEmpty else { return }
         let entity = ModelEntity(mesh: try writer.mesh(), materials: [material])
         if !castsShadow { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
-        root.addChild(entity)
+        (parent ?? root).addChild(entity)
     }
 
     private static let cityReach: Float = 352
@@ -139,23 +146,30 @@ final class SiteEnvironment {
     }
 
     private func addNeighbours() throws {
-        var walls: [SIMD3<Int>: MeshWriter] = [:], roofs = MeshWriter(), near: [NeighbourSurface: MeshWriter] = [:]
-        func block(_ house: CityPlan.Building) {
+        var walls: [SIMD3<Int>: MeshWriter] = [:], roofs = MeshWriter()
+        let roof = materials.surface(.concrete, tint: SceneColors.concrete)
+        func block(_ house: CityPlan.Building) throws {
             let height = Float(house.floors) * FacadeModule.height, (x, z, width, depth) = (house.x, house.z, house.width, house.depth), far = max(abs(x), abs(z))
             obstacles.append((house.area, height))
             if far < Self.detailReach {
-                return NeighbourModule(centre: Vector(x, 0, z), width: width, depth: depth, floors: house.floors, style: house.style, seed: obstacles.count).build(into: &near)
+                var near: [NeighbourSurface: MeshWriter] = [:]
+                let entity = Entity()
+                NeighbourModule(centre: Vector(x, 0, z), width: width, depth: depth, floors: house.floors, style: house.style, seed: obstacles.count).build(into: &near)
+                for (surface, writer) in near { try addNeighbourPart(surface, writer, to: entity) }
+                return try stand(entity, house.area, height: height)
             }
             var random = NoiseGenerator(state: UInt64(obstacles.count) &* 6_151 &+ 29)
             _ = random.next()
             // Every house starts at its own place of the painted tile, so no two look alike.
             let module = FacadeModule.height, shift = SIMD2(Float(Int(random.next() * 16)), Float(Int(random.next() * 16))) * module
-            let key = SIMD3(house.style.rawValue, far < 280 ? 0 : far < 420 ? 1 : 2, random.next() > 0.5 ? 1 : 0)
+            let isAlone = far < Self.cityReach, key = SIMD3(house.style.rawValue, far < 280 ? 0 : far < 420 ? 1 : 2, random.next() > 0.5 ? 1 : 0)
+            var own = MeshWriter(), top = MeshWriter()
+            defer { if !isAlone { (walls[key], roofs) = (walls[key].map { merged($0, own) } ?? own, merged(roofs, top)) } }
             func volume(_ centre: Vector, _ size: Vector) {
                 for face in MeshWriter.boxFaces(centre: centre, size: size) {
-                    walls[key, default: MeshWriter()].quad(face.point(0, 0), face.point(face.width, 0), face.point(face.width, size.y), face.point(0, size.y), uv: shift)
+                    own.quad(face.point(0, 0), face.point(face.width, 0), face.point(face.width, size.y), face.point(0, size.y), uv: shift)
                 }
-                roofs.box(centre: Vector(centre.x, centre.y + size.y / 2 + 0.3, centre.z), size: Vector(size.x + 0.4, 0.6, size.z + 0.4))
+                top.box(centre: Vector(centre.x, centre.y + size.y / 2 + 0.3, centre.z), size: Vector(size.x + 0.4, 0.6, size.z + 0.4))
             }
             let isWide = width > depth, long = max(width, depth), short = min(width, depth)
             // A lower wing, bays that stand out of the wall and a set-back top give the outline some depth.
@@ -171,9 +185,14 @@ final class SiteEnvironment {
                 let along = -side * wing / 2 + (long - wing) * ((Float(index) + 0.5) / Float(bays) - 0.5)
                 place(along, 0, Vector(module * 1.0, height - module * (index % 2 == 0 ? 1 : 2), short + 2.2))
             }
-            roofs.box(centre: Vector(x, height + 1.7, z), size: Vector(min(width * 0.3, 6), 2.4, min(depth * 0.4, 5)))
+            top.box(centre: Vector(x, height + 1.7, z), size: Vector(min(width * 0.3, 6), 2.4, min(depth * 0.4, 5)))
+            guard isAlone else { return }
+            let entity = Entity()
+            try addPainted(own, key, to: entity)
+            try add(top, roof, castsShadow: false, to: entity)
+            try stand(entity, house.area, height: height)
         }
-        plan.buildings.forEach(block)
+        for house in plan.buildings { try block(house) }
         // Loose houses fill the distance behind the last planned street.
         let spacing: Float = 58
         for row in -13...13 {
@@ -182,18 +201,45 @@ final class SiteEnvironment {
                 let isTurned = generator.next() > 0.5, long = 20 + generator.next() * 30, short = 14 + generator.next() * 6, floors = 5 + Int(generator.next() * generator.next() * 18)
                 let gap = min(abs(z - roads.x), abs(z - roads.y), abs(x - roads.z), abs(x - roads.w))
                 guard max(abs(x), abs(z)) > Self.cityReach + 22, gap > 30, generator.next() > 0.22 else { continue }
-                block(CityPlan.Building(x: x, z: z, width: isTurned ? short : long, depth: isTurned ? long : short, floors: floors, style: NeighbourModule.Style(rawValue: Int(generator.next() * 5.99)) ?? .loft))
+                try block(CityPlan.Building(x: x, z: z, width: isTurned ? short : long, depth: isTurned ? long : short, floors: floors, style: NeighbourModule.Style(rawValue: Int(generator.next() * 5.99)) ?? .loft))
             }
         }
-        for (key, writer) in walls {
-            let style = NeighbourModule.Style(rawValue: key.x) ?? .loft
-            let facade = ModelEntity(mesh: try writer.mesh(), materials: [try simpleFacade(style, isPale: key.z == 1, isFar: key.y > 0, haze: Self.haze(at: [200, 340, 560][key.y]))])
-            if key.y > 0 { facade.components.set(DynamicLightShadowComponent(castsShadow: false)) }
-            facades.append(facade)
-            root.addChild(facade)
+        for (key, writer) in walls { try addPainted(writer, key, to: root) }
+        try add(roofs, roof, castsShadow: false)
+    }
+
+    private func merged(_ a: MeshWriter, _ b: MeshWriter) -> MeshWriter {
+        var all = a
+        all.append(b)
+        return all
+    }
+
+    private func addPainted(_ writer: MeshWriter, _ key: SIMD3<Int>, to parent: Entity) throws {
+        let material = try painted[key] ?? simpleFacade(NeighbourModule.Style(rawValue: key.x) ?? .loft, isPale: key.z == 1, isFar: key.y > 0, haze: Self.haze(at: [200, 340, 560][key.y]))
+        painted[key] = material
+        let facade = ModelEntity(mesh: try writer.mesh(), materials: [material])
+        if key.y > 0 { facade.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+        facades.append(facade)
+        parent.addChild(facade)
+    }
+
+    // A house near ours stands on its own, with a pale outline that takes its place when it is in the way.
+    private func stand(_ entity: Entity, _ area: PlotRect, height: Float) throws {
+        root.addChild(entity)
+        let ghost = Entity(), h = ClearView.ghostHeight, size = Vector(BlockPlan.width(area), h, BlockPlan.depth(area))
+        let centre = Vector((area.x.lowerBound + area.x.upperBound) / 2, h / 2, (area.z.lowerBound + area.z.upperBound) / 2)
+        var block = MeshWriter(), edge = MeshWriter()
+        block.box(centre: centre, size: size)
+        for y in [Float(0.15), h] {
+            for side in [Float(-1), 1] {
+                edge.box(centre: centre + Vector(0, y - h / 2, side * size.z / 2), size: Vector(size.x + 0.3, 0.22, 0.3))
+                edge.box(centre: centre + Vector(side * size.x / 2, y - h / 2, 0), size: Vector(0.3, 0.22, size.z + 0.3))
+            }
         }
-        try add(roofs, materials.surface(.concrete, tint: SceneColors.concrete), castsShadow: false)
-        for (surface, writer) in near { try addNeighbourPart(surface, writer) }
+        try add(block, materials.ghost, castsShadow: false, to: ghost)
+        try add(edge, materials.ghostEdge, castsShadow: false, to: ghost)
+        root.addChild(ghost)
+        clearView.add(entity, ghost: ghost, area: area, height: height)
     }
 
     private static let detailReach: Float = 170
@@ -204,8 +250,18 @@ final class SiteEnvironment {
         (.plaster, UIColor(red: 0.58, green: 0.60, blue: 0.62, alpha: 1)), (.clinker, UIColor(red: 0.84, green: 0.79, blue: 0.71, alpha: 1))
     ]
 
-    private func addNeighbourPart(_ surface: NeighbourSurface, _ writer: MeshWriter) throws {
-        let material: any RealityKit.Material = switch surface {
+    private func addNeighbourPart(_ surface: NeighbourSurface, _ writer: MeshWriter, to parent: Entity) throws {
+        let material = parts[surface] ?? neighbourMaterial(surface)
+        parts[surface] = material
+        let entity = ModelEntity(mesh: try writer.mesh(), materials: [material])
+        if surface == .lit { lamps.append((entity, material, materials.litRooms)) }
+        if surface == .sign { lamps.append((entity, material, UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.3)))) }
+        if [.frame, .glass, .lit, .railing, .sign, .trim, .metal, .green, .base].contains(surface) { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
+        parent.addChild(entity)
+    }
+
+    private func neighbourMaterial(_ surface: NeighbourSurface) -> any RealityKit.Material {
+        switch surface {
         case .wall(let tone): materials.surface(Self.tones[tone].surface, tint: Self.tones[tone].color)
         case .base: materials.surface(.limestone, tint: SceneColors.concrete.mixed(with: SceneColors.asphalt, 0.35))
         case .trim: materials.surface(.plaster, tint: SceneColors.porcelain)
@@ -217,11 +273,6 @@ final class SiteEnvironment {
         case .green: materials.surface(.leaves, tint: SceneColors.leaves)
         case .sign: materials.plain(SceneColors.porcelain, roughness: 0.4)
         }
-        let entity = ModelEntity(mesh: try writer.mesh(), materials: [material])
-        if surface == .lit { lamps.append((entity, material, materials.litRooms)) }
-        if surface == .sign { lamps.append((entity, material, UnlitMaterial(color: SceneColors.lamp.mixed(with: .white, 0.3)))) }
-        if [.frame, .glass, .lit, .railing, .sign, .trim, .metal, .green, .base].contains(surface) { entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
-        root.addChild(entity)
     }
 
     // Houses further away are painted. One tile holds sixteen storeys of sixteen bays.
@@ -420,9 +471,9 @@ final class SiteEnvironment {
                     let trunkMesh = try trunk.mesh(), leafMesh = try cards.mesh(), crownMesh = try crown.mesh(), all = matrices(.near)
                     func moves(_ matrix: float4x4) -> Bool { length(SIMD2(matrix.columns.3.x, matrix.columns.3.z)) < Self.windReach }
                     let still = all.filter { !moves($0) }
-                    try addInstances(trunk, bark, still)
-                    try addInstances(crown, core, still)
-                    try addInstances(cards, leaves, still, castsShadow: false)
+                    clearView.add([
+                        try addInstances(trunk, bark, still), try addInstances(crown, core, still), try addInstances(cards, leaves, still, castsShadow: false)
+                    ].compactMap(\.self), at: still)
                     for matrix in all.filter(moves) {
                         let tree = Entity()
                         tree.addChild(ModelEntity(mesh: trunkMesh, materials: [bark]))
@@ -433,21 +484,26 @@ final class SiteEnvironment {
                         tree.transform = Transform(matrix: matrix)
                         root.addChild(tree)
                         wind.add(tree)
+                        clearView.add(tree: tree)
                     }
                     continue
                 }
                 let parent = detail == .middle ? root : distant
-                try addInstances(trunk, bark, matrices(detail), to: parent, castsShadow: false)
-                try addInstances(crown, core, matrices(detail), to: parent, castsShadow: detail == .middle)
-                try addInstances(cards, leaves, matrices(detail), to: parent, castsShadow: false)
+                let all = matrices(detail)
+                clearView.add([
+                    try addInstances(trunk, bark, all, to: parent, castsShadow: false), try addInstances(crown, core, all, to: parent, castsShadow: detail == .middle),
+                    try addInstances(cards, leaves, all, to: parent, castsShadow: false)
+                ].compactMap(\.self), at: all)
             }
         }
     }
 
-    private func addInstances(_ writer: MeshWriter, _ material: any RealityKit.Material, _ transforms: [float4x4], to parent: Entity? = nil, castsShadow: Bool = true) throws {
-        guard !transforms.isEmpty, let copies = try Copies(writer, material: material, at: transforms) else { return }
+    @discardableResult
+    private func addInstances(_ writer: MeshWriter, _ material: any RealityKit.Material, _ transforms: [float4x4], to parent: Entity? = nil, castsShadow: Bool = true) throws -> Copies? {
+        guard !transforms.isEmpty, let copies = try Copies(writer, material: material, at: transforms) else { return nil }
         if !castsShadow { copies.entity.components.set(DynamicLightShadowComponent(castsShadow: false)) }
         (parent ?? root).addChild(copies.entity)
+        return copies
     }
 
     // Cars in one lane keep their distance, so the whole lane moves as one body and repeats.

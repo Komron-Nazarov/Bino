@@ -17,7 +17,7 @@ enum Weather: String, CaseIterable {
     var clouds: Float {
         switch self {
         case .clear: 0.3
-        case .cloudy: 1.15
+        case .cloudy: 0.82
         case .rain, .fog: 1.6
         case .snow: 1.5
         }
@@ -27,7 +27,7 @@ enum Weather: String, CaseIterable {
     var sun: Float {
         switch self {
         case .clear: 1
-        case .cloudy: 0.4
+        case .cloudy: 0.62
         case .rain, .snow: 0.22
         case .fog: 0.08
         }
@@ -81,5 +81,6 @@ struct SceneInput: Equatable {
     var sold: Set<Int>
     var focus: SceneFocus
     var graphics: GraphicsFeatures
+    var neighbours = NeighbourMode.auto
     var interior: InteriorInput?
 }

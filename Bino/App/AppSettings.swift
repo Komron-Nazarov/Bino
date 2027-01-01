@@ -34,6 +34,10 @@ final class AppSettings {
         didSet { defaults.set(usesJoystick, forKey: Self.joystickKey) }
     }
 
+    var neighbours: NeighbourMode {
+        didSet { defaults.set(neighbours.rawValue, forKey: Self.neighboursKey) }
+    }
+
     var seenHints: Set<AppMode> {
         didSet { defaults.set(seenHints.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.hintsKey) }
     }
@@ -50,6 +54,7 @@ final class AppSettings {
     private static let flatKey = "flat"
     private static let motionKey = "motionLook"
     private static let hintsKey = "hints"
+    private static let neighboursKey = "neighbours"
     private static let joystickKey = "joystick"
 
     init(defaults: UserDefaults = .standard) {
@@ -60,6 +65,7 @@ final class AppSettings {
         coolsDown = defaults.object(forKey: Self.steadyKey) == nil ? old != "high" : !defaults.bool(forKey: Self.steadyKey)
         disabled = GraphicsFeatures(names: defaults.string(forKey: Self.disabledKey) ?? "")
         seenHints = Set((defaults.string(forKey: Self.hintsKey) ?? "").split(separator: ",").compactMap { AppMode(rawValue: String($0)) })
+        neighbours = defaults.string(forKey: Self.neighboursKey).flatMap(NeighbourMode.init) ?? .auto
         usesJoystick = defaults.bool(forKey: Self.joystickKey)
         looksWithMotion = defaults.bool(forKey: Self.motionKey)
         showsScene = !defaults.bool(forKey: Self.flatKey)

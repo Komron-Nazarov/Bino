@@ -28,6 +28,17 @@ enum Strings {
         }
     }
 
+    static let neighbours = "Соседние дома"
+    static let southHouse = "Соседний дом"
+
+    static func neighbours(_ mode: NeighbourMode) -> String {
+        switch mode {
+        case .auto: "Не закрывают вид"
+        case .all: "Показать все"
+        case .hidden: "Скрыть"
+        }
+    }
+
     enum Settings {
         static let title = "Настройки"
         static let theme = "Тема"

@@ -21,6 +21,8 @@ final class SceneController {
     // The camera round the model without a ceiling; the names of the rooms follow it.
     private(set) var modelPose: CameraPose?
     private(set) var isTouring = false
+    // The camera while the southern neighbour is only an outline.
+    private(set) var southPose: CameraPose?
     private(set) var isWalking = false
     // Soft cover for the moment when the camera passes the glass.
     private(set) var isCrossing = false
@@ -207,7 +209,8 @@ final class SceneController {
         stand.isEnabled = isModel
         for (index, plate) in stand.children.enumerated() { plate.isEnabled = (index == 1) == input.light.isEvening }
         camera.lowestPitch = isModel ? 0.6 : 0.06
-        camera.obstacles = isModel ? [] : site?.obstacles ?? []
+        // Houses that step aside are no obstacle for the camera.
+        camera.obstacles = isModel || input.neighbours != .all ? [] : site?.obstacles ?? []
         guard let room = input.interior, let unit = house.house.units.first(where: { $0.number == room.unit }),
               let place = UnitPlace(unit, in: house.house) else {
             interior?.root.removeFromParent()
@@ -277,6 +280,19 @@ final class SceneController {
         for child in entity.children { receive(child, isInside: isInside) }
     }
 
+    private func keepViewClear(_ seconds: Double) {
+        guard let site, let applied else { return }
+        let isOutside = applied.interior == nil
+        site.clearView.update(eye: isOutside ? camera.camera.position : nil, mode: applied.neighbours, seconds: seconds, isInstant: reduceMotion)
+        let pose = isOutside && site.clearView.isHidden(at: site.southern) ? camera.pose : nil
+        if southPose != pose { southPose = pose }
+    }
+
+    func southPoint(in size: CGSize) -> CGPoint? {
+        guard southPose != nil, let site else { return nil }
+        return camera.screenPoint(site.southern, in: size)
+    }
+
     private var isAtWindow: Bool { if case .window = applied?.interior?.view { true } else { false } }
     var isInside: Bool { applied?.interior?.view.isWalk ?? false }
 
@@ -324,6 +340,7 @@ final class SceneController {
         }
         let round = applied?.interior?.view == .plan ? camera.pose : nil
         if modelPose != round { modelPose = round }
+        keepViewClear(seconds)
         defer {
             let place = camera.camera.transformMatrix(relativeTo: nil)
             // Only a close look has soft surroundings; from afar everything is sharp.
@@ -371,7 +388,7 @@ final class SceneController {
     // Slow pass around the house.
     func startFlight() {
         guard let house, applied?.interior == nil, !reduceMotion else { return }
-        camera.tour(around: CameraRig.framing(width: PlotArea(house: house.house).halfWidth * 2, height: Float(house.house.height)), duration: Motion.flightDuration)
+        camera.tour(around: opening(house.house), duration: Motion.flightDuration)
     }
 
     func followMotion(_ isOn: Bool) { motion.run(isOn) }
@@ -533,6 +550,20 @@ final class SceneController {
         return best
     }
 
+    // The whole house between the top bar and the panel, as big as it fits.
+    private func opening(_ house: House) -> CameraPose {
+        let corners = house.parts.flatMap { part in
+            [part.baseFloor, part.topFloor].flatMap { floor in
+                let place = HouseAssembly.transform(part, floor: 0)
+                return FacadeModule.outline(of: HouseAssembly.outline(part), y: 0).map { place.rotation.act($0) + HouseAssembly.shift(part, floor: max(floor - 1, 0)) + Vector(0, Float(floor) * FacadeModule.height, 0) }
+            }
+        }
+        // A small house keeps some garden around it.
+        var pose = camera.fitted(CameraRig.framing(width: PlotArea(house: house).halfWidth * 2, height: Float(house.height)), to: corners)
+        pose.distance = max(pose.distance, 78)
+        return pose
+    }
+
     private static func isInside(_ point: Vector, house: House) -> Bool {
         house.parts.contains { part in
             guard point.y < Float(part.topFloor) * FacadeModule.height + 2, point.y > Float(part.baseFloor) * FacadeModule.height - 2 else { return false }
@@ -546,7 +577,7 @@ final class SceneController {
         let isNewHouse = previous?.config.typeID != input.config.typeID
         guard isNewHouse || previous?.focus != input.focus || previous?.interior != nil else { return }
         let area = PlotArea(house: house.house), height = Float(house.house.height)
-        let base = CameraRig.framing(width: area.halfWidth * 2, height: height)
+        let base = opening(house.house)
         camera.limits = (max(area.halfWidth * 2, height) * 0.25 + 12)...(base.distance * 1.7)
         var pose = base
         switch input.focus {
@@ -568,7 +599,7 @@ final class SceneController {
             let yaw = atan2(first.face.normal.x, first.face.normal.z)
             pose = closeUp(of: centre, facing: yaw, house: house.house)
         }
-        if case .unit = input.focus {} else { pose = unhidden(pose, house: house.house) }
+        if case .unit = input.focus {} else if input.neighbours == .all { pose = unhidden(pose, house: house.house) }
         #if DEBUG
         // -camera "yaw,pitch,distance,x,y,z" repeats the same shot for screenshots.
         let numbers = (UserDefaults.standard.string(forKey: "camera") ?? "").split(separator: ",").compactMap { Float($0) }

@@ -12,13 +12,16 @@ struct MainView: View {
         ZStack {
             SceneBackdrop()
             if settings.showsScene {
-                SceneView(controller: scene, input: model.sceneInput(graphics: settings.graphics, apartment: apartment)) { number in
+                SceneView(controller: scene, input: model.sceneInput(graphics: settings.graphics, neighbours: settings.neighbours, apartment: apartment)) { number in
                     if model.mode == .sales { model.selectedNumber = number }
                 } onPart: { part in
                     apartment.finishPart = part
                     withAnimation(Motion.interface(reduceMotion: reduceMotion)) { apartment.isChoosingFinish = true }
                 } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() }
                     .ignoresSafeArea()
+                if model.mode != .apartment, scene.southPose != nil {
+                    NeighbourLabel(scene: scene).ignoresSafeArea()
+                }
                 if model.mode == .apartment, apartment.showsRuler, apartment.tab == .walk, scene.isWalking {
                     RulerOverlay(apartment: apartment, scene: scene).ignoresSafeArea()
                 }

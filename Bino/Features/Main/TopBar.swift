@@ -3,6 +3,7 @@ import SwiftUI
 // The name of the house on the left, one menu on the right. Everything rare lives in the menu.
 struct TopBar: View {
     @Environment(\.theme) private var theme
+    @Environment(AppSettings.self) private var settings
     @Bindable var model: MainViewModel
 
     var body: some View {
@@ -34,7 +35,8 @@ struct TopBar: View {
     }
 
     private var menu: some View {
-        Menu {
+        @Bindable var settings = settings
+        return Menu {
             Picker(Strings.role, selection: $model.role) {
                 ForEach(Role.allCases) { Text(Strings.role($0)).tag($0) }
             }
@@ -42,6 +44,10 @@ struct TopBar: View {
             Button(Strings.allTools, systemImage: "slider.horizontal.3") { model.sheet = .more }
             // Inside a flat the hour slider does this.
             if model.mode != .apartment {
+                Picker(Strings.neighbours, systemImage: "building.2", selection: $settings.neighbours) {
+                    ForEach(NeighbourMode.allCases, id: \.self) { Text(Strings.neighbours($0)).tag($0) }
+                }
+                .pickerStyle(.menu)
                 Button(model.isEvening ? Strings.Light.day : Strings.Light.evening, systemImage: model.isEvening ? "sun.max" : "moon") { model.toggleEvening() }
             }
             Button(Strings.Settings.title, systemImage: "gearshape") { model.sheet = .settings }

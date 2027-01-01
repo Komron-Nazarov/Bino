@@ -37,6 +37,7 @@ struct SceneView: View {
                 .gesture(drag(in: frame.size).simultaneously(with: zoom))
                 .simultaneousGesture(hold(in: frame.size))
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width / max($0.size.height, 1) } action: { controller.camera.aspect = Float($0) }
         .accessibilityHidden(true)
     }
 

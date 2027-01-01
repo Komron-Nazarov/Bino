@@ -4,8 +4,8 @@ import Observation
 
 enum ApartmentTab: String, CaseIterable { case walk, plan, finish, sun, view }
 
-enum FinishPart: CaseIterable {
-    case floor, walls, ceiling, tile, fabric
+enum FinishPart: String, CaseIterable, Codable {
+    case floor, walls, ceiling, tile, wallTile, accent, fabric
 
     var path: WritableKeyPath<Finishes, String> {
         switch self {
@@ -13,21 +13,54 @@ enum FinishPart: CaseIterable {
         case .walls: \.walls
         case .ceiling: \.ceiling
         case .tile: \.tile
+        case .wallTile: \.wallTile
+        case .accent: \.accent
         case .fabric: \.fabric
         }
     }
 
+    var isTile: Bool { [.tile, .wallTile, .accent].contains(self) }
+
+    // What the surface can be made of.
     var materials: [SurfaceMaterial] {
-        // A short choice that always looks good together.
-        let ids = switch self {
-        case .floor: ["WoodLightOak", "WoodBamboo", "WoodWalnut", "WoodCharred", "StoneTravertine", "StoneGrayLimestone"]
-        case .walls: ["PlasterMilk", "PlasterLimestone", "PlasterWarmGray", "PlasterSage", "PlasterSandstone", "BrickWhite"]
-        case .ceiling: ["PlasterMilk", "PlasterLimestone", "PlasterWarmGray", "WoodLightOak"]
-        case .tile: ["StoneTravertine", "StoneMarble", "StoneGrayLimestone", "StoneBasalt", "CeramicGreenGlaze"]
-        case .fabric: Materials.fabrics.map(\.id)
+        let ids: [String] = switch self {
+        case .floor: ["WoodLightOak", "WoodWalnut", "WoodCharred", "TilePorcelain", "TileTravertine", "TileTerrazzo", "TileMarble"]
+        case .walls: ["PlasterMilk", "WoodLightOak", "BrickWhite", "TileTravertine", "TilePorcelain"]
+        case .ceiling: ["PlasterMilk", "WoodLightOak"]
+        case .tile, .wallTile, .accent: Materials.tiles.map(\.id)
+        case .fabric: []
         }
         return ids.map(Materials.material)
     }
+
+    // Eight shades that go well together.
+    var shades: [String] {
+        switch self {
+        case .walls: ["#F2EEE6", "#E4DCCD", "#D3C6B4", "#C9CCC8", "#AEB8AC", "#9FB0BC", "#C7A58F", "#6F6A66"]
+        case .ceiling: ["#FAF9F6", "#F2EEE6", "#E9E4DA", "#DDD8CF", "#D5D8D8", "#C9CCC8", "#B9B2A7", "#6F6A66"]
+        case .floor: ["#E0C9A6", "#CFAE84", "#B58F66", "#94704E", "#70523A", "#4E3C30", "#C9C3BA", "#8E8880"]
+        case .tile, .wallTile, .accent: ["#F1EFEC", "#DDD8CF", "#DCCBB2", "#B7BDB9", "#8FA79B", "#6D8596", "#B9795C", "#5A5854"]
+        case .fabric: ["#E4DCCF", "#B9B2A7", "#8E9A8B", "#5B6B7E", "#A9826A", "#3E4148", "#7C4A3E", "#D9B98C"]
+        }
+    }
+}
+
+// Ready sets of tiles: floor, walls and the wall behind the bath.
+struct TileSet: Identifiable {
+    let title: String
+    let floor: String, walls: String, accent: String
+    var id: String { title }
+
+    static let all = [
+        TileSet(title: "Крупный керамогранит", floor: "TilePorcelain#C9C3B8", walls: "TilePorcelain", accent: "TileTravertine"),
+        TileSet(title: "Травертин", floor: "TileTravertine#CDBBA0", walls: "TileTravertine", accent: "TileTravertine#C2A886"),
+        TileSet(title: "Терраццо", floor: "TileTerrazzo", walls: "TilePorcelain#E8E4DC", accent: "TileTerrazzo"),
+        TileSet(title: "Вертикальный кабанчик", floor: "TileTerrazzo", walls: "TilePorcelain#EAE6DF", accent: "TileGlaze#8FA79B"),
+        TileSet(title: "Мозаика в душевой", floor: "TilePorcelain#B9B5AE", walls: "TilePorcelain", accent: "TileMosaic#6D8596"),
+        TileSet(title: "Светлый мрамор", floor: "TileMarble#DEDBD6", walls: "TileMarble", accent: "TileNero"),
+        TileSet(title: "Тёмный камень", floor: "TileGraphite", walls: "TileGraphite#77736D", accent: "TileNero"),
+        TileSet(title: "Терракота", floor: "TilePorcelain#CFC4B4", walls: "TilePorcelain#E8E0D4", accent: "TileGlaze#B9795C")
+    ]
 }
 
 enum SunDay: String, CaseIterable { case timeline, march, june, december }
@@ -40,25 +73,43 @@ struct Finishes: Equatable, Codable {
     var floor = "WoodLightOak"
     var walls = "PlasterMilk"
     var ceiling = "PlasterMilk"
-    var tile = "StoneTravertine"
+    var tile = "TilePorcelain#C9C3B8"
     // Missing in plans saved by earlier versions.
     private var cloth: String?
+    private var sides: String?
+    private var shower: String?
+    var wallTile: String {
+        get { sides ?? tile }
+        set { sides = newValue }
+    }
+    var accent: String {
+        get { shower ?? wallTile }
+        set { shower = newValue }
+    }
     var fabric: String {
         get { cloth ?? Materials.fabrics[0].id }
         set { cloth = newValue }
     }
 
-    init(floor: String = "WoodLightOak", walls: String = "PlasterMilk", ceiling: String = "PlasterMilk", tile: String = "StoneTravertine") {
-        (self.floor, self.walls, self.ceiling, self.tile) = (floor, walls, ceiling, tile)
+    init(floor: String = "WoodLightOak", walls: String = "PlasterMilk", ceiling: String = "PlasterMilk", tile: String = "TilePorcelain#C9C3B8", wallTile: String = "TilePorcelain", accent: String = "TileTravertine") {
+        (self.floor, self.walls, self.ceiling, self.tile, sides, shower) = (floor, walls, ceiling, tile, wallTile, accent)
     }
 
     static let sets: [(title: String, finishes: Finishes)] = [
         ("Светлый дуб", Finishes()),
-        ("Тёплый орех", Finishes(floor: "WoodWalnut", walls: "PlasterSandstone", ceiling: "PlasterMilk", tile: "StoneMarble")),
-        ("Шалфей", Finishes(floor: "WoodLightOak", walls: "PlasterSage", ceiling: "PlasterMilk", tile: "CeramicGreenGlaze")),
-        ("Лофт", Finishes(floor: "WoodCharred", walls: "BrickRed", ceiling: "PlasterWarmGray", tile: "StoneDarkGranite")),
-        ("Камень", Finishes(floor: "StoneGrayLimestone", walls: "PlasterLimestone", ceiling: "PlasterMilk", tile: "StoneBasalt"))
+        ("Тёплый орех", Finishes(floor: "WoodWalnut", walls: "#E4DCCD", tile: "TileMarble#DEDBD6", wallTile: "TileMarble", accent: "TileNero")),
+        ("Шалфей", Finishes(walls: "#AEB8AC", tile: "TileTerrazzo", wallTile: "TilePorcelain#EAE6DF", accent: "TileGlaze#8FA79B")),
+        ("Лофт", Finishes(floor: "WoodCharred", walls: "BrickRed", ceiling: "PlasterWarmGray", tile: "TileGraphite", wallTile: "TileGraphite#77736D", accent: "TileNero")),
+        ("Камень", Finishes(floor: "TileTravertine", walls: "PlasterLimestone", tile: "TileTravertine#CDBBA0", wallTile: "TileTravertine", accent: "TileTravertine#C2A886"))
     ]
+}
+
+// A surface of one room that differs from the rest of the flat. The point lies inside the room.
+struct RoomFinish: Equatable, Codable {
+    let level: Int
+    let point: Point
+    let part: FinishPart
+    var id: String
 }
 
 struct FlatLevel: Equatable, Codable {
@@ -78,6 +129,20 @@ extension FlatLevel {
 struct FlatPlan: Equatable, Codable {
     var levels: [FlatLevel]
     var finishes = Finishes()
+    private var own: [RoomFinish]?
+    var roomFinishes: [RoomFinish] {
+        get { own ?? [] }
+        set { own = newValue.isEmpty ? nil : newValue }
+    }
+
+    func finish(_ part: FinishPart, in room: PlanRoom?, level: Int) -> String {
+        roomFinishes.last { $0.part == part && $0.level == level && room?.contains($0.point) == true }?.id ?? finishes[keyPath: part.path]
+    }
+
+    mutating func setFinish(_ part: FinishPart, _ id: String, in room: PlanRoom?, level: Int) {
+        roomFinishes.removeAll { $0.part == part && (room == nil || ($0.level == level && room?.contains($0.point) == true)) }
+        if let room, part != .fabric { roomFinishes.append(RoomFinish(level: level, point: room.label, part: part, id: id)) } else { finishes[keyPath: part.path] = id }
+    }
 
     init(layout: Layout) {
         levels = layout.levels.map { level in
@@ -108,7 +173,11 @@ final class ApartmentViewModel {
     private(set) var isEditing = false
     var finishPart = FinishPart.floor
     // Colours opened by a tap on a surface.
-    var isChoosingFinish = false
+    var isChoosingFinish = false { didSet { if isChoosingFinish != oldValue { (beforeFinish, finishPoint) = (isChoosingFinish ? plan : nil, isChoosingFinish ? finishPoint : nil) } } }
+    // A point of the room whose surface was touched; nil paints the whole flat.
+    private(set) var finishPoint: Point?
+    private var beforeFinish: FlatPlan?
+    private(set) var ownColors: [String] = []
     var showsRuler = false
     var showsModel = true
     var sunDay = SunDay.timeline
@@ -145,6 +214,7 @@ final class ApartmentViewModel {
         self.store = store
         tab = store.tab
         sunMinutes = store.sunMinutes
+        ownColors = store.ownColors
         undoManager.groupsByEvent = false
     }
 
@@ -166,6 +236,11 @@ final class ApartmentViewModel {
         undoManager.removeAllActions()
         plan = archive.plan(for: key).flatMap { $0.levels.isEmpty ? nil : $0 } ?? FlatPlan(layout: layout)
         plan.restage()
+        #if DEBUG
+        // -tiles N lays one of the tile sets, -brush part opens the colours.
+        if UserDefaults.standard.object(forKey: "tiles") != nil { use(TileSet.all[UserDefaults.standard.integer(forKey: "tiles") % TileSet.all.count]) }
+        if let part = UserDefaults.standard.string(forKey: "brush").flatMap(FinishPart.init) { (finishPart, isChoosingFinish) = (part, true) }
+        #endif
         refresh()
     }
 
@@ -368,8 +443,46 @@ final class ApartmentViewModel {
         }
     }
 
-    func setFinish(_ id: String) { change { [finishPart] in $0.finishes[keyPath: finishPart.path] = id } }
-    func use(_ finishes: Finishes) { change { $0.finishes = finishes } }
+    // MARK: Colours
+
+    var finishRoom: PlanRoom? { finishPoint.flatMap { point in graph.rooms().first { $0.contains(point) } } }
+    var finish: String { plan.finish(finishPart, in: finishRoom, level: level) }
+    var canRevertFinish: Bool { beforeFinish.map { $0 != plan } ?? false }
+
+    func chooseFinish(_ part: FinishPart, at point: Point?) {
+        isChoosingFinish = true
+        let rooms = graph.rooms(), room = point.flatMap { point in rooms.first { $0.contains(point) } }
+        let isWet = room.map { graph.kind(of: $0, among: rooms) == .bathroom } ?? false
+        (finishPart, finishPoint) = (part == .floor && isWet ? .tile : part, point)
+    }
+
+    func setFinish(_ id: String) { change { [finishPart, finishRoom, level] in $0.setFinish(finishPart, id, in: finishRoom, level: level) } }
+    func spreadFinish() { change { [finishPart, finish, level] in $0.setFinish(finishPart, finish, in: nil, level: level) } }
+
+    func use(_ set: TileSet) {
+        change { [finishRoom, level] in
+            for (part, id) in [(FinishPart.tile, set.floor), (.wallTile, set.walls), (.accent, set.accent)] { $0.setFinish(part, id, in: finishRoom, level: level) }
+        }
+    }
+
+    func use(_ finishes: Finishes) {
+        change {
+            $0.finishes = finishes
+            $0.roomFinishes = []
+        }
+    }
+
+    func revertFinish() {
+        guard let before = beforeFinish else { return }
+        change { $0 = before }
+    }
+
+    func keepColor(_ hex: String) {
+        ownColors = Array(([hex] + ownColors.filter { $0 != hex }).prefix(Self.ownColorLimit))
+        store.ownColors = ownColors
+    }
+
+    private static let ownColorLimit = 12
 
     // Furniture moved with a finger in the 3D view.
     func grab(_ point: Point) -> Bool {

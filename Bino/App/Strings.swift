@@ -254,7 +254,6 @@ enum Strings {
         static let shops = "Магазины на первом этаже"
         static let accent = "Детали"
         static let frame = "Рамы и карнизы"
-        static let ownColor = "Свой цвет штукатурки"
         static let fixedFloors = "Этажность этого дома не меняется"
         static let reset = "Вернуть как в каталоге"
 
@@ -480,7 +479,6 @@ enum Strings {
         static let sunHoursTitle = "Прямое солнце в комнате"
         static let sunNote = "По геометрии, без гор и облаков. Не расчёт инсоляции по нормам."
         static let sets = "Готовые наборы отделки"
-        static let ownPaint = "Свой цвет стен"
         static let afterHandover = "Так будет после сдачи дома"
 
         static func sunHours(_ minutes: Int) -> String { "Прямое солнце в комнате: \(Formats.duration(minutes)) за день" }
@@ -493,12 +491,22 @@ enum Strings {
             return "\(value) Соседний дом не мешает."
         }
 
+        static let ownShade = "Свой цвет"
+        static let keepColor = "Сохранить в мои цвета"
+        static func shade(_ hex: String) -> String { "Оттенок \(hex)" }
+        static let lighter = "Светлее", darker = "Темнее", warmer = "Теплее", colder = "Холоднее"
+        static let wholeFlat = "На всю квартиру"
+        static let revert = "Вернуть"
+        static let tileSets = "Наборы"
+
         static func finish(_ part: FinishPart) -> String {
             switch part {
             case .floor: "Пол"
             case .walls: "Стены"
             case .ceiling: "Потолок"
-            case .tile: "Плитка"
+            case .tile: "Пол санузла"
+            case .wallTile: "Стены санузла"
+            case .accent: "Акцент"
             case .fabric: "Ткань"
             }
         }

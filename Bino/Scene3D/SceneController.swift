@@ -413,7 +413,7 @@ final class SceneController {
         return camera.screenPoint(interior.world(point, height: Float(height)), in: size)
     }
 
-    enum Touched: Equatable { case floor(Point), part(FinishPart) }
+    enum Touched: Equatable { case floor(Point), part(FinishPart, Point?) }
 
     // What a finger points at inside the flat.
     func touched(at point: CGPoint, in size: CGSize) -> Touched? {

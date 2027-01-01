@@ -2,7 +2,9 @@ import BinoCore
 import simd
 
 enum RoomSurface: Hashable {
-    case floor, tile, walls, ceiling, trim, glass, leaf, curtain, lamp, outside, slats, backing, shade, glow, frame, sheer, picture
+    // One surface of one room, so that each can have its own colour.
+    case paint(FinishPart, Int)
+    case trim, glass, leaf, curtain, lamp, outside, slats, backing, shade, glow, frame, sheer, picture
 }
 
 // Walls, floors and ceilings of one level in plan coordinates, y starts at the floor.
@@ -26,7 +28,7 @@ struct RoomShell {
         self.graph = graph
         self.ceiling = Float(ceiling)
         let rooms = graph.rooms()
-        for room in rooms { add(room, kind: graph.kind(of: room, among: rooms)) }
+        for (index, room) in rooms.enumerated() { add(room, index: index, kind: graph.kind(of: room, among: rooms)) }
         for wall in graph.walls { addTop(wall) }
         for wall in graph.walls where wall.isOuter { addOutside(wall, rooms: rooms) }
         addRoof()
@@ -59,7 +61,21 @@ struct RoomShell {
         }.first
     }
 
-    private mutating func add(_ room: PlanRoom, kind: RoomKind) {
+    // The wall behind the bath or the shower gets tiles of its own.
+    static func accentEdge(_ room: PlanRoom, items: [PlacedItem]) -> Int? {
+        guard let item = items.first(where: { [.bathtub, .shower].contains($0.kind) && room.contains($0.position) }) else { return nil }
+        let angle = item.rotation * .pi / 180, back = item.position - Point(sin(angle), cos(angle)) * (item.kind.size.depth / 2 + 0.1)
+        return nearestEdge(room, to: back)
+    }
+
+    static func nearestEdge(_ room: PlanRoom, to point: Point) -> Int? {
+        let count = room.corners.count
+        return room.corners.indices.min { a, b in
+            WallSegment(start: room.corners[a], end: room.corners[(a + 1) % count]).distance(to: point) < WallSegment(start: room.corners[b], end: room.corners[(b + 1) % count]).distance(to: point)
+        }
+    }
+
+    private mutating func add(_ room: PlanRoom, index number: Int, kind: RoomKind) {
         let corners = room.corners, count = corners.count
         let edges = corners.indices.map { index -> (wall: PlanWall?, direction: Vector, normal: Vector, half: Float) in
             let a = corners[index], b = corners[(index + 1) % count]
@@ -77,8 +93,9 @@ struct RoomShell {
         }
         let isWet = kind == .bathroom
         let outline = Array(corners.map { Self.vector($0) }.reversed())
-        inner[isWet ? .tile : .floor, default: MeshWriter()].polygon(outline)
-        cover[.ceiling, default: MeshWriter()].polygon(outline.map { $0 + Vector(0, ceiling, 0) }, facingUp: false)
+        let accent = isWet ? Self.accentEdge(room, items: items) : nil
+        inner[.paint(isWet ? .tile : .floor, number), default: MeshWriter()].polygon(outline)
+        cover[.paint(.ceiling, number), default: MeshWriter()].polygon(outline.map { $0 + Vector(0, ceiling, 0) }, facingUp: false)
         let isMain = kind == .kitchenLiving || kind == .living
         var clear: (face: Face, u: ClosedRange<Float>)?, isAnchored = false
         for index in corners.indices {
@@ -86,7 +103,7 @@ struct RoomShell {
             let start = inside[index], end = inside[(index + 1) % count]
             let face = Face(origin: start, right: edges[index].direction, normal: edges[index].normal, width: dot(end - start, edges[index].direction))
             guard face.width > 0.02 else { continue }
-            let spans = addWall(wall, face: face, isWet: isWet)
+            let spans = addWall(wall, face: face, isWet: isWet, as: .paint(isWet ? (index == accent ? .accent : .wallTile) : .walls, number))
             addSoftEdges(face)
             if !isWet, let u = anchor(face), let span = spans.first(where: { $0.contains(u) }), span.upperBound - span.lowerBound > 1.4, isClear(face, span) {
                 let half = min(u - span.lowerBound, span.upperBound - u)
@@ -98,15 +115,14 @@ struct RoomShell {
             }
         }
         if let clear { if isMain { addSlats(clear.face, clear.u) } else if kind != .storage, kind != .stairs { addPictures(clear.face, clear.u) } }
-        if count == 4, !isWet, kind != .storage, kind != .stairs, room.area > 7, addFloatingCeiling(inside) { return }
+        if count == 4, !isWet, kind != .storage, kind != .stairs, room.area > 7, addFloatingCeiling(inside, number) { return }
         let label = Self.vector(room.label, ceiling - 0.05)
         if kind != .storage { cover[.lamp, default: MeshWriter()].cylinder(base: label - Vector(0, 0.05, 0), radius: 0.17, height: 0.08, sides: 20) }
         if kind == .stairs { addStairs(inside) }
     }
 
     // Returns the stretches without doors and windows.
-    private mutating func addWall(_ wall: PlanWall, face: Face, isWet: Bool) -> [ClosedRange<Float>] {
-        let surface: RoomSurface = isWet ? .tile : .walls
+    private mutating func addWall(_ wall: PlanWall, face: Face, isWet: Bool, as surface: RoomSurface) -> [ClosedRange<Float>] {
         let openings = graph.openings.filter { $0.wall == wall.id }.compactMap { item -> (item: PlanOpening, u: ClosedRange<Float>)? in
             guard let centre = graph.centre(of: item) else { return nil }
             let u = dot(Self.vector(centre) - face.origin, face.right), half = Float(item.width) / 2
@@ -199,11 +215,11 @@ struct RoomShell {
     }
 
     // Lowered panel with a hidden light around it and small spots.
-    private mutating func addFloatingCeiling(_ inside: [Vector]) -> Bool {
+    private mutating func addFloatingCeiling(_ inside: [Vector], _ number: Int) -> Bool {
         let x = inside.map(\.x), z = inside.map(\.z), gap: Float = 0.42
         guard let west = x.min(), let east = x.max(), let north = z.min(), let south = z.max(), east - west > 2, south - north > 2 else { return false }
         let centre = Vector((west + east) / 2, ceiling - 0.085, (north + south) / 2), size = Vector(east - west - 2 * gap, 0.09, south - north - 2 * gap)
-        cover[.ceiling, default: MeshWriter()].box(centre: centre, size: size)
+        cover[.paint(.ceiling, number), default: MeshWriter()].box(centre: centre, size: size)
         let h = size / 2, y = ceiling - 0.006, corners = [Vector(-h.x, 0, -h.z), Vector(h.x, 0, -h.z), Vector(h.x, 0, h.z), Vector(-h.x, 0, h.z)].map { Vector(centre.x, y, centre.z) + $0 }
         for index in corners.indices {
             let a = corners[index], b = corners[(index + 1) % 4], along = normalize(b - a), out = Vector(along.z, 0, -along.x) * gap

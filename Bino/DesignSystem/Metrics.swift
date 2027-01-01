@@ -21,6 +21,8 @@ enum Metrics {
     static let splashIcon: CGFloat = 120
     static let splashScale: CGFloat = 0.92
     static let swatch: CGFloat = 20
+    static let chip: CGFloat = 36
+    static let shade: CGFloat = 34
     static let panelMaxWidth: CGFloat = 560
     static let glassTint = 0.8
     static let pressedOpacity = 0.5
@@ -28,7 +30,6 @@ enum Metrics {
     static let cell: CGFloat = 44
     static let cellRadius: CGFloat = 8
     static let material: CGFloat = 52
-    static let preview: CGFloat = 110
     static let sketch: CGFloat = 340
     static let catalogColumn: CGFloat = 150
     static let miniChart: CGFloat = 40

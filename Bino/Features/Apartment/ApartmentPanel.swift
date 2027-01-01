@@ -13,7 +13,7 @@ struct ApartmentPanel: View {
                 switch apartment.tab {
                 case .walk, .finish, .sun:
                     RoomRow(apartment: apartment, scene: scene)
-                    HourRow(model: model, apartment: apartment)
+                    if !apartment.isChoosingFinish { HourRow(model: model, apartment: apartment) }
                     if isOpen {
                         PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
                         SunTools(model: model, apartment: apartment)
@@ -211,7 +211,6 @@ struct ApartmentMore: View {
                     }
                 }
             }
-            ColorPicker(Strings.Apartment.ownPaint, selection: paint, supportsOpacity: false)
         } header: {
             SectionHeader(text: Strings.Apartment.sets)
         }
@@ -280,14 +279,6 @@ struct ApartmentMore: View {
             Button(Strings.Apartment.readyFurniture) { apartment.furnish() }
             Button(Strings.Apartment.clearFurniture) { apartment.clearFurniture() }
             Button(Strings.Apartment.reset) { apartment.reset() }
-        }
-    }
-
-    private var paint: Binding<Color> {
-        Binding { Materials.material(apartment.plan.finishes.walls).color } set: { color in
-            var finishes = apartment.plan.finishes
-            finishes.walls = color.hex
-            apartment.use(finishes)
         }
     }
 

@@ -14,9 +14,8 @@ struct MainView: View {
             if settings.showsScene {
                 SceneView(controller: scene, input: model.sceneInput(graphics: settings.graphics, neighbours: settings.neighbours, apartment: apartment)) { number in
                     if model.mode == .sales { model.selectedNumber = number }
-                } onPart: { part in
-                    apartment.finishPart = part
-                    withAnimation(Motion.interface(reduceMotion: reduceMotion)) { apartment.isChoosingFinish = true }
+                } onPart: { part, point in
+                    withAnimation(Motion.interface(reduceMotion: reduceMotion)) { apartment.chooseFinish(part, at: point) }
                 } onGrab: { apartment.grab($0) } onCarry: { apartment.carry(to: $0) } onDrop: { apartment.drop() } onCancel: { apartment.cancelDrag() }
                     .ignoresSafeArea()
                 if model.mode != .apartment, scene.southPose != nil {
@@ -59,6 +58,9 @@ struct MainView: View {
             .frame(maxWidth: Metrics.panelMaxWidth)
             .padding(.horizontal, Metrics.Space.m)
             .padding(.vertical, Metrics.Space.s)
+            #if DEBUG
+            .opacity(UserDefaults.standard.bool(forKey: "portrait") ? 0 : 1)
+            #endif
         }
         .task(id: model.apartmentKey) { apartment.open(model.selectedUnit?.unit, typeID: model.config.typeID) }
         .task { await settings.watchTemperature() }
@@ -76,7 +78,7 @@ struct MainView: View {
                 case .more: MoreSheet(model: model, apartment: apartment, canFly: settings.showsScene) { scene.startFlight() }
                 case .settings: SettingsView()
                 case .catalog: CatalogSheet(model: model)
-                case .facade: FacadeSheet(model: model)
+                case .facade: FacadeSheet(model: model, apartment: apartment)
                 case .filters: FilterSheet(model: model)
                 }
             }

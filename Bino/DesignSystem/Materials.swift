@@ -20,8 +20,13 @@ struct SurfaceMaterial: Identifiable, Hashable {
     let group: MaterialGroup
     let roughness: Float
     let metallic: Float
+    // A colour of its own instead of the one in the palette.
+    var tone: String?
 
-    var color: Color { Color(hex: id) ?? Color("Materials/\(id)") }
+    var color: Color { Color(hex: tone ?? id) ?? Color("Materials/\(id)") }
+    var isTile: Bool { id.hasPrefix("Tile") }
+    // Name of the tile pattern: "TileMarble" is laid with "marble".
+    var pattern: String? { isTile ? Materials.patterns[id] : nil }
 }
 
 extension Color {
@@ -41,10 +46,47 @@ extension Color {
 }
 
 enum Materials {
+    // "WoodWalnut#8A6A50" is walnut stained in that colour.
     static func material(_ id: String) -> SurfaceMaterial {
-        if let known = (all + fabrics).first(where: { $0.id == id }) { return known }
+        if let known = (all + tiles + fabrics).first(where: { $0.id == id }) { return known }
+        if let mark = id.firstIndex(of: "#"), mark > id.startIndex {
+            var stained = material(String(id[..<mark]))
+            stained.tone = String(id[mark...])
+            return stained
+        }
         return SurfaceMaterial(id: id, title: "Свой цвет", group: .plaster, roughness: 0.9, metallic: 0)
     }
+
+    static func base(of id: String) -> String { id.hasPrefix("#") ? "PlasterMilk" : String(id.prefix { $0 != "#" }) }
+
+    // Paint is only a colour, everything else keeps its pattern.
+    static func stained(_ id: String, _ hex: String) -> String {
+        let base = base(of: id)
+        return base.hasPrefix("Plaster") || fabrics.contains { $0.id == id } ? hex : base + hex
+    }
+
+    // Two sliders, each from -5 to 5: darker to lighter and colder to warmer.
+    static func adjusted(_ color: Color, light: Int, warm: Int) -> String {
+        let part = color.resolve(in: EnvironmentValues()), share = Float(abs(light)) * 0.09, goal: Float = light > 0 ? 1 : 0, heat = Float(warm)
+        func mix(_ value: Float, _ gain: Float) -> Double { Double(min(max((value + (goal - value) * share) * (1 + gain * heat), 0), 1)) }
+        return Color(.sRGB, red: mix(part.red, 0.022), green: mix(part.green, 0.002), blue: mix(part.blue, -0.05)).hex
+    }
+
+    static let patterns = [
+        "TilePorcelain": "porcelain", "TileGraphite": "porcelain", "TileTravertine": "travertine", "TileTerrazzo": "terrazzo", "TileMarble": "marble",
+        "TileNero": "nero", "TileGlaze": "glaze", "TileMosaic": "mosaic"
+    ]
+
+    static let tiles: [SurfaceMaterial] = [
+        .init(id: "TilePorcelain", title: "Керамогранит 60×120", group: .stone, roughness: 1, metallic: 0, tone: "#DDD8CF"),
+        .init(id: "TileTravertine", title: "Травертин 60×120", group: .stone, roughness: 1, metallic: 0, tone: "#DCCBB2"),
+        .init(id: "TileTerrazzo", title: "Терраццо 60×60", group: .stone, roughness: 1, metallic: 0, tone: "#E6E1DA"),
+        .init(id: "TileMarble", title: "Мрамор 60×120", group: .stone, roughness: 1, metallic: 0, tone: "#F1EFEC"),
+        .init(id: "TileGlaze", title: "Кабанчик 7,5×30", group: .stone, roughness: 1, metallic: 0, tone: "#EEEAE2"),
+        .init(id: "TileMosaic", title: "Мозаика 5×5", group: .stone, roughness: 1, metallic: 0, tone: "#8FA79B"),
+        .init(id: "TileGraphite", title: "Тёмный керамогранит", group: .stone, roughness: 1, metallic: 0, tone: "#5A5854"),
+        .init(id: "TileNero", title: "Чёрный мрамор", group: .stone, roughness: 1, metallic: 0, tone: "#6B6966")
+    ]
 
     // Upholstery, kept as plain colours.
     static let fabrics: [SurfaceMaterial] = [

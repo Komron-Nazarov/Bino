@@ -34,9 +34,12 @@ struct CatalogSheet: View {
             dismiss()
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Space.xs) {
-                HouseSketch(house: house)
-                    .frame(height: Metrics.preview)
+                Color.clear
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay { Image("House-\(type.id)").resizable().scaledToFill() }
+                    .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.control, style: .continuous))
                     .padding(.bottom, Metrics.Space.xs)
+                    .accessibilityHidden(true)
                 Text(type.name)
                     .font(Typography.control)
                 Text("\(Formats.counted(house.maxFloors, "этаж", "этажа", "этажей")) · \(Strings.Project.units(house))")

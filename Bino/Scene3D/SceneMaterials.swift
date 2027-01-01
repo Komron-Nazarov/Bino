@@ -1,3 +1,4 @@
+import ImageIO
 import RealityKit
 import SwiftUI
 import UIKit
@@ -13,6 +14,7 @@ final class SceneMaterials {
     }
 
     private var textures: [SurfaceKind: Textures] = [:]
+    private var tileMaps: [String: TextureResource] = [:]
     private(set) lazy var litRooms = NightPainter.rooms()
     private(set) lazy var darkRooms = RoomPainter.material(isLit: false)
     private(set) lazy var brightRooms = RoomPainter.material(isLit: true)
@@ -55,6 +57,25 @@ final class SceneMaterials {
             }
             for await (kind, made) in group { textures[kind] = made }
         }
+    }
+
+    // Tiles are large pictures, so only the chosen ones are read.
+    func tiles(_ pattern: String, tint: UIColor) -> PhysicallyBasedMaterial {
+        func file(_ map: String, _ semantic: TextureResource.Semantic) -> TextureResource? {
+            let name = "tile_\(pattern)_\(map)"
+            if let known = tileMaps[name] { return known }
+            guard let url = Bundle.main.url(forResource: name, withExtension: "jpg"), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+            tileMaps[name] = try? TextureResource(image: image, options: .init(semantic: semantic))
+            return tileMaps[name]
+        }
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: tint, texture: file("color", .color).map { sampled($0) })
+        material.roughness = .init(scale: 1, texture: file("roughness", .scalar).map { sampled($0) })
+        if let normal = file("normal", .normal) { material.normal = .init(texture: sampled(normal)) }
+        material.metallic = 0.0
+        material.textureCoordinateTransform = .init(scale: SIMD2(1 / 2.4, 1 / 1.2))
+        return material
     }
 
     private nonisolated static func photo(_ kind: SurfaceKind) async -> Textures? {

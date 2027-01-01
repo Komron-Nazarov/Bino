@@ -150,7 +150,7 @@ struct PlanCanvas: View {
     private func drawRoom(_ room: PlanReport.Room, _ context: GraphicsContext, _ transform: PlanTransform) {
         let path = transform.path(room.shape.corners)
         let isTiled = room.kind == .bathroom
-        let finish = Materials.material(isTiled ? model.plan.finishes.tile : model.plan.finishes.floor).color
+        let finish = Materials.material(model.plan.finish(isTiled ? .tile : .floor, in: room.shape, level: model.level)).color
         context.fill(path, with: .color(theme.surface))
         context.fill(path, with: .color(finish.opacity(Metrics.roomTint)))
         if !room.issues.isEmpty { context.fill(path, with: .color(theme.accent.opacity(Metrics.warningOpacity))) }

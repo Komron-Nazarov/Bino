@@ -7,7 +7,7 @@ struct SceneView: View {
     let input: SceneInput
     let onTap: (Int) -> Void
     // A wall, the ceiling or a sofa was touched.
-    let onPart: (FinishPart) -> Void
+    let onPart: (FinishPart, Point?) -> Void
     // Furniture dragged over the floor of the open flat.
     let onGrab: (Point) -> Bool
     let onCarry: (Point) -> Void
@@ -97,15 +97,15 @@ struct SceneView: View {
             .sequenced(before: DragGesture(minimumDistance: 0))
             .onEnded { value in
                 guard case .second(true, let touch?) = value, hypot(touch.translation.width, touch.translation.height) < 10,
-                      case .floor = controller.touched(at: touch.startLocation, in: size) else { return }
-                onPart(.floor)
+                      case .floor(let point) = controller.touched(at: touch.startLocation, in: size) else { return }
+                onPart(.floor, point)
             }
     }
 
     private func walk(to place: CGPoint, in size: CGSize) {
         switch controller.touched(at: place, in: size) {
         case .floor(let point): controller.walk(to: point)
-        case .part(let part): onPart(part)
+        case .part(let part, let point): onPart(part, point)
         case nil: break
         }
     }

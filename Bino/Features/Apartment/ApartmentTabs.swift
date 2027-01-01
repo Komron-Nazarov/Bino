@@ -354,44 +354,6 @@ struct LevelMenu: View {
     }
 }
 
-struct FinishTools: View {
-    @Environment(\.theme) private var theme
-    @Bindable var apartment: ApartmentViewModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Space.s) {
-            HStack(spacing: 0) {
-                ChoiceBar(options: FinishPart.allCases, selection: $apartment.finishPart, title: Strings.Apartment.finish, isStretched: true)
-                Button { apartment.isChoosingFinish = false } label: {
-                    Image(systemName: "xmark").font(Typography.control).frame(width: Metrics.touchTarget, height: Metrics.touchTarget).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Strings.Apartment.close)
-            }
-            ScrollView(.horizontal) {
-                HStack(spacing: Metrics.Space.s) {
-                    ForEach(apartment.finishPart.materials) { swatch($0) }
-                }
-            }
-            .scrollIndicators(.hidden)
-        }
-    }
-
-    private func swatch(_ material: SurfaceMaterial) -> some View {
-        let isSelected = apartment.plan.finishes[keyPath: apartment.finishPart.path] == material.id
-        return Button { apartment.setFinish(material.id) } label: {
-            Circle()
-                .fill(material.color)
-                .overlay { Circle().strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline) }
-                .overlay { if isSelected { Image(systemName: "checkmark").font(Typography.detail).foregroundStyle(theme.onAccent).padding(Metrics.Space.xs).background(theme.accentText, in: Circle()) } }
-                .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(material.title)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
 struct SunTools: View {
     @Environment(\.theme) private var theme
     let model: MainViewModel

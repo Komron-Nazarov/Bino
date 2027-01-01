@@ -106,14 +106,14 @@ final class WalkController {
     func show(_ part: FinishPart, isInstant: Bool) {
         let wanted = rooms.firstIndex { room in
             let kind = graph.kind(of: room, among: map.rooms)
-            return part == .tile ? kind == .bathroom : kind != .bathroom && kind != .storage
+            return part.isTile ? kind == .bathroom : kind != .bathroom && kind != .storage
         }
         // Anything but tiles can be judged from the room the visitor is in.
-        let isHere = room.map { graph.kind(of: rooms[$0], among: map.rooms) == .bathroom } == (part == .tile)
+        let isHere = room.map { graph.kind(of: rooms[$0], among: map.rooms) == .bathroom } == part.isTile
         guard let index = isHere ? room : wanted else { return }
         var goal = isHere ? pose : view(of: index)
         switch part {
-        case .floor: goal.pitch = -0.5
+        case .floor, .tile: goal.pitch = -0.5
         case .ceiling: goal.pitch = 0.42
         default: goal.pitch = -0.15
         }

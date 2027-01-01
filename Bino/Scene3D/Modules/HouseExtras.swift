@@ -89,13 +89,19 @@ struct HouseExtras {
         }
         for floor in 0...Int(top) {
             let y = Float(floor) * FacadeModule.height, out: Float = floor == 1 ? 1.5 : 0.32
-            wall(.wall, radius + out, y - 0.28, y + 0.14)
-            ring(.wall, 0, radius + out, y + 0.14, isUp: true)
-            ring(.wall, 0, radius + out, y - 0.28, isUp: false)
+            wall(.trim, radius + out, y - 0.28, y + 0.14)
+            ring(.trim, 0, radius + out, y + 0.14, isUp: true)
+            ring(.trim, 0, radius + out, y - 0.28, isUp: false)
             if floor > 0 { wall(.lamp, radius + out + 0.02, y - 0.1, y - 0.06) }
             guard floor < Int(top) else { continue }
             wall(.pane, radius, y + 0.14, y + FacadeModule.height - 0.28)
-            wall(floor == 0 ? .lobby : .room, radius - 1.6, y + 0.14, y + FacadeModule.height - 0.28)
+            for index in stride(from: 0, to: steps - 1, by: 2) {
+                let a = point(index + 2, radius - 0.06, y), b = point(index, radius - 0.06, y), right = normalize(b - a)
+                let face = Face(origin: a, right: right, normal: cross(right, Vector(0, 1, 0)), width: length(b - a))
+                WindowRoom(
+                    face: face, u: 0...face.width, v: 0.14...2.72, front: -0.04, depth: floor == 0 ? 3 : 2.4, kind: floor == 0 ? 2 : index / 6 + floor * 7, curtain: floor > 0 && (index + floor * 2) % 6 == 0 ? 0.5 : 0
+                ).add(to: &meshes[floor == 0 ? .lobby : .room, default: MeshWriter()], window: 0...face.width)
+            }
             for index in stride(from: 0, through: steps, by: 2) {
                 let a = point(index, radius + 0.05, 0), b = point(index, radius - 0.08, 0), side = normalize(cross(a - b, Vector(0, 1, 0))) * 0.035
                 let (low, high) = (Vector(0, y + 0.14, 0), Vector(0, y + FacadeModule.height - 0.28, 0))

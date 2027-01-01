@@ -82,21 +82,22 @@ struct ProjectMore: View {
 
 struct FacadeSheet: View {
     @Bindable var model: MainViewModel
+    let apartment: ApartmentViewModel
 
     var body: some View {
         SheetFrame(title: Strings.Project.facade) {
-            Section { MaterialGrid(selection: $model.config.look.facade) }
             Section {
-                ColorPicker(Strings.Project.ownColor, selection: ownColor, supportsOpacity: false)
+                ShadeTools(id: $model.config.look.facade, shades: Self.shades, own: apartment.ownColors) { apartment.keepColor($0) }
+                Button(Strings.Apartment.revert) { model.config.look.facade = model.plan.house.type.look.facade }
+                    .disabled(model.config.look.facade == model.plan.house.type.look.facade)
             }
+            Section { MaterialGrid(selection: $model.config.look.facade) }
         }
         .presentationDetents([.medium, .large])
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
     }
 
-    private var ownColor: Binding<Color> {
-        Binding { Materials.material(model.config.look.facade).color } set: { model.config.look.facade = $0.hex }
-    }
+    private static let shades = ["#ECE7DE", "#D9CFBF", "#C2B29B", "#B5764F", "#8A4B3A", "#9AA39A", "#7C8790", "#4A4B4D"]
 }
 
 struct MaterialGrid: View {

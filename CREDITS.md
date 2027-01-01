@@ -24,6 +24,16 @@ All of them come from [Poly Haven](https://polyhaven.com) under [CC0](https://po
 | `bark_*.jpg` | Bark Platanus | Dimitrios Savva | https://polyhaven.com/a/bark_platanus | CC0 |
 | `soil_*.jpg` | Forest Ground 01 | Rob Tuytel | https://polyhaven.com/a/forrest_ground_01 | CC0 |
 
+Bathroom tiles are cut out of these stones to their real size with `Tools/make_tiles.swift`. [ambientCG](https://ambientcg.com) gives its textures away under [CC0](https://docs.ambientcg.com/license/).
+
+| Files | Asset | Author | Page | License |
+| --- | --- | --- | --- | --- |
+| `tile_marble_*.jpg` | Marble012 | ambientCG | https://ambientcg.com/a/Marble012 | CC0 |
+| `tile_nero_*.jpg` | Marble016 | ambientCG | https://ambientcg.com/a/Marble016 | CC0 |
+| `tile_travertine_*.jpg` | Travertine009 | ambientCG | https://ambientcg.com/a/Travertine009 | CC0 |
+| `tile_terrazzo_*.jpg` | Terrazzo005 | ambientCG | https://ambientcg.com/a/Terrazzo005 | CC0 |
+| `tile_porcelain_*.jpg` | White Plaster 02 | Rob Tuytel | https://polyhaven.com/a/white_plaster_02 | CC0 |
+
 ## Made for this project
 
 | What | Where | License |
@@ -31,4 +41,6 @@ All of them come from [Poly Haven](https://polyhaven.com) under [CC0](https://po
 | Stone, wood, metal, tile, fabric and leaf textures | `Bino/Scene3D/SurfaceTextures.swift`, `LeafPainter.swift` | Own work |
 | Trees, cars, houses, street, hills | `Bino/Scene3D` | Own work |
 | Rooms, doors, furniture | `Bino/Scene3D/Interior` | Own work |
+| Glazed tiles and mosaic | `Tools/make_tiles.swift` | Own work |
+| Catalogue pictures | Photographed in the app with `Tools/make_previews.sh` | Own work |
 | App icon | CoreGraphics script | Own work |

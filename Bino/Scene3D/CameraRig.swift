@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import RealityKit
 import simd
 
@@ -59,7 +60,13 @@ final class CameraRig {
     // Width to height of the picture.
     var aspect: Float = 0.46
     // The part of the picture that no panel covers, from -1 to 1.
-    private static let free = (side: Float(0.9), low: Float(-0.42), high: Float(0.66))
+    private static let free: (side: Float, low: Float, high: Float) = {
+        #if DEBUG
+        // -portrait YES frames the house in a square for the catalogue.
+        if UserDefaults.standard.bool(forKey: "portrait") { return (0.88, -0.37, 0.37) }
+        #endif
+        return (0.9, -0.42, 0.66)
+    }()
 
     func fitted(_ pose: CameraPose, to points: [Vector]) -> CameraPose {
         let slope = tan(Self.fieldOfView / 2 * .pi / 180), wide = slope * min(aspect, 1)

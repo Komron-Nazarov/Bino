@@ -51,7 +51,7 @@ struct SalesPanel: View {
             let free = model.units.filter { $0.status == .free }
             return [
                 StampCell(value: "\(free.count)", name: "свободно"),
-                StampCell(value: Formats.shortMoney(free.map(\.price).min() ?? .zero), name: "цена от")
+                StampCell(value: Formats.money(free.map(\.price).min() ?? .zero), name: "цена от")
             ]
         }
         return [

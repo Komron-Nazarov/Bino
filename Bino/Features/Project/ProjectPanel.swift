@@ -20,6 +20,8 @@ struct ProjectPanel: View {
                     .buttonStyle(.mainPill)
             }
             Stamp(cells: Strings.Project.stamp(model.plan.house, months: model.plan.schedule.handoverMonth))
+                .contentShape(Rectangle())
+                .onTapGesture { model.sheet = .catalog }
             if isOpen {
                 ButtonRow {
                     Button(Strings.Project.house) { model.sheet = .catalog }

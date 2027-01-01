@@ -10,17 +10,16 @@ struct ProjectPanel: View {
         VStack(spacing: Metrics.Space.m) {
             HStack(spacing: Metrics.Space.s) {
                 Button { model.sheet = .catalog } label: {
-                    PanelTitle(
-                        title: Strings.Project.choose,
-                        detail: "\(Strings.Project.facts(model.plan.house)) · \(Strings.Project.term(model.plan.schedule.handoverMonth))", opensList: true
-                    )
-                    .contentShape(Rectangle())
+                    PanelTitle(title: Strings.Project.choose, opensList: true)
+                        .frame(minHeight: Metrics.touchTarget)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(Strings.Project.catalog)
                 Button(Strings.Project.build) { model.build(reduceMotion: reduceMotion) }
                     .buttonStyle(.mainPill)
             }
+            Stamp(cells: Strings.Project.stamp(model.plan.house, months: model.plan.schedule.handoverMonth))
             if isOpen {
                 ButtonRow {
                     Button(Strings.Project.house) { model.sheet = .catalog }
@@ -155,13 +154,13 @@ struct MaterialGrid: View {
             shape.fill(material.color)
                 .frame(height: Metrics.material)
                 .overlay {
-                    shape.strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline)
+                    shape.strokeBorder(isSelected ? theme.accent : theme.hair, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline)
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if isSelected {
                         Image(systemName: Symbols.checkFilled)
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(theme.onAccent, theme.accentText)
+                            .foregroundStyle(theme.onAccent, theme.accent)
                             .padding(Metrics.Space.xs)
                     }
                 }

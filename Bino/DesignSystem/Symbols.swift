@@ -4,6 +4,7 @@ enum Symbols {
     static let checkFilled = "checkmark.circle.fill"
     static let checkCircle = "checkmark.circle"
     static let close = "xmark"
+    static let sold = "xmark"
     static let compare = "rectangle.split.2x1"
     static let add = "plus.circle"
     static let remove = "trash"

@@ -19,12 +19,14 @@ struct ModeBar: View {
                             .font(Typography.body)
                             .frame(height: Metrics.modeIcon)
                         Text(Strings.mode(mode))
-                            .font(isSelected ? Typography.caption.weight(.semibold) : Typography.caption)
+                            .font(isSelected ? Typography.captionStrong : Typography.caption)
                             .lineLimit(1)
                             .minimumScaleFactor(Typography.minimumScale)
                     }
                     .foregroundStyle(isSelected ? theme.text : theme.textSecondary)
+                    .padding(.vertical, Metrics.Space.xs)
                     .frame(maxWidth: .infinity, minHeight: Metrics.touchTarget)
+                    .background(isSelected ? theme.muted : .clear, in: Shapes.button)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

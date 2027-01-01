@@ -16,10 +16,10 @@ struct WeatherButton: View {
                 .font(Typography.control)
                 .foregroundStyle(theme.text)
                 .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-                .contentShape(Shapes.round)
+                .contentShape(Shapes.iconButton)
         }
         .buttonStyle(.plain)
-        .glassPanel(in: Shapes.round)
+        .glassPanel(in: Shapes.iconButton)
         .accessibilityLabel(Strings.Light.weather)
         .accessibilityValue(Strings.Light.weather(model.light.weather))
     }

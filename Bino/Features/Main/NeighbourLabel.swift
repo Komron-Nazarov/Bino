@@ -16,7 +16,7 @@ struct NeighbourLabel: View {
                 .font(Typography.planLabel)
                 .padding(.horizontal, Metrics.Space.s)
                 .padding(.vertical, Metrics.Space.xs)
-                .glassPanel(in: Shapes.card)
+                .glassPanel(in: Shapes.tag)
                 .position(place)
             }
         }

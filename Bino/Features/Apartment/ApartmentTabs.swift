@@ -8,7 +8,7 @@ struct ApartmentTabBar: View {
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.Space.s) {
             ChoiceBar(options: [.walk, .plan], selection: Binding { apartment.tab == .plan ? .plan : .walk } set: { apartment.tab = $0 }, title: Strings.Apartment.tab)
-                .glassPanel()
+                .glassPanel(in: Shapes.track)
             Spacer(minLength: 0)
             if apartment.tab == .plan { ScopeMenu(apartment: apartment) }
             if apartment.tab == .view {
@@ -127,7 +127,7 @@ struct ModelLabels: View {
                             .font(Typography.planLabel)
                             .padding(.horizontal, Metrics.Space.s)
                             .padding(.vertical, Metrics.Space.xs)
-                            .glassPanel(in: Shapes.card)
+                            .glassPanel(in: Shapes.tag)
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint(Strings.Apartment.enterRoom)

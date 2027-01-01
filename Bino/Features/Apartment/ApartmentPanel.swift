@@ -9,7 +9,7 @@ struct ApartmentPanel: View {
 
     var body: some View {
         if let item = model.selectedUnit {
-            VStack(spacing: Metrics.Space.s) {
+            VStack(spacing: isOpen && apartment.tab != .plan ? Metrics.Space.xs : Metrics.Space.s) {
                 switch apartment.tab {
                 case .walk, .finish, .sun:
                     RoomRow(apartment: apartment, scene: scene)
@@ -17,12 +17,14 @@ struct ApartmentPanel: View {
                     if isOpen {
                         PanelTitle(title: Strings.Sales.title(item.unit), detail: detail(item))
                         SunTools(model: model, apartment: apartment)
-                        WalkTools(apartment: apartment, scene: scene)
-                        ButtonRow {
-                            Button(Strings.Show.shareShort, systemImage: Symbols.share) { model.sheet = .share }
-                            Button(Strings.Compare.short, systemImage: Symbols.compare) { model.compare(item.unit.number) }
+                        VStack(spacing: Metrics.Space.s) {
+                            WalkTools(apartment: apartment, scene: scene)
+                            ButtonRow {
+                                Button(Strings.Show.shareShort, systemImage: Symbols.share) { model.sheet = .share }
+                                Button(Strings.Compare.short, systemImage: Symbols.compare) { model.compare(item.unit.number) }
+                            }
+                            .buttonStyle(.pill)
                         }
-                        .buttonStyle(.pill)
                     }
                 case .plan where apartment.scope != .flat: ScopePanel(model: model, apartment: apartment)
                 case .plan:
@@ -66,7 +68,7 @@ struct PlanSwitch: View {
 
     var body: some View {
         ChoiceBar(options: [false, true], selection: $apartment.showsModel) { $0 ? Strings.Apartment.model : Strings.Apartment.flat }
-            .background(theme.muted, in: Shapes.tag)
+            .background(theme.muted, in: Shapes.track)
     }
 }
 
@@ -93,10 +95,9 @@ struct EditingBadge: View {
     var body: some View {
         Label(isModel ? Strings.Apartment.editHintModel : Strings.Apartment.dragHint, systemImage: Symbols.edit)
             .font(Typography.detail)
-            .foregroundStyle(theme.onAccent)
             .padding(.horizontal, Metrics.Space.m)
             .padding(.vertical, Metrics.Space.s)
-            .background(theme.accent, in: Shapes.tag)
+            .background(theme.surface, in: Shapes.track)
             .dynamicTypeSize(...Typography.barLimit)
     }
 }
@@ -170,7 +171,7 @@ struct PlanTools: View {
             Image(systemName: symbol)
                 .font(Typography.control)
                 .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-                .contentShape(Shapes.round)
+                .contentShape(Shapes.iconButton)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -281,6 +282,6 @@ struct ApartmentMore: View {
     }
 
     private func warning(_ text: String) -> some View {
-        Label { Text(text) } icon: { Image(systemName: Symbols.warning).foregroundStyle(theme.accent) }
+        Label { Text(text) } icon: { Image(systemName: Symbols.warning).foregroundStyle(theme.warning) }
     }
 }

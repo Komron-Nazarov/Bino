@@ -10,7 +10,8 @@ struct BottomPanel: View {
     @State private var isOpen = false
 
     var body: some View {
-        VStack(spacing: Metrics.Space.xs) {
+        // An open panel in a flat has little room to spare.
+        VStack(spacing: isOpen ? Metrics.Space.xs : Metrics.Space.s) {
             handle
             Group {
                 switch model.mode {
@@ -27,12 +28,12 @@ struct BottomPanel: View {
             .transition(.opacity)
             // Months matter while building; elsewhere they wait in the open panel.
             if isOpen || model.mode == .construction { TimelineBar(model: model, isSlim: !isOpen) }
-            Divider().overlay(theme.line)
             ModeBar(model: model)
         }
         .padding(.horizontal, Metrics.Space.l)
-        .padding(.bottom, Metrics.Space.s)
+        .padding(.bottom, Metrics.Space.m)
         .glassPanel(in: Shapes.panel)
+        .goldFrame()
         .dynamicTypeSize(...Typography.barLimit)
         .simultaneousGesture(
             DragGesture(minimumDistance: Metrics.swipe).onEnded { swipe in
@@ -46,7 +47,7 @@ struct BottomPanel: View {
     private var handle: some View {
         Button { show(!isOpen) } label: {
             Capsule()
-                .fill(theme.textSecondary.opacity(Metrics.roomTint))
+                .fill(theme.line)
                 .frame(width: Metrics.handle.width, height: Metrics.handle.height)
                 .frame(maxWidth: .infinity, minHeight: Metrics.modeIcon)
                 .contentShape(Rectangle())
@@ -64,7 +65,7 @@ struct PanelTitle: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.theme) private var theme
     let title: String
-    let detail: String
+    var detail: String?
     var opensList = false
 
     var body: some View {
@@ -77,11 +78,13 @@ struct PanelTitle: View {
                     .accessibilityAddTraits(.isHeader)
                 if opensList { Image(systemName: Symbols.down).font(Typography.caption).accessibilityHidden(true) }
             }
-            Text(detail)
-                .font(Typography.detail)
-                .foregroundStyle(theme.textSecondary)
-                .lineLimit(typeSize > .large ? 2 : 1)
-                .minimumScaleFactor(Typography.minimumScale)
+            if let detail {
+                Text(detail)
+                    .font(Typography.detail)
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(typeSize > .large ? 2 : 1)
+                    .minimumScaleFactor(Typography.minimumScale)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

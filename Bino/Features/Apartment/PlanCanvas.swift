@@ -160,7 +160,7 @@ struct PlanCanvas: View {
         let finish = Materials.material(model.plan.finish(isTiled ? .tile : .floor, in: room.shape, level: model.level)).color
         context.fill(path, with: .color(theme.surface))
         context.fill(path, with: .color(finish.opacity(Metrics.roomTint)))
-        if !room.issues.isEmpty { context.fill(path, with: .color(theme.accent.opacity(Metrics.warningOpacity))) }
+        if !room.issues.isEmpty { context.fill(path, with: .color(theme.warning.opacity(Metrics.warningOpacity))) }
         if room.shape == model.selectedRoom?.shape {
             context.stroke(path, with: .color(theme.accentText), lineWidth: Metrics.planHighlight)
         }

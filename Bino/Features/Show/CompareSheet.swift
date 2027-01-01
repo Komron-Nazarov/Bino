@@ -25,7 +25,7 @@ struct CompareSheet: View {
                     Grid(alignment: .topLeading, horizontalSpacing: Metrics.Space.s, verticalSpacing: Metrics.Space.m) {
                         GridRow { ForEach(items) { header($0) } }
                         ForEach(rows(items)) { row in
-                            Divider()
+                            theme.hair.frame(height: Metrics.hairline)
                             Text(row.title)
                                 .font(Typography.caption)
                                 .foregroundStyle(theme.textSecondary)
@@ -35,7 +35,7 @@ struct CompareSheet: View {
                                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Space.xs) {
                                         Text(row.values[index]).fixedSize(horizontal: false, vertical: true)
                                         if row.best.contains(index) {
-                                            Image(systemName: Symbols.checkFilled).foregroundStyle(theme.accentText).accessibilityLabel(Strings.Compare.best)
+                                            Image(systemName: Symbols.checkFilled).foregroundStyle(theme.free).accessibilityLabel(Strings.Compare.best)
                                         }
                                     }
                                     .font(Typography.control)
@@ -72,7 +72,7 @@ struct CompareSheet: View {
     private func header(_ item: BoardUnit) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Space.xs) {
             MiniPlan(graph: apartment.plan(of: item.unit)?.levels.first?.graph ?? PlanGraph()).frame(height: Metrics.miniMap)
-            Text(Strings.Sales.title(item.unit)).font(Typography.control)
+            Text(Strings.Sales.title(item.unit)).font(Typography.number).lineLimit(1).minimumScaleFactor(Typography.tightScale)
             HStack {
                 Button(Strings.Sales.open) {
                     model.sheet = nil
@@ -80,6 +80,7 @@ struct CompareSheet: View {
                     apartment.tab = .walk
                     model.mode = .apartment
                 }
+                .foregroundStyle(theme.accent)
                 Spacer(minLength: 0)
                 Button(Strings.Compare.remove, systemImage: Symbols.remove) { model.toggleCompared(item.unit.number) }.labelStyle(.iconOnly)
             }

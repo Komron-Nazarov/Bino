@@ -11,7 +11,7 @@ struct ConstructionPanel: View {
         let state = model.state
         VStack(spacing: Metrics.Space.s) {
             HStack(spacing: Metrics.Space.s) {
-                PanelTitle(title: Strings.Construction.ready(state.readiness), detail: isOpen && model.role == .developer ? facts(state) : model.phaseText)
+                PanelTitle(title: Strings.Construction.ready(state.readiness), detail: model.phaseText)
                 if isOpen, model.role == .developer {
                     MiniCashChart(cash: model.plan.cash, month: model.month)
                         .frame(width: Metrics.miniChartWidth)
@@ -24,6 +24,7 @@ struct ConstructionPanel: View {
             }
             // Money and risks are for the developer.
             if isOpen, model.role == .developer {
+                Stamp(cells: facts(state))
                 HStack(spacing: Metrics.Space.s) {
                     simulate
                     riskMenu
@@ -64,9 +65,9 @@ struct ConstructionPanel: View {
         .buttonStyle(.pill)
     }
 
-    private func facts(_ state: TimelineState) -> String {
-        let cash = "\(Strings.Construction.cash) \(Formats.shortMoney(state.cash))"
-        return state.debt > .zero ? "\(cash) · \(Strings.Construction.debt.lowercased()) \(Formats.shortMoney(state.debt))" : cash
+    private func facts(_ state: TimelineState) -> [StampCell] {
+        let cash = StampCell(value: Formats.shortMoney(state.cash), name: Strings.Construction.cash.lowercased())
+        return state.debt > .zero ? [cash, StampCell(value: Formats.shortMoney(state.debt), name: Strings.Construction.debt.lowercased())] : [cash]
     }
 }
 
@@ -117,10 +118,10 @@ struct ConstructionMore: View {
             SectionHeader(text: Strings.Construction.totals)
         }
         Section {
-            Picker(Strings.Construction.financing, selection: $model.financing) {
-                ForEach(Financing.allCases, id: \.self) { Text(Strings.financing($0)).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            ChoiceBar(options: Financing.allCases, selection: $model.financing, title: Strings.financing, isStretched: true)
+                .background(theme.muted, in: Shapes.track)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Strings.Construction.financing)
         } header: {
             SectionHeader(text: Strings.Construction.financing)
         } footer: {

@@ -4,6 +4,11 @@
 <dict>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Чтобы сохранить карточку квартиры в ваши фото</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Onest.ttf</string>
+		<string>Spectral-SemiBold.ttf</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

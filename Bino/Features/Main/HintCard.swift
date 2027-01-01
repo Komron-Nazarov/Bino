@@ -20,7 +20,7 @@ struct HintCard: View {
                     .frame(minHeight: Metrics.touchTarget)
                 Button(Strings.Hints.clear) { close([mode]) }
                     .font(Typography.control)
-                    .foregroundStyle(theme.accentText)
+                    .foregroundStyle(theme.accent)
                     .frame(minHeight: Metrics.touchTarget)
             }
             .buttonStyle(.plain)

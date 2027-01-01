@@ -13,7 +13,7 @@ struct FinishTools: View {
                 }
                 .scrollIndicators(.hidden)
                 Button { apartment.isChoosingFinish = false } label: {
-                    Image(systemName: Symbols.close).font(Typography.control).frame(width: Metrics.touchTarget, height: Metrics.touchTarget).contentShape(Shapes.round)
+                    Image(systemName: Symbols.close).font(Typography.control).frame(width: Metrics.touchTarget, height: Metrics.touchTarget).contentShape(Shapes.iconButton)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Strings.Apartment.close)
@@ -80,7 +80,7 @@ struct MaterialChip: View {
             .padding(.trailing, Metrics.Space.s)
             .overlay {
                 Shapes.card
-                    .strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.editBorder : Metrics.hairline)
+                    .strokeBorder(isSelected ? theme.accent : theme.hair, lineWidth: isSelected ? Metrics.editBorder : Metrics.hairline)
             }
             .frame(minHeight: Metrics.touchTarget)
         }
@@ -162,10 +162,10 @@ struct ShadeTools: View {
         return Button { pick(hex) } label: {
             Circle()
                 .fill(Materials.material(hex).color)
-                .overlay { Circle().strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline) }
+                .overlay { Circle().strokeBorder(isSelected ? theme.accent : theme.hair, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline) }
                 .frame(width: Metrics.shade, height: Metrics.shade)
                 .frame(minWidth: Metrics.touchTarget, minHeight: Metrics.touchTarget)
-                .contentShape(Shapes.round)
+                .contentShape(Shapes.iconButton)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Strings.Apartment.shade(hex))

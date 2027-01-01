@@ -4,12 +4,13 @@ import SwiftUI
 struct CatalogSheet: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let model: MainViewModel
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: Metrics.catalogColumn), spacing: Metrics.Space.m)], spacing: Metrics.Space.m) {
+                LazyVGrid(columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: Metrics.catalogColumn), spacing: Metrics.Space.m)], spacing: Metrics.Space.m) {
                     Section { ForEach(Catalog.all) { card($0) } }
                     Section { ForEach(Catalog.glass) { card($0) } } header: {
                         Text(Strings.Project.glassGroup)
@@ -25,10 +26,9 @@ struct CatalogSheet: View {
             .navigationTitle(Strings.Project.catalog)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(Strings.done) { dismiss() }
-                }
+                DoneItem { dismiss() }
             }
+            .tint(theme.accent)
         }
     }
 
@@ -44,12 +44,27 @@ struct CatalogSheet: View {
                 Color.clear
                     .aspectRatio(1, contentMode: .fit)
                     .overlay { Image("House-\(type.id)").resizable().scaledToFill() }
-                    .clipShape(Shapes.card)
-                    .padding(.bottom, Metrics.Space.xs)
+                    .clipShape(Shapes.tag)
+                    .overlay(alignment: .topTrailing) {
+                        if isSelected {
+                            Image(systemName: Symbols.check)
+                                .font(Typography.control)
+                                .foregroundStyle(theme.onAccent)
+                                .frame(width: Metrics.mark.width, height: Metrics.mark.height)
+                                .background(theme.accentText, in: Shapes.tag)
+                                .dynamicTypeSize(.large)
+                                .padding(Metrics.Space.s)
+                        }
+                    }
+                    // The ground line of an elevation drawing.
+                    .overlay(alignment: .bottom) { theme.line.frame(height: Metrics.ground).offset(y: Metrics.Space.xs) }
+                    .padding(.bottom, Metrics.Space.s)
                     .accessibilityHidden(true)
                     .layoutPriority(1)
                 Text(type.name)
-                    .font(Typography.control)
+                    .font(Typography.number)
+                    .lineLimit(2)
+                    .minimumScaleFactor(Typography.tightScale)
                 Text("\(Formats.counted(house.maxFloors, "этаж", "этажа", "этажей")) · \(Strings.Project.units(house))")
                     .font(Typography.detail)
                     .foregroundStyle(theme.textSecondary)
@@ -64,7 +79,7 @@ struct CatalogSheet: View {
             .padding(Metrics.Space.m)
             .background(theme.surface, in: shape)
             .overlay {
-                shape.strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline)
+                shape.strokeBorder(isSelected ? theme.accentText : theme.line, lineWidth: isSelected ? Metrics.chartLine : Metrics.hairline)
             }
             .contentShape(shape)
         }

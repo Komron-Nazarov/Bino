@@ -14,14 +14,12 @@ struct SettingsView: View {
                         ThemeRow(id: id, isSelected: settings.themeID == id) { settings.themeID = id }
                     }
                 } header: {
-                    Text(Strings.Settings.theme)
-                        .foregroundStyle(theme.textSecondary)
+                    SectionHeader(text: Strings.Settings.theme)
                 } footer: {
-                    Text(Strings.Settings.themeFootnote)
-                        .foregroundStyle(theme.textSecondary)
+                    SectionHeader(text: Strings.Settings.themeFootnote)
                 }
                 .listRowBackground(theme.surface)
-                .listRowSeparatorTint(theme.line)
+                .listRowSeparatorTint(theme.hair)
 
                 Section {
                     Picker(Strings.Settings.quality, selection: $settings.quality) {
@@ -39,7 +37,7 @@ struct SettingsView: View {
                     SectionHeader(text: Strings.Settings.qualityFootnote)
                 }
                 .listRowBackground(theme.surface)
-                .listRowSeparatorTint(theme.line)
+                .listRowSeparatorTint(theme.hair)
 
                 #if DEBUG
                 Section {
@@ -52,7 +50,7 @@ struct SettingsView: View {
                     SectionHeader(text: Strings.Settings.effects)
                 }
                 .listRowBackground(theme.surface)
-                .listRowSeparatorTint(theme.line)
+                .listRowSeparatorTint(theme.hair)
                 #endif
 
                 Section {
@@ -63,28 +61,29 @@ struct SettingsView: View {
                 .listRowBackground(theme.surface)
 
                 Section {
-                    VStack(alignment: .leading, spacing: Metrics.Space.xs) {
-                        Text(AppInfo.displayName)
-                            .font(Typography.title)
-                        Text("\(AppInfo.author) · \(AppInfo.version)")
-                            .font(Typography.detail)
-                            .foregroundStyle(theme.textSecondary)
+                    HStack(spacing: Metrics.Space.m) {
+                        Glyph(size: Metrics.touchTarget)
+                        VStack(alignment: .leading, spacing: Metrics.Space.xs) {
+                            Text(AppInfo.displayName)
+                                .font(Typography.title)
+                            Text("\(AppInfo.author) · \(AppInfo.version)")
+                                .font(Typography.detail)
+                                .foregroundStyle(theme.textSecondary)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                 } header: {
-                    Text(Strings.Settings.about)
-                        .foregroundStyle(theme.textSecondary)
+                    SectionHeader(text: Strings.Settings.about)
                 }
                 .listRowBackground(theme.surface)
             }
+            .listStyled()
             .scrollContentBackground(.hidden)
             .background(theme.background)
             .navigationTitle(Strings.Settings.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(Strings.done) { dismiss() }
-                }
+                DoneItem { dismiss() }
             }
         }
     }

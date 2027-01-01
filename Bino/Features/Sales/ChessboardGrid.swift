@@ -17,6 +17,7 @@ struct ChessboardGrid: View {
             }
             .padding(Metrics.Space.m)
         }
+        .scrollIndicators(.hidden)
         .glassPanel(in: Shapes.panel)
         .clipShape(Shapes.panel)
         .dynamicTypeSize(...Typography.barLimit)
@@ -61,18 +62,18 @@ struct ChessboardGrid: View {
         } label: {
             VStack(spacing: 0) {
                 Text(verbatim: "\(item.unit.shownNumber)")
-                    .font(Typography.caption)
+                    .font(Typography.cell)
                     .minimumScaleFactor(Typography.tightScale)
                 HStack(spacing: Metrics.hairline) {
                     Text(item.unit.purpose == .office ? Strings.Plan.officeMark : "\(item.rooms)к").font(Typography.planLabel)
-                    Image(systemName: item.status.symbol).font(Typography.planLabel).imageScale(.small)
+                    Image(systemName: item.status.symbol).font(Typography.planLabel).fontWeight(.bold).imageScale(.small).foregroundStyle(item.status.color(theme))
                 }
             }
             .foregroundStyle(item.status.ink(theme))
             .frame(width: Metrics.cell, height: Metrics.cell)
             .background(item.status.fill(theme), in: shape)
             .overlay {
-                shape.strokeBorder(isSelected ? theme.text : theme.line, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline)
+                shape.strokeBorder(isSelected ? theme.text : theme.hair, lineWidth: isSelected ? Metrics.selectionLine : Metrics.hairline)
             }
             .opacity(isMatching ? 1 : Metrics.dimmed)
         }

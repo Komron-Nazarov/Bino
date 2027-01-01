@@ -9,23 +9,27 @@ struct TopBar: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.Space.s) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(model.type.name)
-                    .font(Typography.number)
-                    .accessibilityAddTraits(.isHeader)
-                // No prices inside a flat.
-                if model.mode != .apartment {
-                    Text(Strings.demoData)
-                        .font(Typography.caption)
-                        .foregroundStyle(theme.textSecondary)
+            HStack(spacing: Metrics.Space.s) {
+                Glyph()
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.type.name)
+                        .font(Typography.number)
+                        .accessibilityAddTraits(.isHeader)
+                    // No prices inside a flat.
+                    if model.mode != .apartment {
+                        Text(Strings.demoData)
+                            .font(Typography.caption)
+                            .foregroundStyle(theme.textSecondary)
+                    }
                 }
             }
             .lineLimit(1)
             .minimumScaleFactor(Typography.minimumScale)
             .padding(.horizontal, Metrics.Space.l)
-            .padding(.vertical, Metrics.Space.xs)
-            .frame(minHeight: Metrics.touchTarget)
-            .glassPanel()
+            .padding(.vertical, Metrics.Space.s)
+            .frame(minHeight: Metrics.mainButton)
+            .glassPanel(in: Shapes.card)
+            .goldFrame(in: Shapes.card)
             Spacer(minLength: 0)
             VStack(spacing: Metrics.Space.s) {
                 menu
@@ -63,10 +67,10 @@ struct TopBar: View {
                 .font(Typography.control)
                 .foregroundStyle(theme.text)
                 .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-                .contentShape(Shapes.round)
+                .contentShape(Shapes.iconButton)
         }
         .buttonStyle(.plain)
-        .glassPanel(in: Shapes.round)
+        .glassPanel(in: Shapes.iconButton)
         .accessibilityLabel(Strings.menu)
     }
 }

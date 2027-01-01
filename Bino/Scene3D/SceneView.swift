@@ -176,6 +176,6 @@ private struct TwoFingerPan: UIGestureRecognizerRepresentable {
 
 extension SceneStatusColors {
     init(theme: Theme) {
-        self.init(sold: UIColor(theme.accentText), reserved: UIColor(theme.accent), free: UIColor(theme.surface))
+        self.init(sold: UIColor(theme.sold), reserved: UIColor(theme.booked), free: UIColor(theme.free), mark: UIColor(theme.accent))
     }
 }

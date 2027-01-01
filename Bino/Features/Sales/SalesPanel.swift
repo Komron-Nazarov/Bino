@@ -18,16 +18,17 @@ struct SalesPanel: View {
     private var overview: some View {
         VStack(spacing: Metrics.Space.m) {
             HStack(spacing: Metrics.Space.s) {
-                PanelTitle(title: Strings.Sales.sold(model.state.soldUnits, of: model.plan.house.units.count), detail: isOpen ? facts : short)
+                PanelTitle(title: Strings.Sales.sold(model.state.soldUnits, of: model.plan.house.units.count), detail: isOpen ? message : short)
                 Button(Strings.Sales.showFree) { model.selectFirstFree() }
                     .buttonStyle(.mainPill)
             }
             if isOpen {
+                if message == nil { Stamp(cells: cells) }
                 HStack(spacing: Metrics.Space.s) {
                     ChoiceBar(options: BoardStyle.allCases, selection: $model.boardStyle) {
                         $0 == .house ? Strings.Sales.onHouse : Strings.Sales.grid
                     }
-                    .background(theme.muted, in: Shapes.tag)
+                    .background(theme.muted, in: Shapes.track)
                     Button(Strings.Sales.filters) { model.sheet = .filters }
                         .buttonStyle(.pill)
                     Spacer(minLength: 0)
@@ -36,18 +37,27 @@ struct SalesPanel: View {
         }
     }
 
-    private var short: String { model.boardStyle == .house && model.state.floorsBuilt.contains { $0 > 0 } && model.filter == UnitFilter() ? Strings.Sales.hint : facts }
+    private var short: String { model.boardStyle == .house && model.state.floorsBuilt.contains { $0 > 0 } && model.filter == UnitFilter() ? Strings.Sales.hint : message ?? cells.map { "\($0.name.capitalizedFirst) \($0.value)" }.joined(separator: " · ") }
 
-    private var facts: String {
+    private var message: String? {
         if model.boardStyle == .house, model.state.floorsBuilt.allSatisfy({ $0 == 0 }) { return Strings.Sales.notBuilt }
         if model.filter != UnitFilter() { return Strings.Sales.found(model.units.filter(model.filter.matches).count) }
+        if model.role != .developer, !model.units.contains(where: { $0.status == .free }) { return Strings.Sales.empty }
+        return nil
+    }
+
+    private var cells: [StampCell] {
         guard model.role == .developer else {
             let free = model.units.filter { $0.status == .free }
-            guard let lowest = free.map(\.price).min() else { return Strings.Sales.empty }
-            return "Свободно \(free.count), от \(Formats.money(lowest))"
+            return [
+                StampCell(value: "\(free.count)", name: "свободно"),
+                StampCell(value: Formats.shortMoney(free.map(\.price).min() ?? .zero), name: "цена от")
+            ]
         }
-        let income = model.plan.cash.month(model.month).income
-        return "\(Strings.Sales.pace) \(Strings.Sales.paceValue(model.type.salesPace)) · за месяц \(Formats.shortMoney(income))"
+        return [
+            StampCell(value: "\(model.type.salesPace)", name: "темп в месяц, до"),
+            StampCell(value: Formats.shortMoney(model.plan.cash.month(model.month).income), name: "за месяц")
+        ]
     }
 }
 
@@ -66,10 +76,13 @@ struct UnitCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Space.m) {
             HStack(spacing: Metrics.Space.s) {
-                PanelTitle(
-                    title: Strings.Sales.title(item.unit),
-                    detail: "\(item.status == .free ? "" : Strings.status(item.status) + " · ")\(Formats.shortMoney(item.price)) · \(Formats.area(item.area)) · \(item.unit.floor) этаж"
-                )
+                VStack(alignment: .leading, spacing: 0) {
+                    PanelTitle(title: Strings.Sales.title(item.unit))
+                    StatusLabel(status: item.status, text: status.capitalizedFirst)
+                        .font(Typography.caption)
+                        .lineLimit(1)
+                        .minimumScaleFactor(Typography.minimumScale)
+                }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Strings.Sales.spoken(item))
                 .accessibilityAddTraits(.isHeader)
@@ -77,23 +90,27 @@ struct UnitCard: View {
                     Image(systemName: Symbols.close)
                         .font(Typography.control)
                         .frame(width: Metrics.touchTarget, height: Metrics.touchTarget)
-                        .contentShape(Shapes.round)
+                        .contentShape(Shapes.iconButton)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Strings.Sales.close)
                 Button(Strings.Sales.open, action: onEnter)
                     .buttonStyle(.mainPill)
             }
+            Stamp(cells: [
+                StampCell(value: Formats.shortMoney(item.price), name: "цена"),
+                StampCell(value: Formats.area(item.area), name: "площадь"),
+                StampCell(value: "\(item.unit.floor)", name: "этаж")
+            ])
+            .accessibilityHidden(true)
             if isOpen {
-                Text(Formats.money(item.price))
-                    .font(Typography.number)
-                Text(Strings.Sales.place(item.unit, in: model.plan.house).capitalizedFirst)
-                    .font(Typography.detail)
-                Text("\(Strings.Sales.kind(item)) · \(Strings.sides(model.plan.house.windowSides(of: item.unit)))")
-                    .font(Typography.detail)
-                Label(status, systemImage: item.status.symbol)
-                    .font(Typography.detail)
-                    .foregroundStyle(theme.textSecondary)
+                VStack(alignment: .leading, spacing: Metrics.Space.xs) {
+                    // The stamp rounds millions.
+                    if Formats.money(item.price) != Formats.shortMoney(item.price) { Text(Formats.money(item.price)).font(Typography.price) }
+                    Text(Strings.Sales.place(item.unit, in: model.plan.house).capitalizedFirst)
+                    Text("\(Strings.Sales.kind(item)) · \(Strings.sides(model.plan.house.windowSides(of: item.unit)))")
+                }
+                .font(Typography.detail)
                 Button(Strings.Compare.title, systemImage: Symbols.compare) { model.compare(item.unit.number) }
                     .buttonStyle(.pill)
             }
@@ -109,7 +126,7 @@ struct SalesMore: View {
         Section {
             ForEach(UnitStatus.allCases, id: \.self) { status in
                 HStack {
-                    Label(Strings.status(status), systemImage: status.symbol)
+                    StatusLabel(status: status)
                     Spacer()
                     Text("\(model.units.filter { $0.status == status }.count)")
                         .monospacedDigit()

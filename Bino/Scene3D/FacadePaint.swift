@@ -82,7 +82,7 @@ final class FacadePaint {
         try add(free, UnlitMaterial(color: theme.free))
         homes = try light.prefix(Self.groups).compactMap { try add($0, litRooms) }
         try add(light[Self.groups], litRooms)
-        try add(mark, UnlitMaterial(color: theme.reserved))
+        try add(mark, UnlitMaterial(color: theme.mark))
     }
 
     // Slightly inside the dark room of the same window, so it hides it.
@@ -155,4 +155,5 @@ struct SceneStatusColors: Equatable {
     var sold = UIColor.brown
     var reserved = UIColor.gray
     var free = UIColor.white
+    var mark = UIColor.yellow
 }

@@ -34,6 +34,15 @@ Bathroom tiles are cut out of these stones to their real size with `Tools/make_t
 | `tile_terrazzo_*.jpg` | Terrazzo005 | ambientCG | https://ambientcg.com/a/Terrazzo005 | CC0 |
 | `tile_porcelain_*.jpg` | White Plaster 02 | Rob Tuytel | https://polyhaven.com/a/white_plaster_02 | CC0 |
 
+## Fonts
+
+From the [Google Fonts repository](https://github.com/google/fonts), unchanged, under the SIL Open Font License 1.1. The fonts and the full licences are in `Bino/Resources/Fonts`.
+
+| File | Font | Author | Page |
+| --- | --- | --- | --- |
+| `Spectral-SemiBold.ttf` | Spectral | The Spectral Project Authors, Production Type | https://fonts.google.com/specimen/Spectral |
+| `Onest.ttf` | Onest | The Onest Project Authors | https://fonts.google.com/specimen/Onest |
+
 ## Made for this project
 
 | What | Where | License |

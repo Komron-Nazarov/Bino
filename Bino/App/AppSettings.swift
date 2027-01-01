@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 @MainActor
 @Observable
@@ -41,6 +42,9 @@ final class AppSettings {
     var seenHints: Set<AppMode> {
         didSet { defaults.set(seenHints.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.hintsKey) }
     }
+
+    // What the phone is set to; the theme «Как в системе» follows it.
+    var systemScheme = ColorScheme(UITraitCollection.current.userInterfaceStyle) ?? .light
 
     private(set) var isHot = false
     var graphics: GraphicsFeatures { (coolsDown && isHot ? quality.lower : quality).features.subtracting(disabled) }

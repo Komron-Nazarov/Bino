@@ -88,7 +88,7 @@ struct HousePlanView: View {
             .font(Typography.caption)
             .frame(maxWidth: .infinity, minHeight: Metrics.storey, maxHeight: Metrics.storey)
             .background(purpose.fill(theme), in: shape)
-            .overlay { shape.strokeBorder(isHere ? theme.accentText : theme.line, lineWidth: isHere ? Metrics.selectionLine : Metrics.hairline) }
+            .overlay { shape.strokeBorder(isHere ? theme.accentText : theme.hair, lineWidth: isHere ? Metrics.selectionLine : Metrics.hairline) }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -157,15 +157,15 @@ struct FloorPlanView: View {
     private func caption(_ item: BoardUnit?, in size: CGSize) -> some View {
         if let item {
             VStack(spacing: 0) {
-                HStack(spacing: Metrics.Space.xs) {
-                    Text(verbatim: "\(item.unit.shownNumber)").font(Typography.control)
-                    Image(systemName: item.status.symbol).font(Typography.planLabel)
+                HStack(spacing: Metrics.chartLine) {
+                    Text(verbatim: "\(item.unit.shownNumber)").font(size.width < Metrics.narrowFlat ? Typography.cell : Typography.control)
+                    Image(systemName: item.status.symbol).font(Typography.planLabel).fontWeight(.bold).foregroundStyle(item.status.color(theme))
                 }
                 Text(Formats.area(item.area)).font(Typography.planLabel)
             }
             .minimumScaleFactor(Typography.tightScale)
             .lineLimit(1)
-            .padding(.horizontal, Metrics.Space.xs)
+            .padding(.horizontal, Metrics.chartLine)
             .background(theme.surface.opacity(Metrics.furnitureOpacity), in: Shapes.cell)
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
@@ -191,7 +191,7 @@ struct FloorPlanView: View {
         for space in plan.spaces { context.stroke(Path(map.rect(space.box)), with: .color(theme.text), lineWidth: Metrics.chartLine) }
         if let core = plan.core {
             let box = map.rect(core)
-            context.fill(Path(box), with: .color(theme.line))
+            context.fill(Path(box), with: .color(theme.background))
             context.stroke(Path(box), with: .color(theme.text), lineWidth: Metrics.hairline)
             guard plan.lifts > 2 else {
                 context.draw(Text(Image(systemName: Symbols.lifts)).font(Typography.caption).foregroundStyle(theme.text), at: CGPoint(x: box.midX, y: box.midY))
@@ -397,11 +397,10 @@ struct MaterialsSheet: View {
         SheetFrame(title: Strings.Bill.title) {
             if hasFlat {
                 Section {
-                    Picker(Strings.Bill.title, selection: Binding { showsHouse } set: { isHouse = $0 }) {
-                        Text(apartment.unit.map(Strings.Sales.title) ?? "").tag(false)
-                        Text(Strings.Plan.scope(.house)).tag(true)
-                    }
-                    .pickerStyle(.segmented)
+                    ChoiceBar(options: [false, true], selection: Binding { showsHouse } set: { isHouse = $0 }, title: {
+                        $0 ? Strings.Plan.scope(.house) : apartment.unit.map(Strings.Sales.title) ?? ""
+                    }, isStretched: true)
+                    .background(theme.muted, in: Shapes.track)
                 }
             }
             Section {

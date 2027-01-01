@@ -28,7 +28,7 @@ struct CashChart: View {
                 .foregroundStyle(theme.textSecondary)
                 .lineStyle(StrokeStyle(lineWidth: Metrics.hairline, dash: [Metrics.Space.xs]))
             RuleMark(x: .value(Strings.Construction.month, min(month, cash.last.month)))
-                .foregroundStyle(theme.line)
+                .foregroundStyle(theme.hair)
             if cash.hasGap {
                 PointMark(
                     x: .value(Strings.Construction.month, cash.lowestCashMonth),

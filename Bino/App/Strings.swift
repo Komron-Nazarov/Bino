@@ -286,9 +286,19 @@ enum Strings {
             return "\(units(house))\(offices) · до \(house.maxFloors) эт.\(premises)"
         }
 
+        static func stamp(_ house: House, months: Int) -> [StampCell] {
+            func cell(_ count: Int, _ one: String, _ few: String, _ many: String) -> StampCell {
+                StampCell(value: Formats.number(count), name: Formats.plural(count, one, few, many))
+            }
+            var cells = [cell(house.units.count, "квартира", "квартиры", "квартир")]
+            if !house.offices.isEmpty { cells.append(cell(house.offices.count, "офис", "офиса", "офисов")) }
+            cells.append(StampCell(value: "\(house.maxFloors)", name: "этажей, до"))
+            if let premises = house.premises { cells.append(StampCell(value: "\(premises.count)", name: "помещений")) }
+            return cells + [StampCell(value: "\(months)", name: "мес., срок")]
+        }
+
         static func units(_ house: House) -> String { Formats.counted(house.units.count, "квартира", "квартиры", "квартир") }
 
-        static func term(_ months: Int) -> String { "Срок \(months) мес." }
     }
 
     enum Construction {

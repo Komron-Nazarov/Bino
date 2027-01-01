@@ -18,32 +18,53 @@ struct FlatCard: View {
                     Image("House-\(house.type.id)").resizable().scaledToFill()
                 }
             }
-            .frame(width: Metrics.Card.size.width, height: Metrics.Card.photo)
+            .frame(width: Metrics.Card.size.width - Metrics.Card.frame * 2, height: Metrics.Card.photo)
             .clipped()
+            .overlay(alignment: .bottom) { theme.line.frame(height: Metrics.hairline) }
+            .padding([.top, .horizontal], Metrics.Card.frame)
             VStack(alignment: .leading, spacing: Metrics.Space.xs) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(Strings.Sales.title(item.unit)).font(Typography.title)
+                    Text(Strings.Sales.title(item.unit)).font(Typography.stamp)
                     Spacer()
-                    Text(Formats.money(item.price)).font(Typography.title)
+                    Text(Formats.money(item.price)).font(Typography.stamp)
                 }
-                Text("\(house.type.name) · \(Strings.Sales.place(item.unit, in: house))").font(Typography.detail)
-                Text("\(Formats.area(item.area)) · \(Strings.Sales.kind(item)) · \(Strings.Show.windows(house.windowSides(of: item.unit)))").font(Typography.detail)
+                Text("\(Strings.Sales.place(item.unit, in: house).capitalizedFirst) · \(Strings.Show.windows(house.windowSides(of: item.unit)))").font(Typography.detail)
+                    .foregroundStyle(theme.textSecondary)
             }
-            .padding(.horizontal, Metrics.Space.l)
-            PlanCanvas(model: apartment).frame(height: Metrics.Card.plan).padding(.horizontal, Metrics.Space.s)
-            HStack {
-                Text(Strings.appName).font(Typography.control)
-                Spacer()
-                Text(Strings.demoData).font(Typography.caption)
-            }
-            .foregroundStyle(theme.textSecondary)
-            .padding(.horizontal, Metrics.Space.l)
+            .padding(.horizontal, Metrics.Space.xl)
+            PlanCanvas(model: apartment).frame(height: Metrics.Card.plan).padding(.horizontal, Metrics.Space.l)
+            stamp
             Spacer(minLength: 0)
         }
         .foregroundStyle(theme.text)
         .frame(width: Metrics.Card.size.width, height: Metrics.Card.size.height)
         .background(theme.surface)
+        .overlay { Rectangle().inset(by: Metrics.Card.frame).strokeBorder(theme.line, lineWidth: Metrics.hairline) }
         .dynamicTypeSize(.large)
+    }
+
+    // The corner stamp of a drawing: who, which house, what flat.
+    private var stamp: some View {
+        HStack(spacing: Metrics.Space.m) {
+            Glyph(size: Metrics.touchTarget)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Strings.appName).font(Typography.title)
+                Text(Strings.demoData).font(Typography.detail).foregroundStyle(theme.textSecondary)
+            }
+            .fixedSize()
+            theme.line.frame(width: Metrics.hairline)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(house.type.name).font(Typography.title)
+                Text("\(Formats.area(item.area)) · \(Strings.Sales.kind(item))").font(Typography.detail).foregroundStyle(theme.textSecondary)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(Typography.tightScale)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(height: Metrics.Card.stamp)
+        .overlay(alignment: .top) { theme.line.frame(height: Metrics.hairline) }
+        .overlay(alignment: .bottom) { theme.line.frame(height: Metrics.hairline) }
+        .padding(.horizontal, Metrics.Space.xl)
     }
 }
 
@@ -51,6 +72,7 @@ struct ShareSheet: View {
     let model: MainViewModel
     let apartment: ApartmentViewModel
     let scene: SceneController
+    @Environment(\.theme) private var theme
     @State private var files: (image: URL, document: URL)?
     @State private var preview: UIImage?
     @State private var hasFailed = false
@@ -65,7 +87,7 @@ struct ShareSheet: View {
                         .clipShape(Shapes.card)
                         .accessibilityLabel(model.selectedUnit.map(Strings.Sales.spoken) ?? "")
                 } else if hasFailed {
-                    Label(Strings.Show.failed, systemImage: Symbols.failure)
+                    Label { Text(Strings.Show.failed) } icon: { Image(systemName: Symbols.failure).foregroundStyle(theme.error) }
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: Metrics.sketch)
                 }
@@ -85,7 +107,7 @@ struct ShareSheet: View {
     private func make() async {
         guard let item = model.selectedUnit, apartment.unit?.number == item.unit.number else { return hasFailed = true }
         let photo = await scene.photo()
-        let card = FlatCard(item: item, house: model.plan.house, apartment: apartment, photo: photo).environment(\.theme, Theme(id: .day)).environment(\.colorScheme, .light)
+        let card = FlatCard(item: item, house: model.plan.house, apartment: apartment, photo: photo).environment(\.theme, Theme(id: .day)).environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: card)
         renderer.scale = Metrics.Card.scale
         let folder = URL.temporaryDirectory.appending(path: "cards"), name = "Bino, \(Strings.Sales.title(item.unit))"

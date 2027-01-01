@@ -1,6 +1,6 @@
 import SwiftUI
 
-// White glass with ink by day, deep ink blue with ivory in the evening.
+// A blue drawing with gold lines: navy by day, near black in the evening.
 enum ThemeID: String, CaseIterable, Identifiable {
     case system, day, evening
 
@@ -17,13 +17,5 @@ enum ThemeID: String, CaseIterable, Identifiable {
 
     func resolved(for scheme: ColorScheme) -> ThemeID {
         self == .system ? (scheme == .dark ? .evening : .day) : self
-    }
-
-    var forcedScheme: ColorScheme? {
-        switch self {
-        case .system: nil
-        case .day: .light
-        case .evening: .dark
-        }
     }
 }

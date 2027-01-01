@@ -357,7 +357,7 @@ final class SceneController {
             let step = min(seconds, 0.1)
             if !walk.isTouring, let turn = motion.turn(step) { walk.look(yaw: turn.x, pitch: turn.y) }
             walk.advance(step)
-            interior.moveDoors(near: walk.pose.position, seconds: Float(step), isInstant: reduceMotion)
+            interior.moveDoors(seconds: Float(step), isInstant: reduceMotion, swing: walk.swing)
             if walk.pose != walkPose || walk.isTouring != isTouring { showWalk() }
         } else if isAtWindow, var height = windowHeight, height.now != height.goal {
             let left = height.goal - height.now
@@ -554,22 +554,6 @@ final class SceneController {
         (site, stages, lights, particles) = (surroundings, work, lamps, air)
     }
 
-    // The first clear line to the flat; in an inner corner the camera has to look from above.
-    private func closeUp(of centre: Vector, facing yaw: Float, house: House) -> CameraPose {
-        var best = CameraPose(target: centre, yaw: yaw, pitch: 1, distance: 8)
-        for pitch in [Float(0.1), 0.3, 0.6, 0.95] {
-            for turn in [Float(0.3), -0.3, 0.7, -0.7] {
-                let direction = Vector(sin(yaw + turn) * cos(pitch), sin(pitch), cos(yaw + turn) * cos(pitch))
-                let blocked = stride(from: Float(3), through: 49, by: 1).first { Self.isInside(centre + direction * $0, house: house) || camera.isBlocked(centre + direction * $0, margin: 5) }
-                let distance = blocked.map { $0 - 3 } ?? 46
-                guard distance > best.distance else { continue }
-                best = CameraPose(target: centre - Vector(0, distance * 0.04, 0), yaw: yaw + turn, pitch: pitch, distance: distance)
-            }
-            if best.distance >= 40 { break }
-        }
-        return best
-    }
-
     // Turns and lifts the look at the house until no neighbour stands in front of it.
     private func unhidden(_ pose: CameraPose, house: House) -> CameraPose {
         let area = PlotArea(house: house), half = area.halfWidth * 0.8, height = Float(house.height)
@@ -610,18 +594,6 @@ final class SceneController {
         return pose
     }
 
-    private static func isInside(_ point: Vector, house: House) -> Bool {
-        house.parts.contains { part in
-            guard point.y < Float(part.topFloor) * FacadeModule.height + 2, point.y > Float(part.baseFloor) * FacadeModule.height - 2 else { return false }
-            if part.shape == .rounded {
-                let size = HouseAssembly.outline(part).width / 2, place = HouseAssembly.transform(part, floor: max(Int(point.y / FacadeModule.height), 0)).matrix.inverse * SIMD4(point.x, 0, point.z, 1)
-                return max(abs(place.x), abs(place.z)) < size + 1
-            }
-            let place = HouseAssembly.transform(part, floor: 0).matrix.inverse * SIMD4(point.x, 0, point.z, 1)
-            return abs(place.x) < Float(part.width) / 2 + 1 && abs(place.z) < Float(part.depth) / 2 + 1
-        }
-    }
-
     private func moveCamera(_ input: SceneInput, previous: SceneInput?) {
         guard let house else { return }
         let isNewHouse = previous?.config.typeID != input.config.typeID
@@ -636,24 +608,11 @@ final class SceneController {
         case .sales: pose.distance = base.distance * 0.86
         case .unit(let number):
             guard let unit = house.house.space(number) else { break }
-            let panes = UnitWindows(house: house.house).panes(of: unit)
-            guard let first = panes.first else { break }
-            var centre = panes.reduce(Vector.zero) {
-                $0 + $1.face.point(($1.u.lowerBound + $1.u.upperBound) / 2, FacadeModule.height / 2)
-            } / Float(panes.count)
-            let built = input.progress.frameLevel(maxFloors: house.house.maxFloors)
-            guard Double(unit.floor) <= built else {
+            guard Double(unit.floor) <= input.progress.frameLevel(maxFloors: house.house.maxFloors) else {
                 pose.distance = base.distance * 0.86
                 break
             }
-            var yaw = atan2(first.face.normal.x, first.face.normal.z)
-            if house.house.type.isGlass {
-                // The glass may go round a corner: look at its middle, square to the corner.
-                let out = normalize(panes.reduce(Vector.zero) { $0 + $1.face.normal }), middle = panes[panes.count / 2]
-                centre = middle.face.point((middle.u.lowerBound + middle.u.upperBound) / 2, FacadeModule.height / 2)
-                yaw = atan2(out.x, out.z)
-            }
-            pose = closeUp(of: centre, facing: yaw, house: house.house)
+            if let near = FlatCamera(house: house.house, camera: camera).pose(of: unit) { pose = near }
         }
         if case .unit = input.focus {} else if input.neighbours == .all { pose = unhidden(pose, house: house.house) }
         #if DEBUG

@@ -10,6 +10,10 @@ struct CameraPose: Equatable {
     var pitch: Float
     var distance: Float
 
+    // From the target towards the camera.
+    var back: Vector { Vector(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) }
+    var eye: Vector { target + back * distance }
+
     static func mix(_ a: CameraPose, _ b: CameraPose, _ t: Float) -> CameraPose {
         CameraPose(
             target: simd_mix(a.target, b.target, Vector(repeating: t)), yaw: a.yaw + (b.yaw - a.yaw) * t,
@@ -214,18 +218,18 @@ final class CameraRig {
     }
 
     private func apply() {
-        var pitch = pose.pitch, eye = place(pitch)
-        for _ in 0..<3 {
-            let lowest = clearance(eye)
-            guard eye.y < lowest else { break }
-            pitch = max(pitch, asin(min((lowest - pose.target.y) / pose.distance, 0.99)))
-            eye = place(pitch)
-        }
-        camera.look(at: pose.target, from: eye, relativeTo: nil)
+        camera.look(at: pose.target, from: lifted(pose).eye, relativeTo: nil)
     }
 
-    private func place(_ pitch: Float) -> Vector {
-        pose.target + Vector(sin(pose.yaw) * cos(pitch), sin(pitch), cos(pose.yaw) * cos(pitch)) * pose.distance
+    // The same look, raised as far as the houses around and the ground demand.
+    func lifted(_ pose: CameraPose) -> CameraPose {
+        var pose = pose
+        for _ in 0..<3 {
+            let lowest = clearance(pose.eye)
+            guard pose.eye.y < lowest else { break }
+            pose.pitch = max(pose.pitch, asin(min((lowest - pose.target.y) / pose.distance, 0.99)))
+        }
+        return pose
     }
 
     func isBlocked(_ point: Vector, margin: Float) -> Bool {

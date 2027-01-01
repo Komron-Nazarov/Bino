@@ -232,9 +232,9 @@ final class InteriorAssembly {
     // MARK: Doors
 
     // Doors swing open in front of the walker and close behind.
-    func moveDoors(near point: Point, seconds: Float, isInstant: Bool) {
+    func moveDoors(seconds: Float, isInstant: Bool, swing: (Point) -> Float) {
         for index in doors.indices {
-            let goal: Float = doors[index].centre.distance(to: point) < 1.25 ? 1 : 0
+            let goal = swing(doors[index].centre)
             let share = doors[index].share
             guard share != goal else { continue }
             let step = isInstant ? 1 : seconds / 0.5
@@ -245,7 +245,7 @@ final class InteriorAssembly {
     private func setDoor(_ index: Int, to share: Float) {
         guard doors[index].share != share else { return }
         doors[index].share = share
-        let eased = share * share * (3 - 2 * share)
+        let eased = share * abs(share) * (3 - 2 * abs(share))
         doors[index].entity.orientation = simd_quatf(angle: doors[index].closed + eased * doors[index].swing, axis: Vector(0, 1, 0))
     }
 

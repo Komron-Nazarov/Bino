@@ -150,6 +150,8 @@ public struct PlanBox: Equatable, Sendable {
     public var x: ClosedRange<Double>
     public var z: ClosedRange<Double>
 
+    public init(x: ClosedRange<Double>, z: ClosedRange<Double>) { (self.x, self.z) = (x, z) }
+
     public var centre: Point { Point((x.lowerBound + x.upperBound) / 2, (z.lowerBound + z.upperBound) / 2) }
     public func contains(_ point: Point) -> Bool { x.contains(point.x) && z.contains(point.z) }
 }
@@ -167,20 +169,27 @@ public struct FloorPlan: Equatable, Sendable {
     public let spaces: [Space]
     public let corridor: PlanBox
     public let core: PlanBox?
+    // Size of the whole drawing.
+    public let width: Double
+    public let depth: Double
 
     private static let corridorHalf = 0.9
     private static let coreWidth = 4.2
 
     public init(house: House, part: HousePart, floor: Int) {
-        let units = house.spaces.filter { $0.part == part.id && $0.floor == floor }
+        let here = house.spaces.filter { $0.part == part.id && $0.floor == floor }
+        // Flats of a curved house share the staircase with the next part and are drawn in a straight line.
+        var isArc = false
+        if case .arc = house.type.arrangement { isArc = true }
+        let units = isArc ? house.spaces.filter { $0.entrance == here.first?.entrance && $0.floor == floor } : here
         func on(_ sides: Side...) -> [Unit] { units.filter { sides.contains($0.side) } }
         let isTurned = on(.west, .east).count > on(.south, .north).count
-        let length = isTurned ? part.depth : part.width, across = isTurned ? part.width : part.depth
+        let length = isTurned ? part.depth : part.width * Double(max(isArc ? units.count : 1, 1)), across = isTurned ? part.width : part.depth
         func box(_ a: ClosedRange<Double>, _ b: ClosedRange<Double>) -> PlanBox { isTurned ? PlanBox(x: b, z: a) : PlanBox(x: a, z: b) }
         // Sides whose flats follow each other along the growing axis go first.
         let forward = isTurned ? Side.west : .south, back = isTurned ? Side.east : .north
         let ends = isTurned ? on(.south, .north) : on(.west, .east)
-        var near = on(forward).sorted { $0.slot < $1.slot }, far = on(back).sorted { $0.slot < $1.slot }
+        var near = on(forward).sorted { ($0.part, $0.slot) < ($1.part, $1.slot) }, far = on(back).sorted { $0.slot < $1.slot }
         let isRing = ends.count == 2 && near.count > 1 && far.count > 1 && part.covered == nil
         if !isRing {
             for end in ends {
@@ -225,6 +234,7 @@ public struct FloorPlan: Equatable, Sendable {
             }
         }
         (self.part, self.floor, spaces) = (part, floor, found)
+        (width, depth) = isTurned ? (part.width, part.depth) : (length, part.depth)
         if isRing {
             corridor = box(-4.6...4.6, -band...band)
             core = box(-3.1...3.1, -2.5...2.5)

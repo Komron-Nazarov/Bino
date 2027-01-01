@@ -47,9 +47,9 @@ final class WalkController {
 
     private func sortRooms() {
         let all = map.rooms, kinds = all.map { graph.kind(of: $0, among: all) }
-        let order: [RoomKind] = [.kitchenLiving, .living, .kitchen, .bedroom, .bathroom, .hall, .stairs, .storage]
+        let order: [RoomKind] = [.workspace, .meeting, .reception, .officeKitchen, .kitchenLiving, .living, .kitchen, .bedroom, .bathroom, .hall, .stairs, .storage]
         rooms = all.indices.sorted { a, b in
-            let (x, y) = (order.firstIndex(of: kinds[a]) ?? 9, order.firstIndex(of: kinds[b]) ?? 9)
+            let (x, y) = (order.firstIndex(of: kinds[a]) ?? order.count, order.firstIndex(of: kinds[b]) ?? order.count)
             return x == y ? all[a].area > all[b].area : x < y
         }.map { all[$0] }
         views = [:]

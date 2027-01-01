@@ -6,12 +6,12 @@ struct ChessboardGrid: View {
     let model: MainViewModel
 
     var body: some View {
-        let units = model.units
+        let units = model.spaces
         let blocks = Dictionary(grouping: units, by: \.unit.part).sorted { $0.key < $1.key }
         ScrollView([.horizontal, .vertical]) {
             HStack(alignment: .bottom, spacing: Metrics.Space.l) {
                 ForEach(blocks, id: \.key) { key, items in
-                    block(items, title: blocks.count > 1 ? Strings.Sales.block(key + 1) : nil)
+                    block(items, title: blocks.count > 1 ? Strings.Sales.block(items[0].unit, in: model.plan.house) : nil)
                 }
             }
             .padding(Metrics.Space.m)
@@ -55,11 +55,13 @@ struct ChessboardGrid: View {
             model.selectedNumber = item.unit.number
         } label: {
             VStack(spacing: 0) {
-                Text("\(item.rooms)к")
+                Text("\(item.unit.shownNumber)")
                     .font(Typography.caption)
-                Image(systemName: item.status.symbol)
-                    .font(Typography.caption)
-                    .imageScale(.small)
+                    .minimumScaleFactor(Typography.tightScale)
+                HStack(spacing: Metrics.hairline) {
+                    Text(item.unit.purpose == .office ? Strings.Plan.officeMark : "\(item.rooms)к").font(Typography.planLabel)
+                    Image(systemName: item.status.symbol).font(Typography.planLabel).imageScale(.small)
+                }
             }
             .foregroundStyle(item.status.ink(theme))
             .frame(width: Metrics.cell, height: Metrics.cell)

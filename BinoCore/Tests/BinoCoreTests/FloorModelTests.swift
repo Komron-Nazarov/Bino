@@ -109,9 +109,10 @@ struct FloorModelTests {
         let house = House(config: ProjectConfig(type: type))
         for part in house.parts where !part.sides.isEmpty {
             let floor = part.baseFloor + 1, plan = FloorPlan(house: house, part: part, floor: floor)
-            #expect(plan.spaces.count == (part.isWholeHouse ? 1 : part.sides.count))
+            #expect(plan.spaces.count == (part.isWholeHouse ? 1 : part.sides.count) || type.id == "wave")
+            #expect(plan.spaces.contains { $0.unit.part == part.id })
             for space in plan.spaces {
-                #expect(abs(space.box.centre.x) < part.width / 2 && abs(space.box.centre.z) < part.depth / 2)
+                #expect(abs(space.box.centre.x) < plan.width / 2 && abs(space.box.centre.z) < plan.depth / 2)
                 for other in plan.spaces where other.id != space.id {
                     let x = min(space.box.x.upperBound, other.box.x.upperBound) - max(space.box.x.lowerBound, other.box.x.lowerBound)
                     let z = min(space.box.z.upperBound, other.box.z.upperBound) - max(space.box.z.lowerBound, other.box.z.lowerBound)

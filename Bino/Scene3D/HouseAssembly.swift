@@ -6,7 +6,8 @@ import UIKit
 @MainActor
 final class HouseAssembly {
     let root = Entity()
-    let house: House
+    // Common walls move without changing the building.
+    var house: House
 
     private struct Storey {
         let part: HousePart
@@ -183,7 +184,9 @@ final class HouseAssembly {
         let look = house.look
         let isShop = part.sides.isEmpty || (floor == 0 && look.shops && house.type.allowsShops)
         let finish: StoreyKey.Finish = isBare ? .bare : (isShop ? .shop : (floor == 0 ? .ground : (floor == 1 && !part.isWholeHouse && house.look.balconies != .ring ? .lower : .typical)))
-        return StoreyKey(shape: outline(part), finish: finish, windows: look.windows, balconies: look.balconies, style: FacadeStyle(house: house), tone: isBare ? 0 : tone(part, house), variant: isBare ? 0 : floor % 4)
+        // Offices have glass from wall to wall and no balconies.
+        let isOffice = !isBare && !isShop && house.purpose(of: part, floor: part.baseFloor + floor + 1) == .office
+        return StoreyKey(shape: outline(part), finish: finish, windows: isOffice ? .panoramic : look.windows, balconies: isOffice ? .none : look.balconies, style: isOffice ? .grid : FacadeStyle(house: house), tone: isBare ? 0 : tone(part, house), variant: isBare ? 0 : floor % 4)
     }
 
     // Wall and base of each house, used until something else is picked in the facade settings.

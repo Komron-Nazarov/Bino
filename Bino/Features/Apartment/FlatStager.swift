@@ -18,13 +18,18 @@ struct FlatStager {
 
     private mutating func fill() {
         let rooms = graph.rooms(), standard = Furnisher.furnish(graph)
+        let isOffice = rooms.contains { graph.kind(of: $0, among: rooms) == .workspace }
         for room in rooms {
             let before = items, isDone = switch graph.kind(of: room, among: rooms) {
             case .kitchenLiving: kitchenLiving(room)
             case .living: living(room)
             case .kitchen: kitchen(room)
             case .bedroom: bedroom(room)
-            case .bathroom: bathroom(room)
+            case .bathroom: isOffice ? washroom(room) : bathroom(room)
+            case .workspace: workspace(room)
+            case .meeting: meeting(room)
+            case .reception: reception(room)
+            case .officeKitchen: officeKitchen(room)
             case .storage: storage(room)
             default: false
             }
@@ -96,6 +101,65 @@ struct FlatStager {
         guard stand(.bathtub, isWest ? .east : .west, at: middle.z, room) != nil else { return false }
         let isLow = door.z > middle.z
         return stand(.sink, isLow ? .north : .south, at: far + back * 1.25, room) != nil && stand(.toilet, isLow ? .south : .north, at: far + back * 1.2, room) != nil
+    }
+
+    // MARK: Offices
+
+    // Benches of desks back to back, side to the light, with a walkway around.
+    private mutating func workspace(_ room: PlanRoom) -> Bool {
+        let box = box(room), width = box.x.upperBound - box.x.lowerBound, depth = box.z.upperBound - box.z.lowerBound
+        let benches = max(Int((width - 0.6) / 2.7), 1), rows = depth > 3.4 ? [-1.25, -0.05] : [-0.05]
+        var desks = 0
+        for bench in 0..<benches {
+            let x = box.x.lowerBound + width * (Double(bench) + 0.5) / Double(benches)
+            for row in rows {
+                for side in [-1.0, 1] {
+                    let desk = Point(x + side * 0.31, box.z.upperBound - 1 + row)
+                    guard add(.desk, desk, side * 90) else { continue }
+                    add(.officeChair, desk + Point(side * 0.63, 0), side * -90)
+                    desks += 1
+                }
+            }
+        }
+        corner(.plant, .west, room)
+        stand(.bookcase, .north, at: box.x.lowerBound + 0.7, room)
+        return desks > 1
+    }
+
+    private mutating func meeting(_ room: PlanRoom) -> Bool {
+        let box = box(room), middle = centre(room), isLong = box.z.upperBound - box.z.lowerBound > 3.9
+        let tables = isLong ? [-0.7, 0.7] : [0]
+        for shift in tables { guard add(.diningTable, middle + Point(0, shift), 90) else { return false } }
+        for z in isLong ? [-1.05, -0.35, 0.35, 1.05] : [-0.35, 0.35] {
+            for side in [-1.0, 1] { add(.chair, middle + Point(side * 0.68, z), side * -90) }
+        }
+        if stand(.tvStand, .east, at: middle.z, room) == nil { stand(.tvStand, .north, at: middle.x, room) }
+        corner(.plant, .east, room)
+        return true
+    }
+
+    private mutating func reception(_ room: PlanRoom) -> Bool {
+        let box = box(room), middle = centre(room)
+        for side in [Side.west, .east] where stand(.coatRack, side, at: middle.z, room) != nil { break }
+        for x in [box.x.upperBound - 0.6, box.x.lowerBound + 0.6] where stand(.armchair, .south, at: x, room) != nil { break }
+        stand(.plant, .north, at: box.x.upperBound - 0.4, room)
+        return true
+    }
+
+    private mutating func officeKitchen(_ room: PlanRoom) -> Bool {
+        let box = box(room), middle = centre(room)
+        // A small kitchen takes single pieces instead of the long run.
+        if stand(.kitchenRun, .west, at: middle.z, room) == nil, stand(.kitchenRun, .north, at: middle.x, room) == nil {
+            for (kind, x) in [(FurnitureKind.fridge, 0.45), (.stove, 1.1), (.sink, 1.75)] { stand(kind, .north, at: box.x.lowerBound + x, room) }
+        }
+        let table = Point(box.x.upperBound - 0.75, box.z.upperBound - 0.75)
+        if add(.roundTable, table, 0) { add(.chair, table + Point(-0.74, 0), 90) }
+        return true
+    }
+
+    private mutating func washroom(_ room: PlanRoom) -> Bool {
+        let middle = centre(room)
+        return stand(.toilet, .east, at: middle.z - 0.5, room) != nil && stand(.sink, .north, at: middle.x, room) != nil
     }
 
     private mutating func storage(_ room: PlanRoom) -> Bool {

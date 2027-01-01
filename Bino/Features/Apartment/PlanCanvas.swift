@@ -34,7 +34,7 @@ struct PlanCanvas: View {
     @State private var action = DragAction.none
     @State private var draft: (from: Point, to: Point)?
 
-    private enum DragAction { case none, wall(Int, applied: Double), opening(Int), item(Int, offset: Point), draw, ignored }
+    private enum DragAction { case none, wall(Int, applied: Double), side(PlanEdge), opening(Int), item(Int, offset: Point), draw, ignored }
 
     var body: some View {
         GeometryReader { proxy in
@@ -89,7 +89,13 @@ struct PlanCanvas: View {
         let target = hit(point, reach: reach)
         model.selection = target
         switch target {
-        case .wall(let id): model.beginDrag(); return .wall(id, applied: 0)
+        case .wall(let id):
+            guard let wall = model.graph.wall(id), wall.isOuter else { model.beginDrag(); return .wall(id, applied: 0) }
+            // The facade and the corridor stay, a common wall moves with the neighbour.
+            guard let edge = model.commonEdge(of: wall) else { return .ignored }
+            model.edge = edge
+            model.beginDrag()
+            return .side(edge)
         case .opening(let id): model.beginDrag(); return .opening(id)
         case .item(let id):
             guard let item = model.items.first(where: { $0.id == id }) else { return .ignored }
@@ -110,6 +116,7 @@ struct PlanCanvas: View {
             var step = 0.0
             model.drag { step = $0.graph.moveWall(id, by: wanted - applied) }
             action = .wall(id, applied: applied + step)
+        case .side(let edge): model.dragSide(edge, by: (edge == .left ? start.x - point.x : point.x - start.x) * model.graph.depth)
         case .opening(let id): model.drag { $0.graph.moveOpening(id, to: point) }
         case .item(let id, let offset):
             model.drag { $0.move(id, to: point + offset) }
@@ -248,7 +255,12 @@ struct PlanCanvas: View {
         var side = context
         side.translateBy(x: a.x - gap, y: (a.y + b.y) / 2)
         side.rotate(by: .degrees(-90))
-        label(Formats.length(high.z - low.z), at: .zero, side)
+        label(Formats.length(high.z - low.z) + (model.neighbour(at: .left).map { " · \(Strings.Plan.neighbour($0))" } ?? ""), at: .zero, side)
+        guard let next = model.neighbour(at: .right) else { return }
+        var right = context
+        right.translateBy(x: b.x + gap, y: (a.y + b.y) / 2)
+        right.rotate(by: .degrees(90))
+        label(Strings.Plan.neighbour(next), at: .zero, right)
     }
 
     private func symbol(_ name: String, at point: CGPoint, _ context: GraphicsContext) {

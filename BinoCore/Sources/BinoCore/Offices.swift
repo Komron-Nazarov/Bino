@@ -3,6 +3,9 @@ import Foundation
 public enum SpacePurpose: String, CaseIterable, Codable, Sendable { case shop, office, flat }
 
 extension HouseType {
+    // A curved house is cut into narrow parts with one flat each; two of them share a staircase.
+    var partsPerEntrance: Int { if case .arc = arrangement { 2 } else { 1 } }
+
     // Houses for one family have no floors to share.
     public var allowsOffices: Bool {
         if case .houses = arrangement { return false }

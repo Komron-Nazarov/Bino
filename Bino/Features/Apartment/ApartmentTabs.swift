@@ -10,6 +10,7 @@ struct ApartmentTabBar: View {
             ChoiceBar(options: [.walk, .plan], selection: Binding { apartment.tab == .plan ? .plan : .walk } set: { apartment.tab = $0 }, title: Strings.Apartment.tab)
                 .glassPanel()
             Spacer(minLength: 0)
+            if apartment.tab == .plan { ScopeMenu(apartment: apartment) }
             if apartment.tab == .view {
                 IconButton(symbol: "xmark", title: Strings.Apartment.back) { apartment.tab = .walk }
             }

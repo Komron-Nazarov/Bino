@@ -20,19 +20,25 @@ struct UnitWindows {
         let floors = part.isWholeHouse ? Array(0..<part.floors) : [unit.floor - 1]
         return floors.flatMap { floor in
             let module = FacadeModule(key: HouseAssembly.key(part, floor: floor, house: house, isBare: false))
-            return Self.bays(of: unit, in: part, faces: faces).map { face, bay in
+            return bays(of: unit, in: part, faces: faces).map { face, bay in
                 let range = module.glassRange(on: faces[face], bay: bay)
                 return Pane(face: Self.world(faces[face], part: part, floor: floor), u: range.u, v: range.v, number: face, bay: bay, bays: FacadeModule.bayCount(faces[face]))
             }
         }
     }
 
-    private static func bays(of unit: BinoCore.Unit, in part: HousePart, faces: [Face]) -> [(face: Int, bay: Int)] {
+    private func bays(of unit: BinoCore.Unit, in part: HousePart, faces: [Face]) -> [(face: Int, bay: Int)] {
         guard part.shape == .octagon else {
-            let face = faceIndex(unit.side), count = FacadeModule.bayCount(faces[face])
+            let face = Self.faceIndex(unit.side), count = FacadeModule.bayCount(faces[face])
             let start = Int((part.start(of: unit.side) * Double(count)).rounded(.up)), free = count - start
             let first = start + unit.slot * free / unit.slotCount, end = start + (unit.slot + 1) * free / unit.slotCount
-            return (first..<max(end, first + 1)).map { (face, min($0, count - 1)) }
+            // A window belongs to the flat that has its middle behind the glass.
+            let span = house.span(of: unit)
+            func bay(_ share: Double, _ edge: PlanEdge, _ standard: Int) -> Int {
+                house.gain(of: unit, at: edge) == 0 ? standard : min(max(Int((share * Double(count)).rounded()), start), count)
+            }
+            let low = bay(span.lowerBound, .left, first), high = bay(span.upperBound, .right, end)
+            return (low..<max(high, low + 1)).map { (face, min($0, count - 1)) }
         }
         // Six flats share the eight sides, going around from the middle of the south one.
         let bays = FacadeModule.bayCount(faces[0]), total = bays * faces.count, share = total / part.sides.count
@@ -70,7 +76,7 @@ struct UnitWindows {
     // The flat hit by a ray, nearest wall first.
     func unit(from origin: Vector, along direction: Vector) -> BinoCore.Unit? {
         var best: (distance: Float, unit: BinoCore.Unit)?
-        for unit in house.units {
+        for unit in house.spaces {
             for pane in panes(of: unit) {
                 let slope = dot(direction, pane.face.normal)
                 guard slope < -1e-4 else { continue }

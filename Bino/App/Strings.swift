@@ -237,6 +237,10 @@ enum Strings {
         case .hall: "Прихожая"
         case .storage: "Кладовая"
         case .stairs: "Лестница"
+        case .workspace: "Рабочая зона"
+        case .meeting: "Переговорная"
+        case .reception: "Ресепшен"
+        case .officeKitchen: "Кухня офиса"
         }
     }
 
@@ -252,6 +256,10 @@ enum Strings {
         static let roof = "Крыша"
         static let balconies = "Балконы"
         static let shops = "Магазины на первом этаже"
+        static let offices = "Офисы"
+
+        static func officeFloors(_ count: Int) -> String { count == 0 ? "Нет" : Formats.counted(count, "этаж", "этажа", "этажей") }
+
         static let accent = "Детали"
         static let frame = "Рамы и карнизы"
         static let fixedFloors = "Этажность этого дома не меняется"
@@ -259,7 +267,8 @@ enum Strings {
 
         static func facts(_ house: House) -> String {
             let premises = house.premises.map { " · помещений \($0.count)" } ?? ""
-            return "\(units(house)) · до \(house.maxFloors) эт.\(premises)"
+            let offices = house.offices.isEmpty ? "" : " · " + Formats.counted(house.offices.count, "офис", "офиса", "офисов")
+            return "\(units(house))\(offices) · до \(house.maxFloors) эт.\(premises)"
         }
 
         static func units(_ house: House) -> String { Formats.counted(house.units.count, "квартира", "квартиры", "квартир") }
@@ -323,12 +332,31 @@ enum Strings {
         static let legend = "Обозначения"
         static let empty = "Под фильтры ничего не подходит"
         static let pace = "Темп"
+        static let section = "Секция"
         static let revenue = "Поступления"
 
         static func sold(_ sold: Int, of all: Int) -> String { "\(sold) продано из \(all)" }
         static func found(_ count: Int) -> String { "Подходит: \(count)" }
-        static func title(_ number: Int) -> String { "Квартира \(number)" }
-        static func block(_ index: Int) -> String { "Корпус \(index)" }
+        static func title(_ unit: BinoCore.Unit) -> String {
+            switch unit.layoutID {
+            case _ where unit.purpose == .office: "Офис \(unit.shownNumber)"
+            case "house-150": "Таунхаус \(unit.number)"
+            case "villa-320": "Вилла"
+            default: "Квартира \(unit.number)"
+            }
+        }
+
+        // Entrance, floor and order, the way people look for a door.
+        static func place(_ unit: BinoCore.Unit, in house: House) -> String {
+            guard house.parts.first(where: { $0.id == unit.part })?.isWholeHouse == false else { return "\(house.parts[unit.part].floors) этажа" }
+            let entrance = house.spaces.contains { $0.entrance > 1 } ? "подъезд \(unit.entrance), " : ""
+            return entrance + "\(unit.floor) этаж, \(unit.order)-\(unit.purpose == .office ? "й" : "я")"
+        }
+
+        static func kind(_ item: BoardUnit) -> String { item.unit.purpose == .office ? "офис с переговорной" : Strings.rooms(item.rooms) }
+        static func block(_ unit: BinoCore.Unit, in house: House) -> String {
+            house.parts[unit.part].isWholeHouse ? "Дом \(unit.part + 1)" : "Подъезд \(unit.entrance)"
+        }
         static func paceValue(_ pace: Int) -> String { "до \(pace) в месяц" }
 
         static func spoken(_ item: BoardUnit) -> String {
@@ -336,8 +364,94 @@ enum Strings {
             let price = thousands < 1_000
                 ? "\(thousands) \(Formats.plural(thousands, "тысяча", "тысячи", "тысяч")) сомони"
                 : "\(Formats.decimal(Double(thousands) / 1_000, digits: 2)) миллиона сомони"
-            return "\(title(item.unit.number)), \(item.unit.floor) этаж, \(Strings.rooms(item.rooms)), "
+            return "\(title(item.unit)), \(item.unit.floor) этаж, \(kind(item)), "
                 + "\(Formats.decimal(item.area)) квадратного метра, \(Strings.status(item.status)), \(price)"
+        }
+    }
+
+    enum Plan {
+        static let officeMark = "оф"
+        static let wall = "Общая стена"
+        static let noNeighbour = "Внешние стены не двигаются: за ними улица, коридор или другой корпус"
+        static let area = "Площадь"
+        static let core = "Лифты"
+        static let corridor = "Коридор"
+        static let north = "С"
+        static let floorHint = "Нажмите на квартиру"
+        static let houseHint = "Нажмите на этаж"
+
+        static func scope(_ scope: PlanScope) -> String {
+            switch scope {
+            case .house: "Дом"
+            case .floor: "Этаж"
+            case .flat: "Квартира"
+            }
+        }
+
+        static func purpose(_ purpose: SpacePurpose) -> String {
+            switch purpose {
+            case .flat: "Квартиры"
+            case .office: "Офисы"
+            case .shop: "Магазины"
+            }
+        }
+
+        static func neighbour(_ unit: BinoCore.Unit) -> String { unit.purpose == .office ? "оф. \(unit.shownNumber)" : "кв. \(unit.number)" }
+        static func side(_ edge: PlanEdge, _ unit: BinoCore.Unit) -> String { "\(edge == .left ? "Слева" : "Справа"), \(neighbour(unit))" }
+        static func preset(_ layout: Layout) -> String { layout.levels.count > 1 ? layout.title : Strings.rooms(layout.roomCount) + ", как \(layout.title)" }
+        static func floor(_ floor: Int) -> String { "Этаж \(floor)" }
+        static func entrance(_ number: Int) -> String { "Подъезд \(number)" }
+        static func change(_ unit: BinoCore.Unit, from: Double, to: Double) -> String { "\(Sales.title(unit)): \(Formats.area(from)) → \(Formats.area(to))" }
+        static func still(_ unit: BinoCore.Unit, _ area: Double) -> String { "\(Sales.title(unit)): \(Formats.area(area)). Сколько прибавим здесь, столько уйдёт там" }
+
+        static func stop(_ stop: BorderLimit.Stop, neighbour: BinoCore.Unit) -> String {
+            let owner = stop.isNeighbour ? Plan.neighbour(neighbour) : "здесь"
+            return switch stop.issue {
+            case .flat(let minimum): "Дальше нельзя, \(owner): вся площадь меньше \(Formats.area(minimum))"
+            case .room(let kind, let minimum): "Дальше нельзя, \(owner): \(Strings.room(kind).lowercased()) меньше \(Formats.area(minimum))"
+            case .narrow(let kind, let minimum): "Дальше нельзя, \(owner): \(Strings.room(kind).lowercased()) уже \(Formats.length(minimum))"
+            case nil: "Дальше нельзя, \(owner): стены сойдутся"
+            }
+        }
+    }
+
+    enum Bill {
+        static let title = "Материалы и подробности"
+        static let short = "Материалы"
+        static let house = "Материалы всего дома"
+        static let total = "Всего, материалы и работа"
+        static let note = "Количество посчитано по стенам и проёмам. Цены: демо-данные"
+        static let perMetre = "На квадратный метр"
+
+        static func item(_ item: BillItem) -> String {
+            switch item {
+            case .floor: "Пол"
+            case .floorTile: "Плитка на пол"
+            case .wallTile: "Плитка на стены"
+            case .paint: "Стены под отделку"
+            case .ceiling: "Потолок"
+            case .skirting: "Плинтус"
+            case .door: "Двери в комнаты"
+            case .entranceDoor: "Входные двери"
+            case .window: "Окна"
+            }
+        }
+
+        static func quantity(_ line: BillLine) -> String {
+            switch line.item.measure {
+            case .squareMetres: Formats.area(line.quantity)
+            case .metres: "\(Formats.decimal(line.quantity)) м"
+            case .pieces: "\(Formats.number(Int(line.quantity))) шт."
+            }
+        }
+
+        static func rate(_ item: BillItem) -> String {
+            let unit = switch item.measure {
+            case .squareMetres: "м²"
+            case .metres: "м"
+            case .pieces: "шт."
+            }
+            return "\(Formats.number(DemoRates.price(item))) с. за \(unit)"
         }
     }
 
@@ -452,7 +566,7 @@ enum Strings {
         static let cancel = "Отмена"
 
         static func levelNumber(_ index: Int) -> String { "\(index + 1)" }
-        static func summary(_ area: Double, _ rooms: Int) -> String { "\(Formats.area(area)) · \(Strings.rooms(rooms))" }
+        static func summary(_ area: Double, _ rooms: Int) -> String { rooms == 0 ? Formats.area(area) : "\(Formats.area(area)) · \(Strings.rooms(rooms))" }
         static func issues(_ count: Int) -> String { Formats.counted(count, "нарушение", "нарушения", "нарушений") }
 
         static let joystick = "Ходьба"

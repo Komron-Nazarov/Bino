@@ -13,10 +13,11 @@ struct ProjectStore {
         get {
             let type = text(.type).flatMap(Catalog.type) ?? Catalog.type("sectional") ?? Catalog.all[0]
             #if DEBUG
-            // -shops YES shows the glazed ground floor in screenshots.
-            if defaults.bool(forKey: "shops") {
+            // -shops YES and -offices N show the glazed lower floors in screenshots.
+            if defaults.bool(forKey: "shops") || defaults.object(forKey: "offices") != nil {
                 var config = ProjectConfig(type: type)
-                config.look.shops = true
+                config.look.shops = defaults.bool(forKey: "shops")
+                config.officeFloors = defaults.integer(forKey: "offices")
                 return config
             }
             #endif

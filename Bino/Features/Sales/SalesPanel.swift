@@ -67,8 +67,8 @@ struct UnitCard: View {
         VStack(alignment: .leading, spacing: Metrics.Space.m) {
             HStack(spacing: Metrics.Space.s) {
                 PanelTitle(
-                    title: Strings.Sales.title(item.unit.number),
-                    detail: "\(item.status == .free ? "" : Strings.status(item.status) + " · ")\(Formats.shortMoney(item.price)) · \(item.unit.floor) этаж · \(Formats.area(item.area))"
+                    title: Strings.Sales.title(item.unit),
+                    detail: "\(item.status == .free ? "" : Strings.status(item.status) + " · ")\(Formats.shortMoney(item.price)) · \(Formats.area(item.area)) · \(item.unit.floor) этаж"
                 )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Strings.Sales.spoken(item))
@@ -87,7 +87,9 @@ struct UnitCard: View {
             if isOpen {
                 Text(Formats.money(item.price))
                     .font(Typography.number)
-                Text("\(Strings.rooms(item.rooms)) · \(Strings.side(item.unit.side))")
+                Text(Strings.Sales.place(item.unit, in: model.plan.house).capitalizedFirst)
+                    .font(Typography.detail)
+                Text("\(Strings.Sales.kind(item)) · \(Strings.side(item.unit.side))")
                     .font(Typography.detail)
                 Label(status, systemImage: item.status.symbol)
                     .font(Typography.detail)
@@ -124,7 +126,10 @@ struct SalesMore: View {
                 )
                 InfoRow(title: Strings.Construction.revenue, value: Formats.money(cash.revenue))
                 if let premises = model.plan.house.premises {
-                    InfoRow(title: "Помещения", value: Strings.Sales.sold(state.soldPremises, of: premises.count))
+                    InfoRow(title: "Помещения", value: Strings.Sales.sold(min(state.soldPremises, premises.count), of: premises.count))
+                }
+                if !model.offices.isEmpty {
+                    InfoRow(title: Strings.Project.offices, value: Strings.Sales.sold(model.offices.count { $0.status == .sold }, of: model.offices.count))
                 }
             } footer: {
                 SectionHeader(text: Strings.Construction.disclaimer)

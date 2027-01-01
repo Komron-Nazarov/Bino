@@ -55,6 +55,12 @@ struct ProjectMore: View {
             choice(Strings.Project.roof, RoofStyle.allCases, $model.config.look.roof, Strings.roof)
             choice(Strings.Project.balconies, BalconyStyle.allCases, $model.config.look.balconies, Strings.balconies)
             if model.type.allowsShops { Toggle(Strings.Project.shops, isOn: $model.config.look.shops) }
+            if model.type.allowsOffices {
+                Picker(Strings.Project.offices, selection: $model.officeFloors) {
+                    ForEach(0...DemoRates.officeFloors, id: \.self) { Text(Strings.Project.officeFloors($0)).tag($0) }
+                }
+            }
+            Button(Strings.Bill.house) { model.sheet = .materials }
         }
         Section {
             MaterialGrid(selection: $model.config.look.accent)

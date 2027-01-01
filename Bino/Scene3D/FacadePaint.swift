@@ -19,7 +19,7 @@ final class FacadePaint {
     init(house: House, materials: SceneMaterials) {
         litRooms = materials.brightRooms
         windows = UnitWindows(house: house)
-        units = house.units
+        units = house.spaces
     }
 
     func update(board: BoardPaint?, selected: Int?, lit: Set<Int>, built level: Double, theme: SceneStatusColors) throws {

@@ -25,7 +25,7 @@ struct InteriorInput: Equatable {
 @MainActor
 final class InteriorAssembly {
     let root = Entity()
-    let place: UnitPlace
+    var place: UnitPlace
     private(set) var bounds = (min: Point(0, 0), max: Point(1, 1))
     private(set) var graph = PlanGraph()
 

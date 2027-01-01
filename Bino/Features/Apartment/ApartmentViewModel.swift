@@ -118,6 +118,21 @@ struct FlatLevel: Equatable, Codable {
 }
 
 extension FlatLevel {
+    // Furniture follows the walls: the standard set is placed again, other pieces step aside or leave.
+    mutating func settle(after old: FlatLevel) {
+        guard old.items != FlatStager.furnish(old.graph) else { return items = FlatStager.furnish(graph) }
+        let steps = (1...24).flatMap { [Double($0), -Double($0)] }.map { $0 * PlanGraph.grid }
+        for item in items where !graph.placementIssues(item, among: items).isEmpty && old.graph.placementIssues(item, among: old.items).isEmpty {
+            guard let index = items.firstIndex(where: { $0.id == item.id }) else { continue }
+            let place = steps.lazy.map { item.position + Point($0, 0) }.first { place in
+                var moved = item
+                moved.position = place
+                return graph.placementIssues(moved, among: items).isEmpty
+            }
+            if let place { items[index].position = place } else { items.remove(at: index) }
+        }
+    }
+
     mutating func move(_ id: Int, to target: Point) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].position = Point(
@@ -126,8 +141,31 @@ extension FlatLevel {
     }
 }
 
+// Square metres won through the side walls, negative when the neighbour took them.
+struct FlatSides: Equatable, Codable {
+    var left = 0.0
+    var right = 0.0
+
+    init() {}
+
+    init(_ unit: BinoCore.Unit, in house: House) { (left, right) = (house.gain(of: unit, at: .left), house.gain(of: unit, at: .right)) }
+
+    subscript(edge: PlanEdge) -> Double {
+        get { edge == .left ? left : right }
+        set { if edge == .left { left = newValue } else { right = newValue } }
+    }
+}
+
+enum PlanScope: String, CaseIterable { case house, floor, flat }
+
 struct FlatPlan: Equatable, Codable {
     var levels: [FlatLevel]
+    // Missing in plans saved by earlier versions.
+    private var given: FlatSides?
+    var sides: FlatSides {
+        get { given ?? FlatSides() }
+        set { given = newValue }
+    }
     var finishes = Finishes()
     private var own: [RoomFinish]?
     var roomFinishes: [RoomFinish] {
@@ -151,6 +189,18 @@ struct FlatPlan: Equatable, Codable {
         }
     }
 
+    // Keeps the plan inside the walls that the house gives it.
+    mutating func fit(_ layout: Layout, sides new: FlatSides) {
+        for index in levels.indices where layout.levels.indices.contains(index) {
+            let old = levels[index], outline = PlanGraph(level: layout.levels[index]), low = outline.bounds.min, high = outline.bounds.max
+            let depth = high.z - low.z, width = high.x - low.x + (sides.left + sides.right) / depth, now = old.graph.bounds
+            if abs(old.graph.depth - depth) > 0.01 || abs(now.max.x - now.min.x - width) > 0.01 { levels[index].graph.scale(width: width, depth: depth) }
+            for edge in PlanEdge.allCases { levels[index].graph.moveSide(edge, by: (new[edge] - sides[edge]) / depth) }
+            if levels[index].graph != old.graph { levels[index].settle(after: old) }
+        }
+        sides = new
+    }
+
     // Flats saved with the untouched standard set get the new one.
     mutating func restage() {
         for index in levels.indices where levels[index].items == Furnisher.furnish(levels[index].graph) {
@@ -169,6 +219,8 @@ final class ApartmentViewModel {
             finishEditing()
         }
     }
+    // The whole house, one storey or this flat.
+    var scope = PlanScope.flat { didSet { if scope != .flat { finishEditing() } } }
     // Walls and furniture move only between «Изменить» and «Готово».
     private(set) var isEditing = false
     var finishPart = FinishPart.floor
@@ -189,6 +241,12 @@ final class ApartmentViewModel {
     var level = 0 { didSet { if level != oldValue { selection = nil } } }
 
     private(set) var unit: BinoCore.Unit?
+    private(set) var house: House?
+    // Common walls after the last finished step.
+    private(set) var sharedSides = FlatSides()
+    private(set) var limits: [PlanEdge: BorderLimit] = [:]
+    private(set) var stop: BorderLimit.Stop?
+    private var chosenEdge = PlanEdge.right
     private(set) var layout = Layouts.two49
     private(set) var plan = FlatPlan(layout: Layouts.two49)
     private(set) var report = PlanReport(PlanGraph(level: Layouts.two49.levels[0]))
@@ -221,27 +279,136 @@ final class ApartmentViewModel {
     var graph: PlanGraph { plan.levels[level].graph }
     var items: [PlacedItem] { plan.levels[level].items }
 
-    func open(_ unit: BinoCore.Unit?, typeID: String) {
+    // The place in the house, so flats keep their plans when the numbers shift.
+    static func key(_ unit: BinoCore.Unit, typeID: String) -> String {
+        "\(typeID)-\(unit.purpose == .office ? "office" : "flat")-\(unit.part).\(unit.floor).\(unit.side.rawValue).\(unit.slot)"
+    }
+
+    private func saved(_ unit: BinoCore.Unit, typeID: String) -> FlatPlan? {
+        let plan = archive.plan(for: Self.key(unit, typeID: typeID)) ?? (unit.purpose == .flat && house?.offices.isEmpty == true ? archive.plan(for: "\(typeID)-\(unit.number)") : nil)
+        guard let plan, plan.levels.count == Layouts.layout(unit.layoutID)?.levels.count else { return nil }
+        return plan
+    }
+
+    func open(_ unit: BinoCore.Unit?, in house: House) {
+        self.house = house
         guard let unit, let layout = Layouts.layout(unit.layoutID) else { return }
-        let key = "\(typeID)-\(unit.number)"
+        let typeID = house.type.id, key = Self.key(unit, typeID: typeID)
         guard key != self.key else { return }
         finishEditing()
         self.key = key
         self.unit = unit
+        shownFloor = nil
         viewFloor = unit.floor
         self.layout = layout
         level = 0
         selection = nil
         tool = .select
         undoManager.removeAllActions()
-        plan = archive.plan(for: key).flatMap { $0.levels.isEmpty ? nil : $0 } ?? FlatPlan(layout: layout)
+        plan = saved(unit, typeID: typeID) ?? FlatPlan(layout: layout)
         plan.restage()
+        plan.fit(layout, sides: FlatSides(unit, in: house))
         #if DEBUG
+        // -scope house|floor opens the plans, -edit YES starts the changes.
+        if let wanted = UserDefaults.standard.string(forKey: "scope").flatMap(PlanScope.init) { scope = wanted }
+        if UserDefaults.standard.bool(forKey: "edit") { Task { startEditing() } }
         // -tiles N lays one of the tile sets, -brush part opens the colours.
         if UserDefaults.standard.object(forKey: "tiles") != nil { use(TileSet.all[UserDefaults.standard.integer(forKey: "tiles") % TileSet.all.count]) }
         if let part = UserDefaults.standard.string(forKey: "brush").flatMap(FinishPart.init) { (finishPart, isChoosingFinish) = (part, true) }
         #endif
         refresh()
+    }
+
+    // MARK: House and storey
+
+    private var shownFloor: (part: Int, floor: Int)?
+
+    func showFloor(_ floor: Int, of part: Int) {
+        shownFloor = (part, floor)
+        scope = .floor
+    }
+
+    // The storey on the screen, by default the one with this flat.
+    func place(in house: House) -> (part: HousePart, floor: Int)? {
+        let wanted = shownFloor ?? unit.map { ($0.part, $0.floor) }
+        guard let wanted, let part = house.parts.first(where: { $0.id == wanted.0 }) else { return nil }
+        return (part, min(max(wanted.1, part.baseFloor + 1), part.topFloor))
+    }
+
+    var bill: FinishBill { plan.levels.reduce(into: FinishBill()) { $0.add(FinishBill($1.graph, ceiling: layout.ceiling)) } }
+
+    // MARK: Common walls
+
+    var edges: [PlanEdge] { PlanEdge.allCases.filter { neighbour(at: $0) != nil } }
+    var edge: PlanEdge? {
+        get { edges.contains(chosenEdge) ? chosenEdge : edges.first }
+        set { (chosenEdge, stop) = (newValue ?? .right, nil) }
+    }
+
+    var isSideChosen: Bool {
+        guard case .wall(let id) = selection, let wall = graph.wall(id) else { return false }
+        return wall.isOuter
+    }
+
+    var roomKinds: [RoomKind] {
+        let office: [RoomKind] = [.workspace, .meeting, .reception, .officeKitchen]
+        return unit?.purpose == .office ? office + [.bathroom, .storage] : RoomKind.allCases.filter { !office.contains($0) }
+    }
+
+    func neighbour(at edge: PlanEdge) -> BinoCore.Unit? { unit.flatMap { house?.neighbour(of: $0, at: edge) } }
+
+    // Plan of any flat as it stands now.
+    func plan(of unit: BinoCore.Unit) -> FlatPlan? {
+        guard unit.number != self.unit?.number else { return plan }
+        guard let house, let layout = Layouts.layout(unit.layoutID) else { return nil }
+        var plan = saved(unit, typeID: house.type.id) ?? FlatPlan(layout: layout)
+        plan.fit(layout, sides: FlatSides(unit, in: house))
+        return plan
+    }
+
+    // The project changed: sections, offices or common walls.
+    func adopt(_ house: House) {
+        self.house = house
+        guard let unit, house.space(unit.number) == unit else { return }
+        let sides = FlatSides(unit, in: house)
+        if sides != plan.sides { plan.fit(layout, sides: sides) }
+        refresh()
+    }
+
+    private func measureLimits() {
+        limits = [:]
+        guard isEditing, let unit, let house, plan.sides == FlatSides(unit, in: house) else { return }
+        for edge in edges {
+            guard let other = neighbour(at: edge), let next = plan(of: other)?.levels.first?.graph, let own = plan.levels.first?.graph else { continue }
+            limits[edge] = BorderLimit(own: own, edge: edge, neighbour: next)
+        }
+    }
+
+    var ownArea: Double { plan.levels.reduce(0) { $0 + PlanReport($1.graph).area } }
+
+    // Area of the neighbour with the wall where it is now.
+    func neighbourArea(at edge: PlanEdge) -> Double {
+        guard let other = neighbour(at: edge), let house else { return 0 }
+        return house.area(of: other) + sharedSides[edge] - plan.sides[edge]
+    }
+
+    // Moves the wall from where the drag began.
+    func dragSide(_ edge: PlanEdge, by area: Double) {
+        guard let before = beforeDrag, let limit = limits[edge] else { return }
+        let wanted = (area / BorderLimit.step).rounded() * BorderLimit.step, step = min(max(wanted, limit.range.lowerBound), limit.range.upperBound)
+        stop = wanted > limit.range.upperBound ? limit.upper : wanted < limit.range.lowerBound ? limit.lower : nil
+        var next = before
+        next.levels[0].graph.moveSide(edge, by: step / next.levels[0].graph.depth)
+        next.sides[edge] += step
+        plan = next
+        report = PlanReport(graph)
+    }
+
+    func commonEdge(of wall: PlanWall) -> PlanEdge? {
+        let line = graph.segment(wall), (low, high) = graph.bounds
+        func lies(at x: Double) -> Bool { abs(line.start.x - x) < 1e-3 && abs(line.end.x - x) < 1e-3 }
+        let edge: PlanEdge? = lies(at: low.x) ? .left : lies(at: high.x) ? .right : nil
+        return edge.flatMap { edges.contains($0) ? $0 : nil }
     }
 
     // MARK: Editing
@@ -250,7 +417,8 @@ final class ApartmentViewModel {
         guard !isEditing else { return }
         undoManager.removeAllActions()
         (canUndo, canRedo) = (false, false)
-        (beforeEditing, selection, isEditing) = (plan, nil, true)
+        (beforeEditing, selection, isEditing, stop) = (plan, nil, true, nil)
+        measureLimits()
     }
 
     // Every step is already saved, so leaving in any way keeps the work.
@@ -303,6 +471,7 @@ final class ApartmentViewModel {
     func endDrag() {
         guard let old = beforeDrag else { return }
         beforeDrag = nil
+        if plan.sides != old.sides { plan.levels[0].settle(after: old.levels[0]) }
         commit(from: old)
     }
 
@@ -341,6 +510,8 @@ final class ApartmentViewModel {
         canRedo = undoManager.canRedo
         if !isSelectionValid { selection = nil }
         archive.save(plan, for: key)
+        sharedSides = plan.sides
+        measureLimits()
     }
 
     // MARK: Plan
@@ -435,11 +606,29 @@ final class ApartmentViewModel {
     }
 
     func usePreset(_ layout: Layout) {
-        let finishes = plan.finishes
+        let old = plan
         level = 0
         change {
             $0 = FlatPlan(layout: layout)
-            $0.finishes = finishes
+            for index in $0.levels.indices where old.levels.indices.contains(index) {
+                let (low, high) = old.levels[index].graph.bounds
+                $0.levels[index].graph.scale(width: high.x - low.x, depth: high.z - low.z)
+                $0.levels[index].items = FlatStager.furnish($0.levels[index].graph)
+            }
+            ($0.finishes, $0.sides) = (old.finishes, old.sides)
+        }
+    }
+
+    // Layouts that keep the norms inside the walls of this flat.
+    var presets: [Layout] {
+        guard unit?.purpose == .flat else { return [] }
+        return Layouts.all.filter { layout in
+            layout.levels.count == plan.levels.count && layout.levels.indices.allSatisfy { index in
+                let (low, high) = plan.levels[index].graph.bounds
+                var graph = PlanGraph(level: layout.levels[index])
+                graph.scale(width: high.x - low.x, depth: high.z - low.z)
+                return graph.sizeIssues().isEmpty
+            }
         }
     }
 
@@ -512,7 +701,11 @@ final class ApartmentViewModel {
     func clearFurniture() { change { [level] in $0.levels[level].items = [] } }
     func reset() {
         level = 0
-        change { [layout] in $0 = FlatPlan(layout: layout) }
+        change { [layout] in
+            let sides = $0.sides
+            $0 = FlatPlan(layout: layout)
+            $0.fit(layout, sides: sides)
+        }
     }
 }
 

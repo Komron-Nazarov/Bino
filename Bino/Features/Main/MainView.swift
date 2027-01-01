@@ -24,7 +24,7 @@ struct MainView: View {
                 if model.mode == .apartment, apartment.showsRuler, apartment.tab == .walk, scene.isWalking {
                     RulerOverlay(apartment: apartment, scene: scene).ignoresSafeArea()
                 }
-                if model.mode == .apartment, apartment.tab == .plan, apartment.showsModel, !apartment.isEditing {
+                if model.mode == .apartment, apartment.tab == .plan, apartment.scope == .flat, apartment.showsModel, !apartment.isEditing {
                     ModelLabels(apartment: apartment, scene: scene).ignoresSafeArea()
                 }
                 if scene.isCrossing { SceneBackdrop().transition(.opacity) }
@@ -62,7 +62,9 @@ struct MainView: View {
             .opacity(UserDefaults.standard.bool(forKey: "portrait") ? 0 : 1)
             #endif
         }
-        .task(id: model.apartmentKey) { apartment.open(model.selectedUnit?.unit, typeID: model.config.typeID) }
+        .task(id: model.apartmentKey) { apartment.open(model.selectedNumber.flatMap(model.plan.house.space), in: model.plan.house) }
+        .onChange(of: model.config) { apartment.adopt(model.plan.house) }
+        .onChange(of: apartment.sharedSides) { _, sides in if let unit = apartment.unit, unit.number == model.selectedNumber { model.share(unit, sides: sides) } }
         .task { await settings.watchTemperature() }
         .onChange(of: scene.isShown || !settings.showsScene, initial: true) { _, isReady in if isReady { onReady() } }
         // A finished step needs no hint any more.
@@ -80,6 +82,7 @@ struct MainView: View {
                 case .catalog: CatalogSheet(model: model)
                 case .facade: FacadeSheet(model: model, apartment: apartment)
                 case .filters: FilterSheet(model: model)
+                case .materials: MaterialsSheet(model: model, apartment: apartment)
                 }
             }
             .themed()
@@ -88,7 +91,11 @@ struct MainView: View {
 
     @ViewBuilder
     private var apartmentScene: some View {
-        if !settings.showsScene || (apartment.tab == .plan && !apartment.showsModel) {
+        if apartment.tab == .plan, apartment.scope == .house {
+            HousePlanView(model: model, apartment: apartment)
+        } else if apartment.tab == .plan, apartment.scope == .floor {
+            FloorPlanView(model: model, apartment: apartment)
+        } else if !settings.showsScene || (apartment.tab == .plan && !apartment.showsModel) {
             PlanCard(model: apartment)
         } else if apartment.tab == .view || apartment.tab == .plan || scene.environment == nil {
             Spacer(minLength: 0)

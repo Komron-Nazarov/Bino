@@ -126,7 +126,7 @@ final class SceneController {
     }
 
     private func window(of number: Int, _ house: House) -> (centre: Vector, yaw: Float)? {
-        guard let unit = house.units.first(where: { $0.number == number }) else { return nil }
+        guard let unit = house.space(number) else { return nil }
         let panes = UnitWindows(house: house).panes(of: unit)
         guard let pane = panes.first else { return nil }
         return (pane.face.point((pane.u.lowerBound + pane.u.upperBound) / 2, FacadeModule.height / 2), atan2(pane.face.normal.x, pane.face.normal.z))
@@ -211,14 +211,17 @@ final class SceneController {
         camera.lowestPitch = isModel ? 0.6 : 0.06
         // Houses that step aside are no obstacle for the camera.
         camera.obstacles = isModel || input.neighbours != .all ? [] : site?.obstacles ?? []
-        guard let room = input.interior, let unit = house.house.units.first(where: { $0.number == room.unit }),
+        guard let room = input.interior, let unit = house.house.space(room.unit),
               let place = UnitPlace(unit, in: house.house) else {
             interior?.root.removeFromParent()
             (interior, walk, isTouring) = (nil, nil, false)
             lightStreet(isInside: false)
             return camera.leaveFirstPerson()
         }
-        if interior?.place != place || previous?.interior?.unit != room.unit || previous?.config != input.config {
+        let isSameFlat = interior != nil && previous?.interior?.unit == room.unit && previous?.config.building == input.config.building
+        if isSameFlat {
+            interior?.place = place
+        } else {
             interior?.root.removeFromParent()
             let assembly = InteriorAssembly(place: place, materials: materials, sky: roomLight)
             root.addChild(assembly.root)
@@ -247,7 +250,7 @@ final class SceneController {
             camera.leaveFirstPerson()
             guard isNew else { break }
             let width = Float(interior.bounds.max.x - interior.bounds.min.x), depth = Float(interior.bounds.max.z - interior.bounds.min.z)
-            let distance = max(width * 3.9, (depth + 2) * 3.4)
+            let distance = max(width * 4.15, (depth + 2) * 3.4)
             camera.limits = (distance * 0.35)...(distance * 2)
             let target = interior.centre + interior.worldDirection(Vector(0, 0, distance * 0.03))
             camera.set(CameraPose(target: target, yaw: Float(place.rotation) * .pi / 180, pitch: 1.12, distance: distance))
@@ -482,7 +485,7 @@ final class SceneController {
         guard let house, input.light.isEvening, input.progress[.handover] == 1 else { return [] }
         switch input.light.windows {
         case .off: return []
-        case .all: return Set(house.house.units.map(\.number))
+        case .all: return Set(house.house.spaces.map(\.number))
         case .selected: return Set([input.selected].compactMap(\.self))
         case .random: return input.sold.filter { ($0 * 7_919 + 13) % 10 < 8 }
         }
@@ -491,6 +494,15 @@ final class SceneController {
     private func rebuildIfNeeded(_ input: SceneInput, previous: SceneInput?) throws {
         guard previous?.config != input.config || house == nil else { return }
         let model = House(config: input.config)
+        // Only the common walls moved: the windows change their owner, the building stays.
+        if let house, let previous, previous.config.building == input.config.building {
+            house.house = model
+            paint?.root.removeFromParent()
+            let sheet = FacadePaint(house: model, materials: materials)
+            root.addChild(sheet.root)
+            paint = sheet
+            return
+        }
         let isSameShape = house?.house.parts == model.parts && previous?.config.typeID == input.config.typeID
         let area = PlotArea(house: model)
         let assembly = try HouseAssembly(house: model, materials: materials)
@@ -585,7 +597,7 @@ final class SceneController {
         case .construction: (pose.yaw, pose.pitch) = (CameraRig.openingYaw, base.pitch + 0.14)
         case .sales: pose.distance = base.distance * 0.86
         case .unit(let number):
-            guard let unit = house.house.units.first(where: { $0.number == number }) else { break }
+            guard let unit = house.house.space(number) else { break }
             let panes = UnitWindows(house: house.house).panes(of: unit)
             guard let first = panes.first else { break }
             let centre = panes.reduce(Vector.zero) {
@@ -621,5 +633,13 @@ final class SceneController {
 
     private func shadowReach(_ house: House) -> Float {
         max(PlotArea(house: house).halfWidth * 2, Float(house.height)) * 0.9 + 60
+    }
+}
+
+extension ProjectConfig {
+    var building: ProjectConfig {
+        var copy = self
+        copy.borders = nil
+        return copy
     }
 }

@@ -73,8 +73,8 @@ public struct House: Equatable, Sendable {
         let count = type.allowsOffices ? min(max(config.officeFloors ?? 0, 0), DemoRates.officeFloors) : 0
         let all = parts
         let taken = Dictionary(uniqueKeysWithValues: parts.map { ($0.id, Self.officeFloors(of: $0, among: all, count: count, hasShops: hasShops)) })
-        units = Unit.number(parts: parts) { part, floor in (hasShops && floor == 1) || taken[part.id]??.contains(floor) == true }
-        offices = count == 0 ? [] : Unit.offices(parts: parts) { part, floor in taken[part.id]??.contains(floor) == true }
+        units = Unit.number(parts: parts, perEntrance: type.partsPerEntrance) { part, floor in (hasShops && floor == 1) || taken[part.id]??.contains(floor) == true }
+        offices = count == 0 ? [] : Unit.offices(parts: parts, perEntrance: type.partsPerEntrance) { part, floor in taken[part.id]??.contains(floor) == true }
         if hasShops {
             let count = parts.filter { $0.baseFloor == 0 }.reduce(0) { $0 + $1.sides.count }
             premises = Premises(count: count, area: type.area, price: type.price)
@@ -114,9 +114,9 @@ public struct Unit: Identifiable, Equatable, Sendable {
     static let officeBase = 1_000_000
     public var shownNumber: Int { purpose == .office ? number - Self.officeBase : number }
 
-    static func offices(parts: [HousePart], where isOffice: (HousePart, Int) -> Bool) -> [Unit] {
+    static func offices(parts: [HousePart], perEntrance: Int, where isOffice: (HousePart, Int) -> Bool) -> [Unit] {
         var counts: [Int: Int] = [:]
-        return number(parts: parts) { !isOffice($0, $1) }.map { unit in
+        return number(parts: parts, perEntrance: perEntrance) { !isOffice($0, $1) }.map { unit in
             counts[unit.floor, default: 0] += 1
             return Unit(
                 number: officeBase + unit.floor * 100 + counts[unit.floor]!, part: unit.part, floor: unit.floor, side: unit.side, slot: unit.slot,
@@ -125,9 +125,9 @@ public struct Unit: Identifiable, Equatable, Sendable {
         }
     }
 
-    static func number(parts: [HousePart], skip: (HousePart, Int) -> Bool) -> [Unit] {
+    static func number(parts: [HousePart], perEntrance: Int = 1, skip: (HousePart, Int) -> Bool) -> [Unit] {
         var result: [Unit] = []
-        for (entrance, part) in parts.filter({ !$0.sides.isEmpty }).enumerated() {
+        for (position, part) in parts.filter({ !$0.sides.isEmpty }).enumerated() {
             let floors = part.isWholeHouse ? 1...1 : (part.baseFloor + 1)...part.topFloor
             for floor in floors where !skip(part, floor) {
                 for (index, side) in part.sides.enumerated() {
@@ -135,7 +135,7 @@ public struct Unit: Identifiable, Equatable, Sendable {
                         number: result.count + 1, part: part.id, floor: floor, side: side,
                         slot: part.sides[..<index].filter { $0 == side }.count,
                         slotCount: part.sides.filter { $0 == side }.count,
-                        layoutID: part.mix[index % part.mix.count], entrance: entrance + 1, order: index + 1
+                        layoutID: part.mix[index % part.mix.count], entrance: position / perEntrance + 1, order: position % perEntrance * part.sides.count + index + 1
                     ))
                 }
             }

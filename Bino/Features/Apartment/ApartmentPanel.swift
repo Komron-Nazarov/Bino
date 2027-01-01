@@ -15,23 +15,29 @@ struct ApartmentPanel: View {
                     RoomRow(apartment: apartment, scene: scene)
                     if !apartment.isChoosingFinish { HourRow(model: model, apartment: apartment) }
                     if isOpen {
-                        PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
+                        PanelTitle(title: Strings.Sales.title(item.unit), detail: detail(item))
                         SunTools(model: model, apartment: apartment)
                         WalkTools(apartment: apartment, scene: scene)
                     }
+                case .plan where apartment.scope != .flat: ScopePanel(model: model, apartment: apartment)
                 case .plan:
                     HStack(spacing: Metrics.Space.s) {
-                        PanelTitle(title: Strings.Sales.title(item.unit.number), detail: detail(item))
+                        PanelTitle(title: Strings.Sales.title(item.unit), detail: detail(item))
                         if scene.environment != nil { PlanSwitch(apartment: apartment) }
                     }
                     if apartment.isEditing {
+                        if apartment.selection == nil || apartment.isSideChosen { AreaTools(apartment: apartment) }
                         PlanTools(model: apartment)
                         EditingEnd(apartment: apartment)
                     } else {
-                        Button { apartment.startEditing() } label: {
-                            Label(Strings.Apartment.edit, systemImage: "pencil").frame(maxWidth: .infinity)
+                        HStack(spacing: Metrics.Space.s) {
+                            Button(Strings.Bill.short) { model.sheet = .materials }
+                                .buttonStyle(.pill)
+                            Button { apartment.startEditing() } label: {
+                                Label(Strings.Apartment.edit, systemImage: "pencil").frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.mainPill)
                         }
-                        .buttonStyle(.mainPill)
                     }
                 case .view: ViewTools(model: model, apartment: apartment)
                 }
@@ -44,7 +50,7 @@ struct ApartmentPanel: View {
         let total = apartment.total
         let summary = Strings.Apartment.summary(total.area, total.rooms)
         let count = apartment.issueCount
-        return "\(item.unit.floor) этаж · \(summary)" + (count > 0 ? " · \(Strings.Apartment.issues(count))" : "")
+        return "\(Strings.Sales.place(item.unit, in: model.plan.house)) · \(summary)" + (count > 0 ? " · \(Strings.Apartment.issues(count))" : "")
     }
 }
 
@@ -139,7 +145,7 @@ struct PlanTools: View {
     private var selectionTools: some View {
         if let room = model.selectedRoom {
             Menu(Strings.room(room.kind)) {
-                ForEach(RoomKind.allCases, id: \.self) { kind in
+                ForEach(model.roomKinds, id: \.self) { kind in
                     Button(Strings.room(kind)) { model.setKind(kind) }
                 }
             }
@@ -197,7 +203,6 @@ struct ApartmentMore: View {
     let apartment: ApartmentViewModel
 
     var body: some View {
-        let (low, high) = apartment.graph.bounds
         Section {
             ForEach(Finishes.sets, id: \.title) { set in
                 Button { apartment.use(set.finishes) } label: {
@@ -219,8 +224,9 @@ struct ApartmentMore: View {
         } footer: {
             SectionHeader(text: Strings.Apartment.sunNote)
         }
+        Section { Button(Strings.Bill.title, systemImage: "list.bullet.rectangle") { model.sheet = .materials } }
         if apartment.isEditing {
-            layoutTools(low, high)
+            layoutTools
         } else {
             Section {
                 Button(Strings.Apartment.editPlan, systemImage: "pencil") {
@@ -250,28 +256,15 @@ struct ApartmentMore: View {
 
     // Layout, size and ready furniture change the plan, so they wait for «Изменить».
     @ViewBuilder
-    private func layoutTools(_ low: Point, _ high: Point) -> some View {
+    private var layoutTools: some View {
+        let presets = apartment.presets
         Section {
-            Menu(Strings.Apartment.presets) {
-                ForEach(Layouts.all) { layout in
-                    Button("\(layout.title), \(Formats.area(layout.area))") { apartment.usePreset(layout) }
+            if !presets.isEmpty {
+                Menu(Strings.Apartment.presets) {
+                    ForEach(presets) { layout in Button(Strings.Plan.preset(layout)) { apartment.usePreset(layout) } }
                 }
             }
-            Stepper("\(Strings.Apartment.width): \(Formats.length(high.x - low.x))") {
-                resize(width: high.x - low.x + 0.1, depth: high.z - low.z)
-            } onDecrement: {
-                resize(width: high.x - low.x - 0.1, depth: high.z - low.z)
-            }
-            Stepper("\(Strings.Apartment.depth): \(Formats.length(high.z - low.z))") {
-                resize(width: high.x - low.x, depth: high.z - low.z + 0.1)
-            } onDecrement: {
-                resize(width: high.x - low.x, depth: high.z - low.z - 0.1)
-            }
-            Stepper("\(Strings.Apartment.totalArea): \(Formats.area(apartment.report.area))") {
-                apartment.changeGraph { $0.scale(toArea: (apartment.report.area + 1).rounded()) }
-            } onDecrement: {
-                apartment.changeGraph { $0.scale(toArea: max((apartment.report.area - 1).rounded(), 12)) }
-            }
+            AreaTools(apartment: apartment)
         } header: {
             SectionHeader(text: Strings.Apartment.size)
         }
@@ -280,11 +273,6 @@ struct ApartmentMore: View {
             Button(Strings.Apartment.clearFurniture) { apartment.clearFurniture() }
             Button(Strings.Apartment.reset) { apartment.reset() }
         }
-    }
-
-    private func resize(width: Double, depth: Double) {
-        guard min(width, depth) >= 3 else { return }
-        apartment.changeGraph { $0.scale(width: width, depth: depth) }
     }
 
     private func warning(_ text: String) -> some View {

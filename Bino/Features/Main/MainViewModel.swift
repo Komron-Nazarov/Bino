@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 enum MainSheet: String, Identifiable {
-    case more, settings, catalog, facade, filters
+    case more, settings, catalog, facade, filters, materials
 
     var id: Self { self }
 }
@@ -69,8 +69,11 @@ final class MainViewModel {
         light = store.light
         mode = store.mode
         position = Double(plan.timeline.clamped(store.month ?? plan.schedule.handoverMonth))
-        selectedNumber = store.unit.flatMap { number in plan.house.units.contains { $0.number == number } ? number : nil }
+        selectedNumber = store.unit.flatMap { number in plan.house.space(number) != nil ? number : nil }
         if mode == .apartment, selectedNumber == nil { selectFirstFree() }
+        #if DEBUG
+        sheet = UserDefaults.standard.string(forKey: "sheet").flatMap(MainSheet.init)
+        #endif
     }
 
     // MARK: Timeline
@@ -122,12 +125,33 @@ final class MainViewModel {
         if isFinished { show(month: plan.schedule.handoverMonth) }
     }
 
+    // Common walls on the floors that change their purpose go back to the middle.
+    var officeFloors: Int {
+        get { config.officeFloors ?? 0 }
+        set {
+            var new = config
+            new.officeFloors = newValue == 0 ? nil : newValue
+            let low = (1 + DemoRates.officeFloors)
+            new.borders = new.borders.map { $0.filter { $0.floor > low } }.flatMap { $0.isEmpty ? nil : $0 }
+            config = new
+        }
+    }
+
+    // The flat and its neighbours get the new common walls.
+    func share(_ unit: BinoCore.Unit, sides: FlatSides) {
+        let house = plan.house
+        var new = config
+        if abs(house.gain(of: unit, at: .right) - sides.right) > 1e-6 { new.setBorder(after: unit, area: sides.right) }
+        if abs(house.gain(of: unit, at: .left) - sides.left) > 1e-6, let left = house.neighbour(of: unit, at: .left) { new.setBorder(after: left, area: -sides.left) }
+        config = new
+    }
+
     func resetLook() { config = ProjectConfig(type: type) }
 
     private func replan() {
         plan = ProjectPlan(config: config, financing: financing, risks: risks, startYear: startYear)
         position = min(position, Double(timeline.lastMonth))
-        if let number = selectedNumber, !plan.house.units.contains(where: { $0.number == number }) { selectedNumber = nil }
+        if let number = selectedNumber, plan.house.space(number) == nil { selectedNumber = nil }
     }
 
     // MARK: Construction
@@ -172,7 +196,9 @@ final class MainViewModel {
     // MARK: Sales
 
     var units: [BoardUnit] { plan.units(at: month) }
-    var selectedUnit: BoardUnit? { units.first { $0.unit.number == selectedNumber } }
+    var offices: [BoardUnit] { plan.offices(at: month) }
+    var spaces: [BoardUnit] { units + offices }
+    var selectedUnit: BoardUnit? { spaces.first { $0.unit.number == selectedNumber } }
 
     // Nothing is chosen on the first launch: a free flat above the neighbours has the best view.
     func selectFirstFree() {
@@ -180,12 +206,12 @@ final class MainViewModel {
         selectedNumber = (free.isEmpty ? units : free).min { abs(Double($0.unit.floor) - height) < abs(Double($1.unit.floor) - height) }?.unit.number
     }
 
-    var apartmentKey: String { "\(config.typeID)-\(selectedNumber ?? 0)" }
+    var apartmentKey: String { selectedNumber.flatMap(plan.house.space).map { ApartmentViewModel.key($0, typeID: config.typeID) } ?? "" }
 
     // MARK: Scene
 
     func sceneInput(graphics: GraphicsFeatures, neighbours: NeighbourMode, apartment: ApartmentViewModel) -> SceneInput {
-        let units = units, isInside = mode == .apartment
+        let units = spaces, isInside = mode == .apartment
         let sun = isInside ? sun(apartment) : outsideSun
         var light = light
         if isInside { light.isEvening = sun.elevation <= 2 } else if sun.elevation <= 2 { light.isEvening = true }

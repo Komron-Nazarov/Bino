@@ -5,6 +5,9 @@ public struct ProjectConfig: Equatable, Codable, Sendable {
     public var maxFloors: Int
     public var sections: Int?
     public var look: HouseLook
+    // Missing in projects saved by earlier versions.
+    public var officeFloors: Int?
+    public var borders: [FlatBorder]?
 
     public init(type: HouseType) {
         typeID = type.id
@@ -54,6 +57,8 @@ public struct House: Equatable, Sendable {
     public let parts: [HousePart]
     public let units: [Unit]
     public let premises: Premises?
+    public let offices: [Unit]
+    public let borders: [FlatBorder]
 
     public init(config: ProjectConfig) {
         let type = Catalog.type(config.typeID) ?? Catalog.all[0]
@@ -64,7 +69,12 @@ public struct House: Equatable, Sendable {
             maxFloors: config.maxFloors, rule: type.floors
         )
         let hasShops = config.look.shops && type.allowsShops
-        units = Unit.number(parts: parts, skipGroundFloor: hasShops)
+        borders = config.borders ?? []
+        let count = type.allowsOffices ? min(max(config.officeFloors ?? 0, 0), DemoRates.officeFloors) : 0
+        let all = parts
+        let taken = Dictionary(uniqueKeysWithValues: parts.map { ($0.id, Self.officeFloors(of: $0, among: all, count: count, hasShops: hasShops)) })
+        units = Unit.number(parts: parts) { part, floor in (hasShops && floor == 1) || taken[part.id]??.contains(floor) == true }
+        offices = count == 0 ? [] : Unit.offices(parts: parts) { part, floor in taken[part.id]??.contains(floor) == true }
         if hasShops {
             let count = parts.filter { $0.baseFloor == 0 }.reduce(0) { $0 + $1.sides.count }
             premises = Premises(count: count, area: type.area, price: type.price)
@@ -79,7 +89,7 @@ public struct House: Equatable, Sendable {
     public var neighbourNorthEdge: Double { southEdge + Self.neighbourDistance }
 
     public var budget: Money {
-        let area = units.count * type.area + (premises.map { $0.count * $0.area } ?? 0)
+        let area = units.count * type.area + (commerce.reduce(0) { $0 + $1.count * $1.area })
         return Money(somoni: Int64(area * type.cost))
     }
 }
@@ -93,20 +103,39 @@ public struct Unit: Identifiable, Equatable, Sendable {
     public let slot: Int
     public let slotCount: Int
     public let layoutID: String
+    public var purpose = SpacePurpose.flat
+    // Place in the house: entrance, then the order on the floor, both from one.
+    public var entrance = 1
+    public var order = 1
 
     public var id: Int { number }
 
-    static func number(parts: [HousePart], skipGroundFloor: Bool) -> [Unit] {
+    // Offices have numbers of their own: the floor and the order on it.
+    static let officeBase = 1_000_000
+    public var shownNumber: Int { purpose == .office ? number - Self.officeBase : number }
+
+    static func offices(parts: [HousePart], where isOffice: (HousePart, Int) -> Bool) -> [Unit] {
+        var counts: [Int: Int] = [:]
+        return number(parts: parts) { !isOffice($0, $1) }.map { unit in
+            counts[unit.floor, default: 0] += 1
+            return Unit(
+                number: officeBase + unit.floor * 100 + counts[unit.floor]!, part: unit.part, floor: unit.floor, side: unit.side, slot: unit.slot,
+                slotCount: unit.slotCount, layoutID: Layouts.officePrefix + unit.layoutID, purpose: .office, entrance: unit.entrance, order: unit.order
+            )
+        }
+    }
+
+    static func number(parts: [HousePart], skip: (HousePart, Int) -> Bool) -> [Unit] {
         var result: [Unit] = []
-        for part in parts where !part.sides.isEmpty {
+        for (entrance, part) in parts.filter({ !$0.sides.isEmpty }).enumerated() {
             let floors = part.isWholeHouse ? 1...1 : (part.baseFloor + 1)...part.topFloor
-            for floor in floors where !(skipGroundFloor && floor == 1) {
+            for floor in floors where !skip(part, floor) {
                 for (index, side) in part.sides.enumerated() {
                     result.append(Unit(
                         number: result.count + 1, part: part.id, floor: floor, side: side,
                         slot: part.sides[..<index].filter { $0 == side }.count,
                         slotCount: part.sides.filter { $0 == side }.count,
-                        layoutID: part.mix[index % part.mix.count]
+                        layoutID: part.mix[index % part.mix.count], entrance: entrance + 1, order: index + 1
                     ))
                 }
             }

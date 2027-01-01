@@ -103,7 +103,7 @@ public struct CashModel: Sendable {
             budget: house.budget, creditLimit: limit, ownFunds: type.ownFunds, months: months,
             lowestCash: lowest, lowestCashMonth: lowestMonth, peakDebt: peak, peakDebtMonth: peakMonth,
             interest: totalInterest, revenue: sales.income.reduce(.zero, +), costs: costs.reduce(.zero, +),
-            unitCount: house.units.count, premisesCount: house.premises?.count ?? 0
+            unitCount: house.units.count, premisesCount: house.commerce.reduce(0) { $0 + $1.count }
         )
     }
 
@@ -111,7 +111,7 @@ public struct CashModel: Sendable {
         let handover = schedule.handoverMonth
         var income = Array(repeating: Money.zero, count: handover + 1)
         var units = Array(repeating: 0, count: handover + 1), premises = units
-        let premisesCount = house.premises?.count ?? 0
+        let offers = house.commerce, premisesCount = offers.reduce(0) { $0 + $1.count }
         for month in schedule.salesStart...handover {
             let salesMonth = month - schedule.salesStart + 1
             let isSlow = risks.contains(.slowSales) && Risk.slowMonths.contains(salesMonth)
@@ -122,7 +122,12 @@ public struct CashModel: Sendable {
             premises[month] = premises[month - 1] + soldPremises
 
             var value = Money(somoni: Int64(soldUnits * house.type.area * house.type.price))
-            if let offer = house.premises { value += Money(somoni: Int64(soldPremises * offer.area * offer.price)) }
+            var first = 0
+            for offer in offers {
+                let sold = max(0, min(premises[month], first + offer.count) - max(premises[month - 1], first))
+                value += Money(somoni: Int64(sold * offer.area * offer.price))
+                first += offer.count
+            }
             value = value.scaled(Int64(99 + salesMonth), over: 100)
             guard month < handover else {
                 income[month] += value

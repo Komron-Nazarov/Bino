@@ -5,10 +5,10 @@ public struct BoardUnit: Identifiable, Equatable, Sendable {
     public let layout: Layout
     public let price: Money
     public let status: UnitStatus
+    public let area: Double
 
     public var id: Int { unit.number }
     public var rooms: Int { layout.roomCount }
-    public var area: Double { layout.area }
 }
 
 public struct UnitFilter: Equatable, Sendable {
@@ -56,16 +56,29 @@ public struct Chessboard: Sendable {
     public func units(month: Int, sold: Int, schedule: ConstructionSchedule) -> [BoardUnit] {
         let statuses = statuses(sold: sold)
         return house.units.compactMap { unit in
-            guard let layout = Layouts.layout(unit.layoutID) else { return nil }
-            return BoardUnit(
-                unit: unit, layout: layout,
-                price: Pricing.price(
-                    area: layout.area, perMetre: house.type.price, floor: unit.floor, side: unit.side, month: month,
-                    salesStart: schedule.salesStart, handover: schedule.handoverMonth
-                ),
-                status: statuses[unit.number] ?? .free
-            )
+            item(unit, perMetre: house.type.price, status: statuses[unit.number] ?? .free, month: month, schedule: schedule)
         }
+    }
+
+    // Offices are sold after the flats and the shops, floor by floor.
+    public func offices(month: Int, soldPremises: Int, schedule: ConstructionSchedule) -> [BoardUnit] {
+        let sold = soldPremises - (house.premises?.count ?? 0)
+        return house.offices.enumerated().compactMap { index, unit in
+            item(unit, perMetre: house.officePremises?.price ?? house.type.price, status: index < sold ? .sold : .free, month: month, schedule: schedule)
+        }
+    }
+
+    private func item(_ unit: Unit, perMetre: Int, status: UnitStatus, month: Int, schedule: ConstructionSchedule) -> BoardUnit? {
+        guard let layout = Layouts.layout(unit.layoutID) else { return nil }
+        let area = house.area(of: unit)
+        return BoardUnit(
+            unit: unit, layout: layout,
+            price: Pricing.price(
+                area: area, perMetre: perMetre, floor: unit.floor, side: unit.side, month: month,
+                salesStart: schedule.salesStart, handover: schedule.handoverMonth
+            ),
+            status: status, area: area
+        )
     }
 }
 

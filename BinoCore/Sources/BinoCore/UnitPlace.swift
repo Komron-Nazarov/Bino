@@ -17,8 +17,8 @@ public struct UnitPlace: Equatable, Sendable {
         }
         let isAcross = unit.side == .east || unit.side == .west
         let length = isAcross ? part.depth : part.width, reach = (isAcross ? part.width : part.depth) / 2
-        let start = part.start(of: unit.side)
-        let along = (start + (Double(unit.slot) + 0.5) / Double(unit.slotCount) * (1 - start) - 0.5) * length
+        let span = house.span(of: unit)
+        let along = ((span.lowerBound + span.upperBound) / 2 - 0.5) * length
         rotation = turn + part.rotation
         floor = unit.floor
         facade = Point(part.x, part.z) + Self.turned(Self.turned(Point(along, reach), by: turn), by: part.rotation)

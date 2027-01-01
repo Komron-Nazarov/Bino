@@ -14,6 +14,10 @@ public struct LayoutRules: Equatable, Sendable {
     // SP 54.13330.2022, 7.13: window area to floor area
     public var windowShare = (1 / 8.0)...(1 / 5.5)
 
+    // Not from the norms: below these sizes a room stops being useful.
+    public var minWidth: [RoomKind: Double] = [.bathroom: 1.5, .hall: 1.2, .storage: 0.9, .bedroom: 2.4, .living: 3, .kitchenLiving: 3, .kitchen: 2.1, .reception: 1.6, .officeKitchen: 1.8]
+    public var minOfficeArea: [RoomKind: Double] = [.workspace: 12, .meeting: 8]
+
     public static let standard = LayoutRules()
 
     public func minFlatArea(rooms: Int) -> Double {

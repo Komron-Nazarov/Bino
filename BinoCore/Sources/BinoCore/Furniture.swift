@@ -202,6 +202,23 @@ public struct Furnisher: Sendable {
         case .storage:
             place(.wardrobe, in: room)
             place(.bookcase, in: room)
+        case .workspace:
+            let desks = max(1, min(Int(room.area / 4.5), 6))
+            for _ in 0..<desks { if let desk = place(.desk, in: room) { put(.officeChair, before: desk, gap: -0.1, in: room) } }
+            place(.bookcase, in: room, avoidsWindows: true)
+            place(.plant, in: room)
+        case .meeting:
+            if let table = placeFree(.diningTable, in: room) ?? placeFree(.roundTable, in: room) { seat(at: table, in: room) }
+            place(.tvStand, in: room, avoidsWindows: true)
+            place(.plant, in: room)
+        case .reception:
+            place(.coatRack, in: room)
+            place(.armchair, in: room)
+            place(.plant, in: room)
+        case .officeKitchen:
+            place(.kitchenRun, in: room)
+            place(.fridge, in: room)
+            if let table = placeFree(.roundTable, in: room) { seat(at: table, in: room) }
         case .stairs:
             break
         }

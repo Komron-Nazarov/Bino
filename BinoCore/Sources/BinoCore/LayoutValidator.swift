@@ -80,7 +80,7 @@ public struct LayoutValidator: Sendable {
         case .living, .kitchenLiving: roomCount == 1 ? rules.minCommonRoomInOneRoomFlat : rules.minCommonRoom
         case .bedroom: rules.minSingleBedroom
         case .kitchen: roomCount == 1 ? rules.minKitchenInOneRoomFlat : rules.minKitchen
-        case .bathroom, .hall, .storage, .stairs: 0
+        case .bathroom, .hall, .storage, .stairs, .workspace, .meeting, .reception, .officeKitchen: 0
         }
     }
 

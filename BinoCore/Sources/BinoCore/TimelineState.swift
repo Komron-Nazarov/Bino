@@ -73,6 +73,10 @@ public struct ProjectPlan: Sendable {
         )
     }
 
+    public func offices(at month: Int) -> [BoardUnit] {
+        house.offices.isEmpty ? [] : board.offices(month: month, soldPremises: state(at: month).soldPremises, schedule: schedule)
+    }
+
     public func units(at month: Int) -> [BoardUnit] {
         board.units(month: month, sold: state(at: month).soldUnits, schedule: schedule)
     }

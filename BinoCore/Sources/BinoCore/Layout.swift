@@ -1,10 +1,11 @@
 public enum RoomKind: String, CaseIterable, Codable, Sendable {
     case kitchenLiving, living, kitchen, bedroom, bathroom, hall, storage, stairs
+    case workspace, meeting, reception, officeKitchen
 
     public var isHabitable: Bool {
         switch self {
         case .kitchenLiving, .living, .kitchen, .bedroom: true
-        case .bathroom, .hall, .storage, .stairs: false
+        case .bathroom, .hall, .storage, .stairs, .workspace, .meeting, .reception, .officeKitchen: false
         }
     }
 }
@@ -90,7 +91,9 @@ public struct Layout: Identifiable, Equatable, Sendable {
 public enum Layouts {
     public static let all: [Layout] = [one36, two49, two55, three72, four110, house150, villa320]
 
-    public static func layout(_ id: String) -> Layout? { all.first { $0.id == id } }
+    private static let offices = Dictionary(uniqueKeysWithValues: all.compactMap(office).map { ($0.id, $0) })
+
+    public static func layout(_ id: String) -> Layout? { all.first { $0.id == id } ?? offices[id] }
 
     public static let one36 = Layout(id: "1k-36", title: "1к-36", roomCount: 1, levels: [
         LayoutLevel(

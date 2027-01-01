@@ -327,7 +327,7 @@ public struct PlanGraph: Equatable, Codable, Sendable {
         return run
     }
 
-    private mutating func settle(after before: [PlanRoom]) {
+    mutating func settle(after before: [PlanRoom]) {
         for index in openings.indices {
             guard let wall = wall(openings[index].wall) else { continue }
             let length = segment(wall).length

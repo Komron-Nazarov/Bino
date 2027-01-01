@@ -22,7 +22,7 @@ public struct UnitFilter: Equatable, Sendable {
 
     public func matches(_ item: BoardUnit) -> Bool {
         (rooms.isEmpty || rooms.contains(item.rooms))
-            && (sides.isEmpty || sides.contains(item.unit.side))
+            && (sides.isEmpty || sides.contains(item.unit.facing))
             && (floors?.contains(item.unit.floor) ?? true)
             && (maxPrice.map { item.price <= $0 } ?? true)
             && (!onlyFree || item.status == .free)
@@ -74,7 +74,7 @@ public struct Chessboard: Sendable {
         return BoardUnit(
             unit: unit, layout: layout,
             price: Pricing.price(
-                area: area, perMetre: perMetre, floor: unit.floor, side: unit.side, month: month,
+                area: area, perMetre: perMetre, floor: unit.floor, side: unit.facing, month: month,
                 salesStart: schedule.salesStart, handover: schedule.handoverMonth
             ),
             status: status, area: area

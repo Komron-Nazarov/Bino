@@ -2,6 +2,7 @@ public enum Catalog {
     private static let twoByTwo: [Side] = [.south, .south, .north, .north]
     private static let slabMix = ["2k-49", "2k-55", "1k-36", "3k-72", "2k-49", "2k-55", "1k-36", "3k-72"]
 
+    // The twelve houses of the specification.
     public static let all: [HouseType] = [
         HouseType(
             id: "tower", name: "Точечная башня", summary: "Восьмигранник с кольцевыми балконами",
@@ -129,5 +130,44 @@ public enum Catalog {
         )
     ]
 
-    public static func type(_ id: String) -> HouseType? { all.first { $0.id == id } }
+    // Newer houses of glass. Areas, prices and terms are demo data.
+    public static let glass: [HouseType] = [
+        HouseType(
+            id: "skyscraper", name: "Стеклянный небоскрёб", summary: "Сплошное стекло, 100 этажей и светящаяся вершина",
+            floors: .adjustable(40...100), sections: nil,
+            arrangement: .stack(Stack(
+                size: 40, floors: 100, lobby: 3, officeShare: 0.2, sides: aroundEight,
+                mix: ["3k-72", "2k-55", "3k-72", "3k-72", "3k-72", "2k-55", "3k-72", "3k-72"],
+                topFloors: 4, topSides: [.south, .west, .north, .east], topMix: ["4k-110"], taper: 0.996
+            )),
+            area: 69, price: 15_000, cost: 14_000, ownFunds: Money(somoni: 60_000_000), salesPace: 13,
+            premises: Premises(count: 6, area: 150, price: 22_000),
+            look: HouseLook(facade: "GlassSmoked", accent: "MetalSteel", windows: .panoramic, balconies: .none, glass: .blue),
+            allowsShops: false, officeFloors: 20
+        ),
+        HouseType(
+            id: "glassHouse", name: "Стеклянный дом", summary: "Офисы внизу и сад за стеклом на крыше",
+            floors: .adjustable(8...30), sections: nil,
+            arrangement: .row(width: 21, depth: 16, floors: [12, 9], sides: twoByTwo, mix: ["3k-72", "2k-55", "2k-55", "3k-72"]),
+            area: 63, price: 11_500, cost: 9_200, ownFunds: Money(somoni: 4_000_000), salesPace: 5, premises: nil,
+            look: HouseLook(facade: "GlassSmoked", accent: "MetalSteel", windows: .panoramic, roof: .garden, balconies: .none, glass: .clear),
+            allowsShops: true, officeFloors: 2
+        ),
+        HouseType(
+            id: "spiral", name: "Спиральная башня", summary: "Каждый этаж повёрнут: стеклянный вихрь до неба",
+            floors: .adjustable(40...80), sections: nil,
+            arrangement: .stack(Stack(
+                size: 30, floors: 60, lobby: 2, sides: [.south, .south, .west, .north, .north, .east],
+                mix: ["3k-72", "2k-55", "2k-55", "3k-72", "2k-55", "2k-55"],
+                topFloors: 3, topSides: [.south, .west, .north, .east], topMix: ["4k-110"], turn: 2.5, taper: 0.998
+            )),
+            area: 62, price: 15_000, cost: 12_500, ownFunds: Money(somoni: 20_000_000), salesPace: 8,
+            premises: Premises(count: 4, area: 120, price: 20_000),
+            look: HouseLook(facade: "GlassSmoked", accent: "MetalSteel", windows: .panoramic, balconies: .none, glass: .clear),
+            allowsShops: false
+        )
+    ]
+    private static let aroundEight: [Side] = [.south, .south, .south, .west, .north, .north, .north, .east]
+
+    public static func type(_ id: String) -> HouseType? { (all + glass).first { $0.id == id } }
 }

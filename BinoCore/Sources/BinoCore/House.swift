@@ -14,10 +14,11 @@ public struct ProjectConfig: Equatable, Codable, Sendable {
         maxFloors = type.arrangement.standardMaxFloors
         sections = type.sections?.standard
         look = type.look
+        officeFloors = type.officeFloors > 0 ? type.officeFloors : nil
     }
 }
 
-public enum PartShape: Equatable, Sendable { case box, octagon }
+public enum PartShape: Equatable, Sendable { case box, octagon, rounded }
 
 // Another block stands against this side and covers a share of it, counted from the left.
 public struct CoveredSide: Equatable, Sendable {
@@ -40,8 +41,15 @@ public struct HousePart: Identifiable, Equatable, Sendable {
     public let mix: [String]
     public let isWholeHouse: Bool
     public let covered: CoveredSide?
+    public var turn = 0.0
+    public var taper = 1.0
+    public var isGlass = false
 
     public var topFloor: Int { baseFloor + floors }
+
+    // Floors are counted from one; a twisted storey is measured in its middle.
+    public func rotation(at floor: Int) -> Double { turn == 0 ? rotation : rotation + turn * (Double(floor - baseFloor) - 0.5) }
+    public func scale(at floor: Int) -> Double { taper == 1 ? 1 : pow(taper, Double(floor - baseFloor) - 0.5) }
 
     public func start(of side: Side) -> Double { covered?.side == side ? covered?.share ?? 0 : 0 }
 }
@@ -67,10 +75,14 @@ public struct House: Equatable, Sendable {
         parts = type.arrangement.parts(
             sections: config.sections.map { min(max($0, type.sections?.range.lowerBound ?? 1), type.sections?.range.upperBound ?? $0) },
             maxFloors: config.maxFloors, rule: type.floors
-        )
+        ).map { part in
+            var part = part
+            part.isGlass = type.isGlass
+            return part
+        }
         let hasShops = config.look.shops && type.allowsShops
         borders = config.borders ?? []
-        let count = type.allowsOffices ? min(max(config.officeFloors ?? 0, 0), DemoRates.officeFloors) : 0
+        let count = min(max(config.officeFloors ?? 0, 0), type.officeChoices.last ?? 0)
         let all = parts
         let taken = Dictionary(uniqueKeysWithValues: parts.map { ($0.id, Self.officeFloors(of: $0, among: all, count: count, hasShops: hasShops)) })
         units = Unit.number(parts: parts, perEntrance: type.partsPerEntrance) { part, floor in (hasShops && floor == 1) || taken[part.id]??.contains(floor) == true }
@@ -84,6 +96,8 @@ public struct House: Equatable, Sendable {
     }
 
     public var maxFloors: Int { parts.map(\.topFloor).max() ?? 1 }
+    // One body whose zones stand on each other.
+    public var isTower: Bool { parts.first?.shape == .rounded }
     public var height: Double { Double(maxFloors) * Self.floorHeight }
     public var southEdge: Double { parts.map { $0.z + $0.depth / 2 }.max() ?? 0 }
     public var neighbourNorthEdge: Double { southEdge + Self.neighbourDistance }
@@ -107,6 +121,9 @@ public struct Unit: Identifiable, Equatable, Sendable {
     // Place in the house: entrance, then the order on the floor, both from one.
     public var entrance = 1
     public var order = 1
+    // Where the windows look when the floor is turned.
+    var turned: Side?
+    public var facing: Side { turned ?? side }
 
     public var id: Int { number }
 
@@ -120,13 +137,15 @@ public struct Unit: Identifiable, Equatable, Sendable {
             counts[unit.floor, default: 0] += 1
             return Unit(
                 number: officeBase + unit.floor * 100 + counts[unit.floor]!, part: unit.part, floor: unit.floor, side: unit.side, slot: unit.slot,
-                slotCount: unit.slotCount, layoutID: Layouts.officePrefix + unit.layoutID, purpose: .office, entrance: unit.entrance, order: unit.order
+                slotCount: unit.slotCount, layoutID: Layouts.officePrefix + unit.layoutID, purpose: .office, entrance: unit.entrance, order: unit.order,
+                turned: unit.turned
             )
         }
     }
 
     static func number(parts: [HousePart], perEntrance: Int = 1, skip: (HousePart, Int) -> Bool) -> [Unit] {
         var result: [Unit] = []
+        let isStack = parts.contains { $0.shape == .rounded }
         for (position, part) in parts.filter({ !$0.sides.isEmpty }).enumerated() {
             let floors = part.isWholeHouse ? 1...1 : (part.baseFloor + 1)...part.topFloor
             for floor in floors where !skip(part, floor) {
@@ -135,7 +154,8 @@ public struct Unit: Identifiable, Equatable, Sendable {
                         number: result.count + 1, part: part.id, floor: floor, side: side,
                         slot: part.sides[..<index].filter { $0 == side }.count,
                         slotCount: part.sides.filter { $0 == side }.count,
-                        layoutID: part.mix[index % part.mix.count], entrance: position / perEntrance + 1, order: position % perEntrance * part.sides.count + index + 1
+                        layoutID: part.mix[index % part.mix.count], entrance: isStack ? 1 : position / perEntrance + 1,
+                        order: (isStack ? 0 : position % perEntrance * part.sides.count) + index + 1, turned: part.turn == 0 ? nil : side.turned(by: part.rotation(at: floor))
                     ))
                 }
             }
@@ -147,6 +167,7 @@ public struct Unit: Identifiable, Equatable, Sendable {
 extension Arrangement {
     public var standardMaxFloors: Int {
         switch self {
+        case .stack(let stack): stack.floors
         case .octagon(_, let floors, _), .houses(_, _, let floors, _): floors
         case .row(_, _, let floors, _, _), .courtyard(_, _, let floors, _), .arc(_, _, _, let floors, _): floors.max() ?? 1
         case .corner(_, _, _, let floors, _, _), .arch(_, _, let floors, _, _, _): floors
@@ -175,6 +196,26 @@ extension Arrangement {
         switch self {
         case .octagon(let size, let floors, let mix):
             return [part(0, .octagon, width: size, depth: size, floors: height(floors), sides: around, mix: mix)]
+
+        case .stack(let stack):
+            let total = height(stack.floors), offices = Int((Double(total) * stack.officeShare).rounded(.down))
+            let main = total - stack.lobby - offices - stack.topFloors - (offices > 0 ? 2 : 1)
+            let zones: [(floors: Int, sides: [Side], mix: [String])] = [
+                (stack.lobby, [], []), (offices, stack.sides, stack.mix), (offices > 0 ? 1 : 0, [], []),
+                (main, stack.sides, stack.mix), (1, [], []), (stack.topFloors, stack.topSides, stack.topMix)
+            ]
+            var result: [HousePart] = [], base = 0
+            for zone in zones where zone.floors > 0 {
+                let size = stack.size * pow(stack.taper, Double(base))
+                var next = part(
+                    result.count, .rounded, width: size, depth: size, rotation: stack.turn * Double(base), base: base,
+                    floors: zone.floors, sides: zone.sides, mix: zone.mix
+                )
+                (next.turn, next.taper) = (stack.turn, stack.taper)
+                result.append(next)
+                base += zone.floors
+            }
+            return result
 
         case .row(let width, let depth, let floors, let sides, let mix):
             let count = sections ?? floors.count

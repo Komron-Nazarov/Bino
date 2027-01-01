@@ -16,12 +16,13 @@ public struct UnitPlace: Equatable, Sendable {
         case .west: 270
         }
         let isAcross = unit.side == .east || unit.side == .west
-        let length = isAcross ? part.depth : part.width, reach = (isAcross ? part.width : part.depth) / 2
+        let scale = part.scale(at: unit.floor), spin = part.rotation(at: unit.floor)
+        let length = (isAcross ? part.depth : part.width) * scale, reach = (isAcross ? part.width : part.depth) / 2 * scale
         let span = house.span(of: unit)
         let along = ((span.lowerBound + span.upperBound) / 2 - 0.5) * length
-        rotation = turn + part.rotation
+        rotation = turn + spin
         floor = unit.floor
-        facade = Point(part.x, part.z) + Self.turned(Self.turned(Point(along, reach), by: turn), by: part.rotation)
+        facade = Point(part.x, part.z) + Self.turned(Self.turned(Point(along, reach), by: turn), by: spin)
     }
 
     // Clockwise from north, like the sun.

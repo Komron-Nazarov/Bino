@@ -172,6 +172,9 @@ public struct FloorPlan: Equatable, Sendable {
     // Size of the whole drawing.
     public let width: Double
     public let depth: Double
+    // Degrees, counterclockwise from above.
+    public let rotation: Double
+    public let lifts: Int
 
     private static let corridorHalf = 0.9
     private static let coreWidth = 4.2
@@ -198,7 +201,7 @@ public struct FloorPlan: Equatable, Sendable {
             }
             if !far.contains(where: { $0.side == back }) { far.sort { Self.order($0.side) < Self.order($1.side) } }
         }
-        let isSingle = far.isEmpty && !isRing, band = isRing ? 4 : Self.corridorHalf
+        let isSingle = far.isEmpty && !isRing, core = Self.core(of: house, part: part), band = isRing ? core.half + 1.5 : Self.corridorHalf
         // The south row lies at positive z, the west row at negative x.
         let sign: Double = isTurned ? -1 : 1
         func depthRange(_ isNear: Bool) -> ClosedRange<Double> {
@@ -230,22 +233,30 @@ public struct FloorPlan: Equatable, Sendable {
         if isRing {
             for end in ends {
                 let isLow = end.side == .west || end.side == .north
-                found.append(Space(unit: end, box: box(isLow ? (-length / 2)...(-4.6) : 4.6...(length / 2), -band...band)))
+                found.append(Space(unit: end, box: box(isLow ? (-length / 2)...(-band - 0.6) : (band + 0.6)...(length / 2), -band...band)))
             }
         }
         (self.part, self.floor, spaces) = (part, floor, found)
         (width, depth) = isTurned ? (part.width, part.depth) : (length, part.depth)
+        (rotation, lifts) = (part.turn == 0 ? 0 : part.rotation(at: floor), core.lifts)
         if isRing {
-            corridor = box(-4.6...4.6, -band...band)
-            core = box(-3.1...3.1, -2.5...2.5)
+            corridor = box((-band - 0.6)...(band + 0.6), -band...band)
+            self.core = box((-core.half - 0.6)...(core.half + 0.6), -core.half...core.half)
         } else if isSingle {
             corridor = box((-length / 2)...(length / 2), (-across / 2)...(-across / 2 + 2 * Self.corridorHalf))
-            core = nil
+            self.core = nil
         } else {
             corridor = box((-length / 2)...(length / 2), -Self.corridorHalf...Self.corridorHalf)
             let middle = Self.gapMiddle(found, far: far, isTurned: isTurned), half = Self.coreWidth / 2
-            core = box((middle - half)...(middle + half), depthRange(false))
+            self.core = box((middle - half)...(middle + half), depthRange(false))
         }
+    }
+
+    // Taller houses need more lifts and a wider core. Demo rule: a lift for every ten floors, two at least.
+    private static func core(of house: House, part: HousePart) -> (half: Double, lifts: Int) {
+        guard part.shape == .rounded else { return (2.5, 2) }
+        let lifts = max(2, Int((Double(house.maxFloors) / 10).rounded(.up)))
+        return (min(2.5 + Double(lifts - 2) * 0.3, part.width / 2 - 8.5), lifts)
     }
 
     private static func order(_ side: Side) -> Int { side == .north || side == .west ? 0 : 1 }

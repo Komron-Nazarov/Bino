@@ -106,6 +106,21 @@ public struct PlanGraph: Equatable, Codable, Sendable {
             .filter { $0.1 <= max(reach, $0.0.width / 2) }.min { $0.1 < $1.1 }?.0
     }
 
+    // The same plan behind a glass facade: every window takes the whole wall of its room.
+    public func glazed() -> PlanGraph {
+        var result = self, seen: Set<Int> = []
+        result.openings = openings.compactMap { item in
+            guard item.kind == .window, let wall = wall(item.wall) else { return item }
+            guard seen.insert(item.wall).inserted else { return nil }
+            var wide = item
+            (wide.position, wide.width) = (0.5, max(segment(wall).length - Self.glazingEdge, item.width))
+            return wide
+        }
+        return result
+    }
+
+    private static let glazingEdge = 0.36
+
     // MARK: Editing
 
     // Moves the whole straight run the wall belongs to; walls that meet it stretch or shrink.

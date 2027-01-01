@@ -1,6 +1,6 @@
 import Foundation
 
-public enum SpacePurpose: String, CaseIterable, Codable, Sendable { case shop, office, flat }
+public enum SpacePurpose: String, CaseIterable, Codable, Sendable { case shop, office, flat, technical }
 
 extension HouseType {
     // A curved house is cut into narrow parts with one flat each; two of them share a staircase.
@@ -18,7 +18,7 @@ extension House {
     static func officeFloors(of part: HousePart, among parts: [HousePart], count: Int, hasShops: Bool) -> ClosedRange<Int>? {
         let lowest = parts.filter { !$0.sides.isEmpty }.map(\.baseFloor).min() ?? 0
         guard count > 0, !part.sides.isEmpty, !part.isWholeHouse, part.baseFloor == lowest else { return nil }
-        let first = part.baseFloor + (hasShops && part.baseFloor == 0 ? 2 : 1), last = min(first + count - 1, part.topFloor - 1)
+        let first = part.baseFloor + (hasShops && part.baseFloor == 0 ? 2 : 1), last = min(first + count - 1, part.shape == .rounded && parts.last?.id != part.id ? part.topFloor : part.topFloor - 1)
         return first <= last ? first...last : nil
     }
 
@@ -35,6 +35,7 @@ extension House {
 
     // Floors are counted from one.
     public func purpose(of part: HousePart, floor: Int) -> SpacePurpose {
+        if part.sides.isEmpty && part.baseFloor > 0 { return .technical }
         if part.sides.isEmpty || (floor == 1 && look.shops && type.allowsShops && part.baseFloor == 0) { return .shop }
         return offices.contains { $0.part == part.id && $0.floor == floor } ? .office : .flat
     }

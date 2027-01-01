@@ -211,9 +211,11 @@ final class MainViewModel {
     var selectedUnit: BoardUnit? { spaces.first { $0.unit.number == selectedNumber } }
 
     // Nothing is chosen on the first launch: a free flat above the neighbours has the best view.
+    // In a glass house the corners show two sides at once.
     func selectFirstFree() {
         let height = Double(plan.house.maxFloors) * 0.64, free = units.filter { $0.status == .free }
-        selectedNumber = (free.isEmpty ? units : free).min { abs(Double($0.unit.floor) - height) < abs(Double($1.unit.floor) - height) }?.unit.number
+        let choice = free.isEmpty ? units : free, corners = type.isGlass ? choice.filter { !plan.house.openEdges(of: $0.unit).isEmpty } : []
+        selectedNumber = (corners.isEmpty ? choice : corners).min { abs(Double($0.unit.floor) - height) < abs(Double($1.unit.floor) - height) }?.unit.number
     }
 
     // MARK: Comparing
@@ -240,7 +242,7 @@ final class MainViewModel {
 
     func winterSun(_ unit: BinoCore.Unit) -> Int {
         let date = date(.december)
-        return Insolation.minutes(year: date.year, month: date.month, day: date.day, facadeAzimuth: azimuth(unit), floor: unit.floor)
+        return Insolation.minutes(year: date.year, month: date.month, day: date.day, azimuths: plan.house.windowAzimuths(of: unit), floor: unit.floor)
     }
 
     var apartmentKey: String { selectedNumber.flatMap(plan.house.space).map { ApartmentViewModel.key($0, typeID: config.typeID) } ?? "" }
@@ -267,7 +269,7 @@ final class MainViewModel {
         case .plan: .plan
         case .view: .window(floor: apartment.viewFloor)
         }
-        return InteriorInput(unit: number, plan: apartment.plan, level: apartment.level, ceiling: apartment.layout.ceiling, view: view, isGlass: type.isGlass)
+        return InteriorInput(unit: number, plan: apartment.plan, level: apartment.level, ceiling: apartment.layout.ceiling, view: view, isGlass: type.isGlass, openEdges: apartment.openEdges)
     }
 
     // MARK: Sun in the flat
@@ -304,18 +306,16 @@ final class MainViewModel {
 
     func isDark(_ apartment: ApartmentViewModel) -> Bool { sun(apartment).elevation <= 2 }
 
-    private func azimuth(_ unit: BinoCore.Unit) -> Double { UnitPlace(unit, in: plan.house)?.azimuth ?? unit.side.azimuth }
-
     func isSunInWindow(_ apartment: ApartmentViewModel) -> Bool {
         guard let unit = apartment.unit else { return false }
-        return Insolation.isLit(sun(apartment), facadeAzimuth: azimuth(unit), floor: unit.floor + apartment.level)
+        return Insolation.isLit(sun(apartment), azimuths: plan.house.windowAzimuths(of: unit), floor: unit.floor + apartment.level)
     }
 
     func sunMinutes(_ apartment: ApartmentViewModel) -> Int {
         guard let unit = apartment.unit else { return 0 }
         let date = date(apartment.sunDay)
         return Insolation.minutes(
-            year: date.year, month: date.month, day: date.day, facadeAzimuth: azimuth(unit), floor: unit.floor + apartment.level
+            year: date.year, month: date.month, day: date.day, azimuths: plan.house.windowAzimuths(of: unit), floor: unit.floor + apartment.level
         )
     }
 
@@ -325,7 +325,7 @@ final class MainViewModel {
         let date = date(.december)
         func minutes(hasNeighbour: Bool) -> Int {
             Insolation.minutes(
-                year: date.year, month: date.month, day: date.day, facadeAzimuth: azimuth(unit), floor: apartment.viewFloor, hasNeighbour: hasNeighbour
+                year: date.year, month: date.month, day: date.day, azimuths: plan.house.windowAzimuths(of: unit), floor: apartment.viewFloor, hasNeighbour: hasNeighbour
             )
         }
         return Strings.Apartment.winterSun(minutes(hasNeighbour: true), open: minutes(hasNeighbour: false))

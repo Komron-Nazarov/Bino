@@ -119,8 +119,8 @@ struct FlatLevel: Equatable, Codable {
 
 extension FlatLevel {
     // Furniture follows the walls: the standard set is placed again, other pieces step aside or leave.
-    mutating func settle(after old: FlatLevel) {
-        guard old.items != FlatStager.furnish(old.graph) else { return items = FlatStager.furnish(graph) }
+    mutating func settle(after old: FlatLevel, open: Set<PlanEdge>) {
+        guard old.items != FlatStager.furnish(old.graph, open: open) else { return items = FlatStager.furnish(graph, open: open) }
         let steps = (1...24).flatMap { [Double($0), -Double($0)] }.map { $0 * PlanGraph.grid }
         for item in items where !graph.placementIssues(item, among: items).isEmpty && old.graph.placementIssues(item, among: old.items).isEmpty {
             guard let index = items.firstIndex(where: { $0.id == item.id }) else { continue }
@@ -182,29 +182,31 @@ struct FlatPlan: Equatable, Codable {
         if let room, part != .fabric { roomFinishes.append(RoomFinish(level: level, point: room.label, part: part, id: id)) } else { finishes[keyPath: part.path] = id }
     }
 
-    init(layout: Layout) {
+    init(layout: Layout, open: Set<PlanEdge> = []) {
         levels = layout.levels.map { level in
             let graph = PlanGraph(level: level)
-            return FlatLevel(graph: graph, items: FlatStager.furnish(graph))
+            return FlatLevel(graph: graph, items: FlatStager.furnish(graph, open: open))
         }
     }
 
     // Keeps the plan inside the walls that the house gives it.
-    mutating func fit(_ layout: Layout, sides new: FlatSides) {
+    mutating func fit(_ layout: Layout, sides new: FlatSides, open: Set<PlanEdge>) {
         for index in levels.indices where layout.levels.indices.contains(index) {
             let old = levels[index], outline = PlanGraph(level: layout.levels[index]), low = outline.bounds.min, high = outline.bounds.max
             let depth = high.z - low.z, width = high.x - low.x + (sides.left + sides.right) / depth, now = old.graph.bounds
             if abs(old.graph.depth - depth) > 0.01 || abs(now.max.x - now.min.x - width) > 0.01 { levels[index].graph.scale(width: width, depth: depth) }
             for edge in PlanEdge.allCases { levels[index].graph.moveSide(edge, by: (new[edge] - sides[edge]) / depth) }
-            if levels[index].graph != old.graph { levels[index].settle(after: old) }
+            if levels[index].graph != old.graph { levels[index].settle(after: old, open: open) }
         }
         sides = new
     }
 
     // Flats saved with the untouched standard set get the new one.
-    mutating func restage() {
-        for index in levels.indices where levels[index].items == Furnisher.furnish(levels[index].graph) {
-            levels[index].items = FlatStager.furnish(levels[index].graph)
+    mutating func restage(open: Set<PlanEdge>) {
+        for index in levels.indices {
+            let graph = levels[index].graph, items = levels[index].items
+            guard items == Furnisher.furnish(graph) || !open.isEmpty && items == FlatStager.furnish(graph) else { continue }
+            levels[index].items = FlatStager.furnish(graph, open: open)
         }
     }
 }
@@ -242,6 +244,10 @@ final class ApartmentViewModel {
 
     private(set) var unit: BinoCore.Unit?
     private(set) var house: House?
+    // Glass side walls of a corner flat.
+    var openEdges: Set<PlanEdge> { unit.flatMap { house?.openEdges(of: $0) } ?? [] }
+    // The plan with all the glass of the house.
+    var shownGraph: PlanGraph { house?.type.isGlass == true ? graph.glazed(openEdges) : graph }
     // Common walls after the last finished step.
     private(set) var sharedSides = FlatSides()
     private(set) var limits: [PlanEdge: BorderLimit] = [:]
@@ -305,9 +311,9 @@ final class ApartmentViewModel {
         selection = nil
         tool = .select
         undoManager.removeAllActions()
-        plan = saved(unit, typeID: typeID) ?? FlatPlan(layout: layout)
-        plan.restage()
-        plan.fit(layout, sides: FlatSides(unit, in: house))
+        plan = saved(unit, typeID: typeID) ?? FlatPlan(layout: layout, open: openEdges)
+        plan.restage(open: openEdges)
+        plan.fit(layout, sides: FlatSides(unit, in: house), open: openEdges)
         #if DEBUG
         // -scope house|floor opens the plans, -edit YES starts the changes.
         if let wanted = UserDefaults.standard.string(forKey: "scope").flatMap(PlanScope.init) { scope = wanted }
@@ -361,8 +367,9 @@ final class ApartmentViewModel {
     func plan(of unit: BinoCore.Unit) -> FlatPlan? {
         guard unit.number != self.unit?.number else { return plan }
         guard let house, let layout = Layouts.layout(unit.layoutID) else { return nil }
-        var plan = saved(unit, typeID: house.type.id) ?? FlatPlan(layout: layout)
-        plan.fit(layout, sides: FlatSides(unit, in: house))
+        let open = house.openEdges(of: unit)
+        var plan = saved(unit, typeID: house.type.id) ?? FlatPlan(layout: layout, open: open)
+        plan.fit(layout, sides: FlatSides(unit, in: house), open: open)
         return plan
     }
 
@@ -371,7 +378,7 @@ final class ApartmentViewModel {
         self.house = house
         guard let unit, house.space(unit.number) == unit else { return }
         let sides = FlatSides(unit, in: house)
-        if sides != plan.sides { plan.fit(layout, sides: sides) }
+        if sides != plan.sides { plan.fit(layout, sides: sides, open: openEdges) }
         refresh()
     }
 
@@ -471,7 +478,7 @@ final class ApartmentViewModel {
     func endDrag() {
         guard let old = beforeDrag else { return }
         beforeDrag = nil
-        if plan.sides != old.sides { plan.levels[0].settle(after: old.levels[0]) }
+        if plan.sides != old.sides { plan.levels[0].settle(after: old.levels[0], open: openEdges) }
         commit(from: old)
     }
 
@@ -608,12 +615,12 @@ final class ApartmentViewModel {
     func usePreset(_ layout: Layout) {
         let old = plan
         level = 0
-        change {
-            $0 = FlatPlan(layout: layout)
+        change { [openEdges] in
+            $0 = FlatPlan(layout: layout, open: openEdges)
             for index in $0.levels.indices where old.levels.indices.contains(index) {
                 let (low, high) = old.levels[index].graph.bounds
                 $0.levels[index].graph.scale(width: high.x - low.x, depth: high.z - low.z)
-                $0.levels[index].items = FlatStager.furnish($0.levels[index].graph)
+                $0.levels[index].items = FlatStager.furnish($0.levels[index].graph, open: openEdges)
             }
             ($0.finishes, $0.sides) = (old.finishes, old.sides)
         }
@@ -693,18 +700,18 @@ final class ApartmentViewModel {
     }
 
     func furnish() {
-        change { [level] in
+        change { [level, openEdges] in
             let graph = $0.levels[level].graph
-            $0.levels[level].items = FlatStager.furnish(graph)
+            $0.levels[level].items = FlatStager.furnish(graph, open: openEdges)
         }
     }
     func clearFurniture() { change { [level] in $0.levels[level].items = [] } }
     func reset() {
         level = 0
-        change { [layout] in
+        change { [layout, openEdges] in
             let sides = $0.sides
-            $0 = FlatPlan(layout: layout)
-            $0.fit(layout, sides: sides)
+            $0 = FlatPlan(layout: layout, open: openEdges)
+            $0.fit(layout, sides: sides, open: openEdges)
         }
     }
 }

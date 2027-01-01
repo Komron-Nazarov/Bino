@@ -220,7 +220,7 @@ struct FloorPlanView: View {
 
     // Inner walls and windows, turned to the side the flat looks at.
     private func drawRooms(_ space: FloorPlan.Space, _ map: Map, _ context: GraphicsContext) {
-        guard let graph = apartment.plan(of: space.unit)?.levels.first.map({ model.type.isGlass ? $0.graph.glazed() : $0.graph }) else { return }
+        guard let graph = apartment.plan(of: space.unit)?.levels.first.map({ model.type.isGlass ? $0.graph.glazed(model.plan.house.openEdges(of: space.unit)) : $0.graph }) else { return }
         let (low, high) = graph.bounds, size = (x: high.x - low.x, z: high.z - low.z), box = space.box
         let across = space.unit.side == .west || space.unit.side == .east
         let room = (x: box.x.upperBound - box.x.lowerBound, z: box.z.upperBound - box.z.lowerBound)

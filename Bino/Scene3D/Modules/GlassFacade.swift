@@ -43,14 +43,26 @@ struct GlassFacade {
         return Face(origin: a, right: right, normal: cross(right, Vector(0, 1, 0)), width: length(b - a))
     }
 
-    // The glass of one flat as a line of panel corners. Flats at the ends take half of a side that has no flats of its own.
-    static func strip(sides: [[Vector]], flats: [Int], side: Int, slot: Int, range: Range<Int>? = nil) -> [Vector] {
+    // The glass of one flat as a line of panel corners. Flats at the corners go round them.
+    static func strip(sides: [[Vector]], flats: [Int], corner: Float, side: Int, slot: Int, range: Range<Int>? = nil) -> [Vector] {
         let line = sides[side], panels = line.count - 1, count = max(flats[side], 1)
-        let own = range ?? (slot * panels / count)..<((slot + 1) * panels / count)
-        var result = Array(line[own.lowerBound...own.upperBound])
         let next = (side + 1) % 4, last = (side + 3) % 4
-        if slot == count - 1, flats[next] == 0 { result += sides[next][1...((sides[next].count - 1) / 2)] }
-        if slot == 0, flats[last] == 0 { result = sides[last][((sides[last].count - 1) / 2)..<(sides[last].count - 1)] + result }
+        // One flat on each side: every one takes the corner on its left. Otherwise the rows in front and behind take all four.
+        let isWheel = flats.allSatisfy { $0 == 1 }
+        func cut(_ side: Int) -> Int {
+            let panels = sides[side].count - 1
+            return flats[side] == 0 ? panels / 2 : min(max(Int((Float(panels) * corner).rounded()), 1), (panels - 1) / 2)
+        }
+        func gives(_ side: Int) -> Bool { flats[side] == 0 || flats[side] > 0 && (isWheel || side % 2 == 1) }
+        var own = range ?? (slot * panels / count)..<((slot + 1) * panels / count)
+        if gives(side) { own = (isWheel ? 0 : cut(side))..<(panels - cut(side)) }
+        var result = Array(line[own.lowerBound...own.upperBound])
+        guard isWheel || side % 2 == 0 else { return result }
+        if slot == count - 1, !isWheel, gives(next) { result += sides[next][1...cut(next)] }
+        if slot == 0, gives(last) {
+            let end = sides[last].count - 1
+            result = sides[last][(flats[last] == 0 ? end / 2 : end - cut(last))..<end] + result
+        }
         return result
     }
 
@@ -78,9 +90,9 @@ struct GlassFacade {
         case .shop: if key.variant == 0 { addLobby(sides, to: &meshes) }
         case .lower: break
         default:
-            for (side, count) in key.flats.enumerated() {
+            for (side, count) in key.flats.enumerated() where count > 0 {
                 for slot in 0..<count {
-                    for room in Self.rooms(along: Self.strip(sides: sides, flats: key.flats, side: side, slot: slot), seed: side * 7 + slot * 3 + key.variant * 5, isOffice: key.isOffice) {
+                    for room in Self.rooms(along: Self.strip(sides: sides, flats: key.flats, corner: key.corner, side: side, slot: slot), seed: side * 7 + slot * 3 + key.variant * 5, isOffice: key.isOffice) {
                         room.add(to: &meshes[.room, default: MeshWriter()], isFlat: !key.isNear)
                     }
                 }

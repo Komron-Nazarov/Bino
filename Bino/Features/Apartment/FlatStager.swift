@@ -6,15 +6,17 @@ struct FlatStager {
     private enum Side { case west, east, north, south }
 
     private let graph: PlanGraph
+    // Glass side walls of a corner flat; tall things stand away from them.
+    private let open: Set<PlanEdge>
     private var items: [PlacedItem] = []
 
-    static func furnish(_ graph: PlanGraph) -> [PlacedItem] {
-        var stager = FlatStager(graph: graph)
+    static func furnish(_ graph: PlanGraph, open: Set<PlanEdge> = []) -> [PlacedItem] {
+        var stager = FlatStager(graph: graph, open: open)
         stager.fill()
         return stager.items
     }
 
-    private init(graph: PlanGraph) { self.graph = graph }
+    private init(graph: PlanGraph, open: Set<PlanEdge>) { (self.graph, self.open) = (graph, open) }
 
     private mutating func fill() {
         let rooms = graph.rooms(), standard = Furnisher.furnish(graph)
@@ -41,31 +43,31 @@ struct FlatStager {
     }
 
     private mutating func kitchenLiving(_ room: PlanRoom) -> Bool {
-        let middle = centre(room)
-        guard let run = stand(.kitchenRun, .west, at: middle.z, room) else { return false }
-        let island = Point(run.position.x + 1.62, run.position.z)
-        guard add(.kitchenIsland, island, 90) else { return false }
-        for shift in [-0.38, 0.38] { add(.barStool, island + Point(0.62, shift), -90) }
-        guard let sofa = stand(.sofa, .east, at: middle.z + 0.25, room) else { return false }
+        let middle = centre(room), wall = solid(.west, room), front: Double = wall == .west ? 1 : -1
+        guard let run = stand(.kitchenRun, wall, at: middle.z, room) else { return false }
+        let island = Point(run.position.x + front * 1.62, run.position.z)
+        guard add(.kitchenIsland, island, front * 90) else { return false }
+        for shift in [-0.38, 0.38] { add(.barStool, island + Point(front * 0.62, shift), front * -90) }
+        guard let sofa = stand(.sofa, other(wall), at: middle.z + 0.25, room) else { return false }
         lounge(before: sofa, gap: 0.3, room)
-        corner(.plant, .east, room)
+        corner(.plant, other(wall), room)
         return true
     }
 
     private mutating func living(_ room: PlanRoom) -> Bool {
-        let middle = centre(room)
-        guard let sofa = stand(.sofa, .east, at: middle.z + 0.25, room), stand(.tvStand, .west, at: sofa.position.z, room) != nil else { return false }
+        let middle = centre(room), wall = solid(.west, room)
+        guard let sofa = stand(.sofa, other(wall), at: middle.z + 0.25, room), stand(.tvStand, wall, at: sofa.position.z, room) != nil else { return false }
         lounge(before: sofa, gap: 0.4, room)
-        corner(.plant, .west, room)
-        corner(.floorLamp, .east, room)
+        corner(.plant, wall, room)
+        corner(.floorLamp, other(wall), room)
         stand(.bookcase, .north, at: middle.x - 1, room)
         return true
     }
 
     private mutating func kitchen(_ room: PlanRoom) -> Bool {
-        let middle = centre(room)
-        guard stand(.kitchenRun, .east, at: middle.z, room) != nil else { return false }
-        let table = Point(box(room).x.lowerBound + 0.75, middle.z + 0.55)
+        let middle = centre(room), wall = solid(.east, room)
+        guard stand(.kitchenRun, wall, at: middle.z, room) != nil else { return false }
+        let table = Point(wall == .east ? box(room).x.lowerBound + 0.75 : box(room).x.upperBound - 0.75, middle.z + 0.55)
         if add(.roundTable, table, 0) {
             add(.chair, table + Point(0, 0.74), 180)
             add(.chair, table + Point(0, -0.74), 0)
@@ -75,7 +77,8 @@ struct FlatStager {
 
     private mutating func bedroom(_ room: PlanRoom) -> Bool {
         let middle = centre(room)
-        for side in [Side.west, .east] {
+        let wall = solid(.west, room)
+        for side in [wall, other(wall)] {
             let before = items
             if let bed = stand(.doubleBed, side, at: middle.z + 0.3, room) {
                 let front: Double = side == .west ? 1 : -1, back = bed.position.x - front * 0.83
@@ -133,14 +136,15 @@ struct FlatStager {
         for z in isLong ? [-1.05, -0.35, 0.35, 1.05] : [-0.35, 0.35] {
             for side in [-1.0, 1] { add(.chair, middle + Point(side * 0.68, z), side * -90) }
         }
-        if stand(.tvStand, .east, at: middle.z, room) == nil { stand(.tvStand, .north, at: middle.x, room) }
+        if stand(.tvStand, solid(.east, room), at: middle.z, room) == nil { stand(.tvStand, .north, at: middle.x, room) }
         corner(.plant, .east, room)
         return true
     }
 
     private mutating func reception(_ room: PlanRoom) -> Bool {
         let box = box(room), middle = centre(room)
-        for side in [Side.west, .east] where stand(.coatRack, side, at: middle.z, room) != nil { break }
+        let wall = solid(.west, room)
+        for side in [wall, other(wall)] where stand(.coatRack, side, at: middle.z, room) != nil { break }
         for x in [box.x.upperBound - 0.6, box.x.lowerBound + 0.6] where stand(.armchair, .south, at: x, room) != nil { break }
         stand(.plant, .north, at: box.x.upperBound - 0.4, room)
         return true
@@ -149,7 +153,7 @@ struct FlatStager {
     private mutating func officeKitchen(_ room: PlanRoom) -> Bool {
         let box = box(room), middle = centre(room)
         // A small kitchen takes single pieces instead of the long run.
-        if stand(.kitchenRun, .west, at: middle.z, room) == nil, stand(.kitchenRun, .north, at: middle.x, room) == nil {
+        if stand(.kitchenRun, solid(.west, room), at: middle.z, room) == nil, stand(.kitchenRun, .north, at: middle.x, room) == nil {
             for (kind, x) in [(FurnitureKind.fridge, 0.45), (.stove, 1.1), (.sink, 1.75)] { stand(kind, .north, at: box.x.lowerBound + x, room) }
         }
         let table = Point(box.x.upperBound - 0.75, box.z.upperBound - 0.75)
@@ -164,8 +168,9 @@ struct FlatStager {
 
     private mutating func storage(_ room: PlanRoom) -> Bool {
         let box = box(room), middle = centre(room), door = door(of: room) ?? middle
-        let isWest = door.x < middle.x
-        guard door.x < box.x.lowerBound + 0.3 || door.x > box.x.upperBound - 0.3, stand(.bookcase, isWest ? .east : .west, at: door.z, room) != nil else { return false }
+        let isWest = door.x < middle.x, far = isWest ? Side.east : .west
+        if far != solid(far, room) { return stand(.bookcase, .north, at: middle.x, room) != nil }
+        guard door.x < box.x.lowerBound + 0.3 || door.x > box.x.upperBound - 0.3, stand(.bookcase, far, at: door.z, room) != nil else { return false }
         stand(.washer, .north, at: middle.x, room)
         stand(.dresser, .south, at: middle.x, room)
         return true
@@ -190,6 +195,15 @@ struct FlatStager {
         let x = room.corners.map(\.x), z = room.corners.map(\.z)
         return ((x.min() ?? 0)...(x.max() ?? 0), (z.min() ?? 0)...(z.max() ?? 0))
     }
+
+    // The wanted side wall, or the opposite one when the wanted is glass.
+    private func solid(_ side: Side, _ room: PlanRoom) -> Side {
+        let x = box(room).x, all = graph.bounds
+        let isGlass = side == .west ? open.contains(.left) && x.lowerBound < all.min.x + 0.01 : open.contains(.right) && x.upperBound > all.max.x - 0.01
+        return isGlass ? other(side) : side
+    }
+
+    private func other(_ side: Side) -> Side { side == .west ? .east : .west }
 
     private func centre(_ room: PlanRoom) -> Point {
         let box = box(room)

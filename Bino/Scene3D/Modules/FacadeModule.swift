@@ -23,7 +23,9 @@ struct StoreyKey: Hashable {
     // Four storeys alternate, so rooms and balconies differ.
     var variant = 0
     // Glass houses only: flats on each side and whether the storey is close enough to show its rooms.
+    // A side without flats is divided between its neighbours; a closed one counts as minus one.
     var flats: [Int] = []
+    var corner: Float = 0.5
     var isOffice = false
     var isNear = true
 

@@ -40,13 +40,18 @@ struct UnitWindows {
         let side = Self.faceIndex(unit.side), count = sides[side].count - 1, span = house.span(of: unit)
         func edge(_ share: Double, _ edge: PlanEdge, _ standard: Int) -> Int { house.gain(of: unit, at: edge) == 0 ? standard : min(max(Int((share * Double(count)).rounded()), 0), count) }
         let low = edge(span.lowerBound, .left, unit.slot * count / unit.slotCount), high = edge(span.upperBound, .right, (unit.slot + 1) * count / unit.slotCount)
-        return (GlassFacade.strip(sides: sides, flats: Self.flats(part), side: side, slot: unit.slot, range: min(low, count - 1)..<max(high, low + 1)), part)
+        return (GlassFacade.strip(sides: sides, flats: Self.flats(part, floor: unit.floor, house: house), corner: Float(house.cornerShare(of: part)), side: side, slot: unit.slot, range: min(low, count - 1)..<max(high, low + 1)), part)
     }
 
     // The same order of rooms as in the storey behind.
     static func seed(_ unit: BinoCore.Unit) -> Int { faceIndex(unit.side) * 7 + unit.slot * 3 + HouseAssembly.variant(unit.floor - 1) * 5 }
 
-    static func flats(_ part: HousePart) -> [Int] { [Side.south, .east, .north, .west].map { side in part.sides.count { $0 == side } } }
+    static func flats(_ part: HousePart, floor: Int, house: House) -> [Int] {
+        [Side.south, .east, .north, .west].map { side in
+            let count = part.sides.count { $0 == side }
+            return count == 0 && !house.isOpen(side, of: part, floor: floor) ? -1 : count
+        }
+    }
 
     private func bays(of unit: BinoCore.Unit, in part: HousePart, faces: [Face]) -> [(face: Int, bay: Int)] {
         guard part.shape == .octagon else {

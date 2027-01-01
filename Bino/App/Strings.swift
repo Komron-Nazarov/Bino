@@ -163,6 +163,8 @@ enum Strings {
 
     static func rooms(_ count: Int) -> String { Formats.counted(count, "комната", "комнаты", "комнат") }
 
+    static func sides(_ sides: [Side]) -> String { sides.map(side).joined(separator: " и ") }
+
     static func side(_ side: Side) -> String {
         switch side {
         case .south: "юг"
@@ -443,7 +445,7 @@ enum Strings {
         static let shareNote = "На снимке то, что сейчас на экране. Карточка уходит только туда, куда вы её отправите"
 
         static func view(_ floor: Int) -> String { "Вид с \(floor) этажа" }
-        static func windows(_ side: Side) -> String { "окна на \(Strings.side(side))" }
+        static func windows(_ sides: [Side]) -> String { "окна на \(Strings.sides(sides))" }
     }
 
     enum Compare {

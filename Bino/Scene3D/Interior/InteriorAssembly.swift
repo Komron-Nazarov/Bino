@@ -21,6 +21,9 @@ struct InteriorInput: Equatable {
     var view: View
     // Behind a glass facade every outer wall is a window.
     var isGlass = false
+    var openEdges: Set<PlanEdge> = []
+
+    func shown(_ graph: PlanGraph) -> PlanGraph { isGlass ? graph.glazed(openEdges) : graph }
 }
 
 // One flat with its walls, doors, furniture and lamps, standing at its real place in the house.
@@ -61,8 +64,9 @@ final class InteriorAssembly {
 
     func update(_ input: InteriorInput, isEvening evening: Bool, daylight: Float = 1, hasMirrors: Bool = false) throws {
         let level = input.plan.levels[min(input.level, input.plan.levels.count - 1)]
-        if applied?.level != input.level || graph != level.graph || baths(applied?.plan) != baths(input.plan) {
-            graph = level.graph
+        let wanted = input.shown(level.graph)
+        if applied?.level != input.level || graph != wanted || baths(applied?.plan) != baths(input.plan) {
+            graph = wanted
             bounds = graph.bounds
             try rebuild(input)
             isEvening = nil
@@ -253,7 +257,7 @@ final class InteriorAssembly {
         painted = []
         doors.removeAll()
         lamp = nil
-        let rooms = RoomShell(graph: input.isGlass ? graph.glazed() : graph, isGlass: input.isGlass, ceiling: input.ceiling, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items)
+        let rooms = RoomShell(graph: graph, isGlass: input.isGlass, ceiling: input.ceiling, items: input.plan.levels[min(input.level, input.plan.levels.count - 1)].items)
         let shapes = graph.rooms()
         func body(_ mesh: MeshResource, _ surface: RoomSurface) -> ModelEntity {
             guard case .paint(let part, let number) = surface else { return ModelEntity(mesh: mesh, materials: [material(surface)]) }
@@ -293,15 +297,15 @@ final class InteriorAssembly {
             lights.addChild(light)
         }
         // Daylight comes in from the windows, so the far end of a room is darker.
-        for window in graph.openings.filter({ $0.kind == .window }).prefix(4) {
+        for window in graph.openings.filter({ $0.kind == .window }).prefix(input.isGlass ? 5 : 4) {
             guard let wall = graph.wall(window.wall), let centre = graph.centre(of: window) else { continue }
             let line = graph.segment(wall), side = Point(-line.direction.z, line.direction.x)
             let inwards = shapes.contains { $0.contains(centre + side * 0.4) } ? side : side * -1
-            let light = Entity(), from = centre + inwards * 0.12
+            let light = Entity(), from = centre + inwards * 0.12, power = 42_000 * Float(input.isGlass ? min(window.width, 1.7) : window.width)
             light.components.set(SpotLightComponent(
-                color: SceneColors.duskLight.mixed(with: .white, 0.72), intensity: 42_000 * Float(window.width), innerAngleInDegrees: 60, outerAngleInDegrees: 88, attenuationRadius: 9
+                color: SceneColors.duskLight.mixed(with: .white, 0.72), intensity: power, innerAngleInDegrees: 60, outerAngleInDegrees: 88, attenuationRadius: 9
             ))
-            light.name = "\(42_000 * Float(window.width))"
+            light.name = "\(power)"
             let start = Vector(Float(from.x), Float(input.ceiling) * 0.62, Float(from.z)), aim = centre + inwards * 3
             light.look(at: Vector(Float(aim.x), 0.7, Float(aim.z)), from: start, relativeTo: nil)
             days.addChild(light)

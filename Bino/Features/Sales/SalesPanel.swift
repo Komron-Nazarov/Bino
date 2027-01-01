@@ -89,7 +89,7 @@ struct UnitCard: View {
                     .font(Typography.number)
                 Text(Strings.Sales.place(item.unit, in: model.plan.house).capitalizedFirst)
                     .font(Typography.detail)
-                Text("\(Strings.Sales.kind(item)) · \(Strings.side(item.unit.facing))")
+                Text("\(Strings.Sales.kind(item)) · \(Strings.sides(model.plan.house.windowSides(of: item.unit)))")
                     .font(Typography.detail)
                 Label(status, systemImage: item.status.symbol)
                     .font(Typography.detail)

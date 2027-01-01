@@ -259,7 +259,8 @@ final class HouseAssembly {
         guard !isBare else { return key }
         // The hall is as high as all its floors together.
         (key.tone, key.variant) = isHall ? (part.sides.isEmpty ? part.floors : 1, floor - part.baseFloor) : (0, purpose == .technical ? 0 : variant(floor))
-        (key.flats, key.isOffice) = (isHall || purpose == .technical ? [] : UnitWindows.flats(part), purpose == .office)
+        (key.flats, key.isOffice) = (isHall || purpose == .technical ? [] : UnitWindows.flats(part, floor: floor + 1, house: house), purpose == .office)
+        key.corner = Float(house.cornerShare(of: part))
         return key
     }
 

@@ -128,7 +128,9 @@ final class SceneController {
     private func window(of number: Int, _ house: House) -> (centre: Vector, yaw: Float)? {
         guard let unit = house.space(number) else { return nil }
         let panes = UnitWindows(house: house).panes(of: unit)
-        guard let pane = panes.first else { return nil }
+        // Corner flats of a glass house are entered through the main side.
+        let main = UnitPlace(unit, in: house).map { Float($0.rotation) * .pi / 180 } ?? 0, front = Vector(sin(main), 0, cos(main))
+        guard let pane = house.type.isGlass ? panes.max(by: { dot($0.face.normal, front) < dot($1.face.normal, front) }) : panes.first else { return nil }
         return (pane.face.point((pane.u.lowerBound + pane.u.upperBound) / 2, FacadeModule.height / 2), atan2(pane.face.normal.x, pane.face.normal.z))
     }
 

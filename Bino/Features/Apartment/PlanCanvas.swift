@@ -143,7 +143,7 @@ struct PlanCanvas: View {
         for room in model.report.rooms { drawRoom(room, context, transform) }
         for item in model.items.sorted(by: { $0.kind.isFlat && !$1.kind.isFlat }) { drawItem(item, context, transform) }
         for wall in model.graph.walls { drawWall(wall, context, transform) }
-        for opening in model.graph.openings { drawOpening(opening, context, transform) }
+        for opening in (model.isEditing ? model.graph : model.shownGraph).openings { drawOpening(opening, context, transform) }
         var taken: [CGRect] = []
         for room in model.report.rooms.sorted(by: { $0.shape.area > $1.shape.area }) { drawLabel(room, context, transform, &taken) }
         drawSizes(context, transform)
